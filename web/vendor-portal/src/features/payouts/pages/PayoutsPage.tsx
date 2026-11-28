@@ -440,7 +440,7 @@ function AwaitingMoney({ value, tone }: { value: number | null | undefined; tone
   );
 }
 
-function ShopCashCell({ row, shopHeld }: { row: SalesReportRow; shopHeld: boolean }) {
+export function ShopCashCell({ row, shopHeld }: { row: SalesReportRow; shopHeld: boolean }) {
   const goods = shopGoodsSubtotal(row);
   if (!shopHeld) {
     return <div title="Bag GMV">{formatMoney(goods)}</div>;
@@ -479,7 +479,7 @@ function ShopCashCell({ row, shopHeld }: { row: SalesReportRow; shopHeld: boolea
   );
 }
 
-function ShopNetKeepView({ row, breakdown }: { row: SalesReportRow; breakdown: ShopFeeBreakdown }) {
+export function ShopNetKeepView({ row, breakdown }: { row: SalesReportRow; breakdown: ShopFeeBreakdown }) {
   const paid = shopBuyerPaidTotal(row);
   const goods = shopGoodsSubtotal(row);
   const commission = breakdown.commission;

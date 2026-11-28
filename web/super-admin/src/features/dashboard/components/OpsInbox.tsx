@@ -288,7 +288,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
       setAsk(null);
       setReason('');
       setConfirmBankPaidOn('');
-      await reload();
+      await load();
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not reject payment');
     } finally {

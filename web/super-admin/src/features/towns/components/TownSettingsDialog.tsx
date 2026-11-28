@@ -18,6 +18,7 @@ import {
   type DeliverySlabVm,
   type TownConfigVm,
   type ScratchServiceKey,
+  type ScratchServiceRuleVm,
   type TownVm,
 } from '../api/townsApi';
 
@@ -423,38 +424,9 @@ export function TownSettingsDialog({
       setError('Platform fee must be ₹0 or more.');
       return;
     }
-    const scratchPayload: Record<
+    const scratchPayload: Record<ScratchServiceKey, ScratchServiceRuleVm> = {} as Record<
       ScratchServiceKey,
-      {
-        enabled: boolean;
-        rewardMin: number;
-        rewardMax: number;
-        minOrderAmount: number;
-        prepayModeFilter?: string;
-        issueAfterRating?: boolean;
-        partialPrepayEnabled?: boolean;
-        partialRewardMin?: number;
-        partialRewardMax?: number;
-        partialMinPrepayAmount?: number;
-        rewardDisplayMax?: number;
-        partialRewardDisplayMax?: number;
-      }
-    > = {} as Record<
-      ScratchServiceKey,
-      {
-        enabled: boolean;
-        rewardMin: number;
-        rewardMax: number;
-        minOrderAmount: number;
-        prepayModeFilter?: string;
-        issueAfterRating?: boolean;
-        partialPrepayEnabled?: boolean;
-        partialRewardMin?: number;
-        partialRewardMax?: number;
-        partialMinPrepayAmount?: number;
-        rewardDisplayMax?: number;
-        partialRewardDisplayMax?: number;
-      }
+      ScratchServiceRuleVm
     >;
     for (const key of SCRATCH_SERVICE_KEYS) {
       const row = scratchByService[key];
@@ -647,7 +619,12 @@ export function TownSettingsDialog({
           </nav>
 
           <div className="town-settings-main">
-            {section !== 'vendor-delivery' && section !== 'hub-pay' ? (
+            {section === 'log' ? (
+              <div style={styles.mainHeadCompact}>
+                <h3 style={styles.mainTitle}>Change log</h3>
+                <p style={styles.mainSub}>Audit trail for this town — checkout, hub pay, and vendor delivery.</p>
+              </div>
+            ) : section !== 'vendor-delivery' && section !== 'hub-pay' ? (
               <div style={styles.mainHead}>
                 <h3 style={styles.mainTitle}>{sectionHeading}</h3>
                 {isConfigSection && token ? (
@@ -659,11 +636,6 @@ export function TownSettingsDialog({
                     onSeeAll={() => openTownChangeLog('town-settings')}
                   />
                 ) : null}
-              </div>
-            ) : section === 'log' ? (
-              <div style={styles.mainHeadCompact}>
-                <h3 style={styles.mainTitle}>Change log</h3>
-                <p style={styles.mainSub}>Audit trail for this town — checkout, hub pay, and vendor delivery.</p>
               </div>
             ) : (
               <div style={styles.mainHeadCompact}>

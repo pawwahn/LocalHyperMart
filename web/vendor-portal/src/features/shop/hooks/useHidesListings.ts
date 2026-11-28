@@ -4,21 +4,21 @@ import { useAuth } from '@/shared/auth/AuthContext';
 
 const CACHE_KEY = 'hlm.vendor.hidesListings';
 
-type MeHint = { hidesListings?: boolean; serviceName?: string };
+type MeHint = { hidesListings?: boolean; serviceName?: string | null };
 
-function isLaundryService(name: string | undefined): boolean {
+function isLaundryService(name: string | null | undefined): boolean {
   return /laundry/i.test(name ?? '');
 }
 
-function isBeautyService(name: string | undefined): boolean {
+function isBeautyService(name: string | null | undefined): boolean {
   return /beauty|makeup|glam/i.test(name ?? '');
 }
 
-function isDiagnosticsService(name: string | undefined): boolean {
+function isDiagnosticsService(name: string | null | undefined): boolean {
   return /diagnostic|lab/i.test(name ?? '');
 }
 
-function isFoodService(name: string | undefined): boolean {
+function isFoodService(name: string | null | undefined): boolean {
   return /food/i.test(name ?? '');
 }
 

@@ -171,7 +171,12 @@ export async function sendVendorCollectionBill(token: string, settlementId: stri
 export async function confirmVendorBillPayment(
   token: string,
   settlementId: string,
-  input: { transactionNotes?: string } = {},
+  input: {
+    transactionNotes?: string;
+    bankPaidOn?: string;
+    payoutMethod?: string;
+    transactionReference?: string;
+  } = {},
 ): Promise<SettlementVm> {
   return apiRequest<SettlementVm>(`/api/v1/payments/settlements/admin/vendor-bills/${settlementId}/confirm`, {
     method: 'POST',

@@ -197,14 +197,15 @@ export function DriverAvailabilityPage() {
               const isBooking = blockedSource.get(cell.iso) === 'BOOKING';
               const isToday = cell.iso === today;
               const isPast = compareIsoDate(cell.iso, today) < 0;
-              const isSelected = selected === cell.iso;
+              const iso = cell.iso;
+              const isSelected = selected === iso;
               return (
                 <button
-                  key={cell.iso}
+                  key={iso}
                   type="button"
                   disabled={busy}
                   aria-pressed={isBlocked}
-                  aria-label={`${cell.iso}${isBlocked ? (isBooking ? ', trip blocked' : ', blocked') : ''}${isPast ? ', past' : ''}`}
+                  aria-label={`${iso}${isBlocked ? (isBooking ? ', trip blocked' : ', blocked') : ''}${isPast ? ', past' : ''}`}
                   style={{
                     ...styles.cell,
                     ...(isBlocked ? (isBooking ? styles.cellTripBlocked : styles.cellBlocked) : null),
@@ -213,8 +214,8 @@ export function DriverAvailabilityPage() {
                     ...(isSelected ? styles.cellSelected : null),
                   }}
                   onClick={() => {
-                    setSelected(cell.iso);
-                    if (!isPast && !isBooking) void toggleDate(cell.iso);
+                    setSelected(iso);
+                    if (!isPast && !isBooking) void toggleDate(iso);
                   }}
                 >
                   <span style={styles.cellNum}>{cell.dayNum}</span>

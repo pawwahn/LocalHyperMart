@@ -34,9 +34,9 @@ const PortalChromeContext = createContext<PortalChromeContextValue | null>(null)
 const DEFAULT_CONFIG: PortalChromeConfig = { title: 'Vendor' };
 
 export function PortalChromeProvider({ children }: { children: ReactNode }) {
-  const refreshHandlerRef = useRef<(() => void) | undefined>();
-  const shopPauseHandlerRef = useRef<(() => void) | undefined>();
-  const shopPauseMetaRef = useRef<{ acceptingOrders: boolean; busy?: boolean } | undefined>();
+  const refreshHandlerRef = useRef<(() => void) | undefined>(undefined);
+  const shopPauseHandlerRef = useRef<(() => void) | undefined>(undefined);
+  const shopPauseMetaRef = useRef<{ acceptingOrders: boolean; busy?: boolean } | undefined>(undefined);
 
   const [title, setTitle] = useState(DEFAULT_CONFIG.title);
   const [hasRefresh, setHasRefresh] = useState(false);

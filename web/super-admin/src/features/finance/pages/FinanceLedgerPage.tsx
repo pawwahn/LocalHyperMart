@@ -555,7 +555,7 @@ export function FinanceLedgerPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {report.daily.map((d) => (
+                  {report?.daily.map((d) => (
                     <tr key={d.date}>
                       <td style={styles.tdDate}>{ledgerDay(d.date)}</td>
                       <td style={styles.tdNum}>{money(d.inflows)}</td>

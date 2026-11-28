@@ -60,14 +60,14 @@ export function DriverHirePlatformFeesPanel() {
         <TextField
           label="Default monthly subscription (₹)"
           value={monthly}
-          onChange={setMonthly}
+          onChange={(e) => setMonthly(e.target.value)}
           inputMode="decimal"
         />
-        <TextField label="Default yearly subscription (₹)" value={yearly} onChange={setYearly} inputMode="decimal" />
+        <TextField label="Default yearly subscription (₹)" value={yearly} onChange={(e) => setYearly(e.target.value)} inputMode="decimal" />
         <p style={panelStyles.muted}>
           Used when a town leaves driver subscription at ₹0. Set per-town amounts under Driver hire → Town setup.
         </p>
-        <TextField label="Per completed ride — platform fee (₹)" value={perRide} onChange={setPerRide} inputMode="decimal" />
+        <TextField label="Per completed ride — platform fee (₹)" value={perRide} onChange={(e) => setPerRide(e.target.value)} inputMode="decimal" />
         <Button disabled={busy} onClick={() => void save()}>
           Save settings
         </Button>

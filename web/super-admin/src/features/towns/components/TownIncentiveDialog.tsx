@@ -226,7 +226,7 @@ function HubPayReadOnlyView({ cfg }: { cfg: TownPayoutConfig }) {
 }
 
 export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(function TownIncentiveDialog(
-  { town, token, onClose, onSaved, embedded, onEmbeddedState, onOpenChangeLog },
+  { town, token, onClose, onSaved, embedded, onEmbeddedState, onOpenChangeLog: _onOpenChangeLog },
   ref,
 ) {
   const [loading, setLoading] = useState(true);

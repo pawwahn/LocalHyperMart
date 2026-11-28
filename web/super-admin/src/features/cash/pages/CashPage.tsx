@@ -80,7 +80,8 @@ export function CashPage() {
   const loadSeq = useRef(0);
 
   const initial = rangeForReportPreset(DEFAULT_REPORT_DATE_PRESET);
-  const preset: ReportDatePreset = isPreset(searchParams.get('preset')) ? searchParams.get('preset')! : DEFAULT_REPORT_DATE_PRESET;
+  const rawPreset = searchParams.get('preset');
+  const preset: ReportDatePreset = isPreset(rawPreset) ? rawPreset : DEFAULT_REPORT_DATE_PRESET;
   const from = searchParams.get('from') || initial.from;
   const to = searchParams.get('to') || initial.to;
   const townId = searchParams.get('townId') ?? '';

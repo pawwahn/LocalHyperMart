@@ -24,7 +24,7 @@ export function TextField({ label, style, id, type, className, value, onChange, 
             max={typeof max === 'string' ? max : undefined}
             disabled={disabled}
             required={required}
-            onChange={(next) => {
+            onChange={(next: string) => {
               if (typeof onChange === 'function') {
                 onChange({ target: { value: next } } as React.ChangeEvent<HTMLInputElement>);
               }

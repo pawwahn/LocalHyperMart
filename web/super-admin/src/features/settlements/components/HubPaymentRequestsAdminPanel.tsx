@@ -43,6 +43,8 @@ type Props = {
   periodPreset?: ReportDatePreset;
   periodFrom?: string;
   periodTo?: string;
+  /** `cod` | `franchise` | `both` — which statement UI to show. */
+  section?: string;
 };
 
 function todayIso(): string {

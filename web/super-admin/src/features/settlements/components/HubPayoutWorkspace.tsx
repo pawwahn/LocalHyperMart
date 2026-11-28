@@ -83,11 +83,11 @@ export function HubPayoutWorkspace({
   selectedTotal,
   selectedCount,
   openCount,
-  loading,
+  loading: _loading,
   onMarkPaid,
-  onMarkFranchise,
+  onMarkFranchise: _onMarkFranchise,
   canPayOrders,
-  canCollectFranchise,
+  canCollectFranchise: _canCollectFranchise,
   saving,
   payOrdersHint,
   payoutTxnFields,
@@ -99,8 +99,10 @@ export function HubPayoutWorkspace({
   franchisePaidSection,
   onSubTabChange,
 }: Props) {
-  const showFranchise = !!franchise?.enabled;
-  const franchiseCollected = !!franchise?.alreadyCollected;
+  void _loading;
+  void _onMarkFranchise;
+  void _canCollectFranchise;
+  void franchise;
   const [hubPaysTab, setHubPaysTab] = useState<HubPaysSubTab>('cod-statement');
   const [workTab, setWorkTab] = useState<'records' | 'orders'>('records');
   const [codAwaitingCount, setCodAwaitingCount] = useState(0);

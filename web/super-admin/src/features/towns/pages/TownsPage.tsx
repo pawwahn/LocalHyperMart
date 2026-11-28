@@ -239,10 +239,6 @@ export function TownsPage() {
     }
   }
 
-  function requestStatus(town: TownVm, next: 'ENABLED' | 'DISABLED') {
-    setPendingStatus({ town, next });
-  }
-
   return (
     <PortalShell
       title="Towns"

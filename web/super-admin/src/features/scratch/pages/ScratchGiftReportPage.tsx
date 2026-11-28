@@ -8,8 +8,8 @@ import { Banner, Button, Card } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { fetchScratchGiftReport, type ScratchGiftReport } from '../api/scratchGiftApi';
 import {
-  DEFAULT_REPORT_DATE_PRESET,
   TRANSFER_HISTORY_PRESET_OPTIONS,
+  isoIstDate,
   rangeForTransferHistoryPreset,
   type TransferHistoryPreset,
 } from '@hlm-dates/istReportPresets';
@@ -133,7 +133,7 @@ export function ScratchGiftReportPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `koyakart-scratch-${from || 'all'}-${to || isoDateInIst()}.csv`;
+    a.download = `koyakart-scratch-${from || 'all'}-${to || isoIstDate()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

@@ -1636,7 +1636,7 @@ export function SettlementsPage() {
                 <PickerDateField
                   style={styles.input}
                   value={from}
-                  onChange={(next) => {
+                  onChange={(next: string) => {
                     setPreset('custom');
                     setPeriodType('CUSTOM');
                     setFrom(next);
@@ -1648,7 +1648,7 @@ export function SettlementsPage() {
                 <PickerDateField
                   style={styles.input}
                   value={to}
-                  onChange={(next) => {
+                  onChange={(next: string) => {
                     setPreset('custom');
                     setPeriodType('CUSTOM');
                     setTo(next);

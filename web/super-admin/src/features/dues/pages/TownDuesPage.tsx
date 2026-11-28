@@ -296,7 +296,10 @@ export function TownDuesPage() {
     townId: string;
   } | null>(null);
 
-  const range = preset === 'open' ? undefined : rangeForReportPreset(preset);
+  const range =
+    preset === 'open' || preset === 'custom'
+      ? undefined
+      : rangeForReportPreset(preset);
   const loadDirectory = useCallback(async () => {
     if (!token) return;
     try {

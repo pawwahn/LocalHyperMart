@@ -31,7 +31,7 @@ export type AuditLine = {
 export type AuditParty = {
   id: string;
   name: string;
-  kind: 'hub' | 'vendor';
+  kind: 'hub' | 'vendor' | 'agent';
   inflows: number;
   outflows: number;
   net: number;
