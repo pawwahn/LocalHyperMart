@@ -93,7 +93,7 @@ class AuthServiceTest {
         request.setAcceptedTerms(true);
         request.setOtp("111111");
 
-        when(userRepository.existsByPhone(request.getPhone())).thenReturn(false);
+        when(userRepository.findByPhone(request.getPhone())).thenReturn(Optional.empty());
         when(roleRepository.findByName(RoleName.BUYER)).thenReturn(Optional.of(Role.builder().name(RoleName.BUYER).build()));
         when(passwordEncoder.encode(request.getPassword())).thenReturn("hashed");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
@@ -106,6 +106,62 @@ class AuthServiceTest {
 
         assertThat(response.getRole()).isEqualTo("BUYER");
         verify(phoneOtpService).verifyForPurpose(eq("9876543210"), any(), eq("111111"));
+    }
+
+    @Test
+    void register_addsBuyerRoleToExistingUser() {
+        RegisterRequest request = new RegisterRequest();
+        request.setPhone("9000016054");
+        request.setPassword("Password@1");
+        request.setFirstName("Pavan");
+        request.setLastName("Kota");
+        request.setAcceptedTerms(true);
+        request.setOtp("111111");
+
+        Role superAdminRole = Role.builder().id(UUID.randomUUID()).name(RoleName.SUPER_ADMIN).build();
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .phone("9000016054")
+                .passwordHash("hashed")
+                .firstName("Pavan")
+                .lastName("Kota")
+                .status(UserStatus.ACTIVE)
+                .phoneVerifiedAt(Instant.now())
+                .userRoles(new HashSet<>())
+                .build();
+        user.getUserRoles().add(com.hyperlocalmart.user.entity.UserRole.builder()
+                .user(user)
+                .role(superAdminRole)
+                .build());
+
+        when(userRepository.findByPhone("9000016054")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.getPassword(), user.getPasswordHash())).thenReturn(true);
+        when(roleRepository.findByName(RoleName.BUYER)).thenReturn(Optional.of(Role.builder().name(RoleName.BUYER).build()));
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RegisterResponse response = authService.register(request);
+
+        assertThat(response.getRole()).isEqualTo("BUYER");
+        assertThat(user.getUserRoles()).hasSize(2);
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void register_rejectsExistingBuyer() {
+        RegisterRequest request = new RegisterRequest();
+        request.setPhone("9876543210");
+        request.setPassword("Password@1");
+        request.setFirstName("Ravi");
+        request.setAcceptedTerms(true);
+        request.setOtp("111111");
+
+        User user = activeUser();
+        when(userRepository.findByPhone("9876543210")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.register(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Already registered as a buyer");
+        verify(userRepository, never()).save(any());
     }
 
     @Test

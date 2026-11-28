@@ -28,6 +28,7 @@ import org.springframework.util.StringUtils;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -51,47 +52,25 @@ public class AuthService {
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
         String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
-        assertEligibleForBuyerRegister(request, phone);
+        if (inviteProperties.isRequireTerms() && !Boolean.TRUE.equals(request.getAcceptedTerms())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Accept Terms to register");
+        }
         phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.REGISTER, request.getOtp());
 
-        if (userRepository.existsByPhone(phone)) {
-            throw new BusinessException(ErrorCode.CONFLICT, "Phone number already registered");
+        Optional<User> existing = userRepository.findByPhone(phone);
+        if (existing.isPresent()) {
+            return enrollBuyerOnExistingUser(existing.get(), request);
         }
+
+        assertInviteAllowed(phone, request.getReferralCode());
         if (request.getEmail() != null && !request.getEmail().isBlank()
                 && userRepository.existsByEmail(request.getEmail())) {
             throw new BusinessException(ErrorCode.CONFLICT, "Email already registered");
         }
 
-        Role buyerRole = roleRepository.findByName(RoleName.BUYER)
-                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "BUYER role not configured"));
-
-        Instant now = Instant.now();
-        User user = User.builder()
-                .phone(phone)
-                .email(blankToNull(request.getEmail()))
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .firstName(request.getFirstName())
-                .lastName(request.getLastName())
-                .status(UserStatus.ACTIVE)
-                .phoneVerifiedAt(now)
-                .termsAcceptedAt(Boolean.TRUE.equals(request.getAcceptedTerms()) ? now : null)
-                .termsVersion(Boolean.TRUE.equals(request.getAcceptedTerms())
-                        ? (request.getAcceptedLegalVersion() == null || request.getAcceptedLegalVersion() < 1
-                                ? 1
-                                : request.getAcceptedLegalVersion())
-                        : null)
-                .build();
-
-        UserRole userRole = UserRole.builder().user(user).role(buyerRole).build();
-        user.getUserRoles().add(userRole);
-
+        User user = createNewBuyerUser(phone, request);
         userRepository.save(user);
-        if (StringUtils.hasText(request.getReferralCode())) {
-            var referralCheck = referralService.validate(request.getReferralCode());
-            if (referralCheck.isProgramEnabled() && referralCheck.isValid()) {
-                referralService.applyAtRegistration(user.getId(), request.getReferralCode());
-            }
-        }
+        applyReferralOnBuyerSignup(user.getId(), request.getReferralCode());
         return RegisterResponse.builder()
                 .userId(user.getId())
                 .role(RoleName.BUYER.name())
@@ -102,10 +81,12 @@ public class AuthService {
     public void requestPhoneOtp(PhoneOtpRequest request) {
         String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
         if (request.getPurpose() == PhoneOtpPurpose.REGISTER) {
-            if (userRepository.existsByPhone(phone)) {
-                throw new BusinessException(ErrorCode.CONFLICT, "Phone number already registered");
+            Optional<User> existing = userRepository.findByPhone(phone);
+            if (existing.isPresent()) {
+                assertCanRequestBuyerRegisterOtp(existing.get());
+            } else {
+                assertInviteAllowed(phone, request.getReferralCode());
             }
-            assertInviteAllowed(phone, request.getReferralCode());
             phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.REGISTER, null);
             return;
         }
@@ -284,11 +265,107 @@ public class AuthService {
         revokeActiveRefreshTokens(userId);
     }
 
-    private void assertEligibleForBuyerRegister(RegisterRequest request, String phone) {
-        if (inviteProperties.isRequireTerms() && !Boolean.TRUE.equals(request.getAcceptedTerms())) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Accept Terms to register");
+    private RegisterResponse enrollBuyerOnExistingUser(User user, RegisterRequest request) {
+        if (user.getStatus() == UserStatus.PENDING_PHONE) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "Activate your account first, then add buyer access or sign in.");
         }
-        assertInviteAllowed(phone, request.getReferralCode());
+        if (user.getStatus() == UserStatus.DISABLED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is disabled");
+        }
+        if (hasRole(user, RoleName.BUYER)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Already registered as a buyer — sign in");
+        }
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED,
+                    "Password does not match this phone number. Use your existing password or sign in.");
+        }
+        String email = blankToNull(request.getEmail());
+        if (email != null) {
+            if (user.getEmail() == null) {
+                if (userRepository.existsByEmail(email)) {
+                    throw new BusinessException(ErrorCode.CONFLICT, "Email already registered");
+                }
+                user.setEmail(email);
+            } else if (!email.equalsIgnoreCase(user.getEmail())) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Email does not match this account");
+            }
+        }
+
+        Role buyerRole = roleRepository.findByName(RoleName.BUYER)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "BUYER role not configured"));
+        user.getUserRoles().add(UserRole.builder().user(user).role(buyerRole).build());
+        applyBuyerTerms(user, request);
+        if (!StringUtils.hasText(user.getFirstName()) && StringUtils.hasText(request.getFirstName())) {
+            user.setFirstName(request.getFirstName().trim());
+        }
+        if (!StringUtils.hasText(user.getLastName()) && request.getLastName() != null && !request.getLastName().isBlank()) {
+            user.setLastName(request.getLastName().trim());
+        }
+        userRepository.save(user);
+        applyReferralOnBuyerSignup(user.getId(), request.getReferralCode());
+        return RegisterResponse.builder()
+                .userId(user.getId())
+                .role(RoleName.BUYER.name())
+                .build();
+    }
+
+    private User createNewBuyerUser(String phone, RegisterRequest request) {
+        Role buyerRole = roleRepository.findByName(RoleName.BUYER)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "BUYER role not configured"));
+
+        Instant now = Instant.now();
+        User user = User.builder()
+                .phone(phone)
+                .email(blankToNull(request.getEmail()))
+                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .status(UserStatus.ACTIVE)
+                .phoneVerifiedAt(now)
+                .build();
+        applyBuyerTerms(user, request);
+        user.getUserRoles().add(UserRole.builder().user(user).role(buyerRole).build());
+        return user;
+    }
+
+    private void applyBuyerTerms(User user, RegisterRequest request) {
+        if (!Boolean.TRUE.equals(request.getAcceptedTerms())) {
+            return;
+        }
+        Instant now = Instant.now();
+        user.setTermsAcceptedAt(now);
+        user.setTermsVersion(request.getAcceptedLegalVersion() == null || request.getAcceptedLegalVersion() < 1
+                ? 1
+                : request.getAcceptedLegalVersion());
+    }
+
+    private void applyReferralOnBuyerSignup(UUID userId, String referralCode) {
+        if (!StringUtils.hasText(referralCode)) {
+            return;
+        }
+        var referralCheck = referralService.validate(referralCode);
+        if (referralCheck.isProgramEnabled() && referralCheck.isValid()) {
+            referralService.applyAtRegistration(userId, referralCode);
+        }
+    }
+
+    private void assertCanRequestBuyerRegisterOtp(User user) {
+        if (user.getStatus() == UserStatus.PENDING_PHONE) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "Activate your account first before registering as a buyer.");
+        }
+        if (user.getStatus() == UserStatus.DISABLED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is disabled");
+        }
+        if (hasRole(user, RoleName.BUYER)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Phone number already registered");
+        }
+    }
+
+    private boolean hasRole(User user, RoleName roleName) {
+        return user.getUserRoles().stream()
+                .anyMatch(ur -> ur.getRole() != null && ur.getRole().getName() == roleName);
     }
 
     private void assertInviteAllowed(String phone, String referralCode) {
