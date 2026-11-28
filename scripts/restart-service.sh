@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+!/usr/bin/env bash
 # Git Bash / WSL — restart any local dev service (see restart-service.ps1).
 #
 #   ./scripts/restart-service.sh list

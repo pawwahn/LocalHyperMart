@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+!/usr/bin/env bash
 set -euo pipefail
 if [[ "${EUID:-0}" -ne 0 ]]; then echo "Run as root: sudo $0"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive

@@ -17,10 +17,12 @@ import com.hyperlocalmart.user.entity.UserRole;
 import com.hyperlocalmart.user.entity.UserStatus;
 import com.hyperlocalmart.user.repository.RoleRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
+import com.hyperlocalmart.user.sms.PhoneNumberSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.EnumSet;
@@ -62,15 +64,17 @@ public class UserService {
         if (!STAFF_ROLES.contains(request.getRole())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Role cannot be provisioned via staff API");
         }
-        if (userRepository.existsByPhone(request.getPhone())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "Phone number already registered");
+
+        String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
+        if (userRepository.existsByPhone(phone)) {
+            return addStaffRoleToExistingUser(phone, request);
         }
 
         Role role = roleRepository.findByName(request.getRole())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "Role not configured"));
 
         User user = User.builder()
-                .phone(request.getPhone().trim())
+                .phone(phone)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName().trim())
                 .lastName(blankToNull(request.getLastName()))
@@ -85,6 +89,54 @@ public class UserService {
         user.getUserRoles().add(userRole);
         userRepository.save(user);
         phoneOtpService.issueAndSend(user.getPhone(), PhoneOtpPurpose.ACTIVATE, null);
+
+        return StaffUserResponse.builder()
+                .userId(user.getId())
+                .phone(user.getPhone())
+                .role(role.getName().name())
+                .status(user.getStatus().name())
+                .build();
+    }
+
+  /** Same phone may already be a buyer, app admin, etc. — attach an additional staff role. */
+    private StaffUserResponse addStaffRoleToExistingUser(String phone, CreateStaffUserRequest request) {
+        User user = userRepository.findWithRolesByPhone(phone)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+
+        if (user.getStatus() == UserStatus.DISABLED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is disabled");
+        }
+
+        RoleName roleName = request.getRole();
+        if (user.getUserRoles().stream()
+                .anyMatch(ur -> ur.getRole() != null && ur.getRole().getName() == roleName)) {
+            String message = roleName == RoleName.HUB_ADMIN
+                    ? "This phone already has hub admin access"
+                    : "This phone already has the " + roleName.name().toLowerCase().replace('_', ' ') + " role";
+            throw new BusinessException(ErrorCode.CONFLICT, message);
+        }
+
+        Role role = roleRepository.findByName(roleName)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "Role not configured"));
+
+        user.getUserRoles().add(UserRole.builder()
+                .user(user)
+                .role(role)
+                .townId(request.getTownId())
+                .build());
+
+        if (StringUtils.hasText(request.getFirstName()) && !StringUtils.hasText(user.getFirstName())) {
+            user.setFirstName(request.getFirstName().trim());
+        }
+        if (request.getLastName() != null && !StringUtils.hasText(user.getLastName())) {
+            user.setLastName(blankToNull(request.getLastName()));
+        }
+
+        userRepository.save(user);
+
+        if (user.getStatus() == UserStatus.PENDING_PHONE) {
+            phoneOtpService.issueAndSend(user.getPhone(), PhoneOtpPurpose.ACTIVATE, null);
+        }
 
         return StaffUserResponse.builder()
                 .userId(user.getId())

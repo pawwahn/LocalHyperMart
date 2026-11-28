@@ -14,6 +14,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByPhone(String phone);
 
+    @EntityGraph(attributePaths = { "userRoles", "userRoles.role" })
+    Optional<User> findWithRolesByPhone(String phone);
+
     boolean existsByPhone(String phone);
 
     boolean existsByEmail(String email);
