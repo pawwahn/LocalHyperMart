@@ -36,7 +36,8 @@ public class PayeeDisplayNameService {
         return switch (settlement.getPayeeType()) {
             case VENDOR -> resolveVendor(payeeId);
             case AGENT -> resolveAgent(payeeId);
-            default -> resolveHub(payeeId);
+            case HIRE_DRIVER -> roleFallback(SettlementPayeeType.HIRE_DRIVER);
+            case HUB -> resolveHub(payeeId);
         };
     }
 
@@ -99,6 +100,9 @@ public class PayeeDisplayNameService {
         }
         if (type == SettlementPayeeType.AGENT) {
             return "Delivery agent";
+        }
+        if (type == SettlementPayeeType.HIRE_DRIVER) {
+            return "Hire driver";
         }
         return "Delivery hub";
     }

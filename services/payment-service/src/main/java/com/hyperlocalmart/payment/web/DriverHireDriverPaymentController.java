@@ -53,7 +53,7 @@ public class DriverHireDriverPaymentController {
     }
 
     /** Trip-fee bills Koyakart has confirmed as paid by this driver. */
-    @GetMapping("/bills/history")
+    @GetMapping({"/paid-bills", "/bills/history"})
     public ResponseEntity<ApiResponse<Map<String, List<SettlementResponse>>>> myBillPaymentHistory(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             HttpServletRequest httpRequest) {

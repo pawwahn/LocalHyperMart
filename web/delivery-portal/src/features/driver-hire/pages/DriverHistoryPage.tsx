@@ -337,7 +337,7 @@ export function DriverHistoryPage() {
                 {billHistoryUnavailable ? (
                   <HistoryNotice
                     title="Some history unavailable"
-                    body="Bill confirmations from the server did not load — refresh after payment-service is updated. Trip fees and open bills above are still current."
+                    body="Paid bill history did not load — restart payment-service (port 8087) or run start-dev, then refresh. Trip fees and open bills above are still current."
                   />
                 ) : null}
                 {paymentLedger.length === 0 ? (

@@ -159,8 +159,18 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       /internal server error/i.test(message) &&
       !body?.message?.trim()
     ) {
-      message =
-        'Orders backend error — order-service (port 8086) may be stopped. Restart it or run start-dev, then refresh.';
+      const authPath = /^\/api\/v1\/auth\//.test(path);
+      const vendorMe = path.startsWith('/api/v1/vendors/me');
+      if (authPath || vendorMe) {
+        message =
+          'Sign-in backend error — user-service (8081) or vendor-service (8083) may be stopped or out of date. Run start-dev, then try again.';
+      } else if (path.includes('/api/v1/orders/')) {
+        message =
+          'Orders backend error — order-service (port 8086) may be stopped. Restart it or run start-dev, then refresh.';
+      } else {
+        message =
+          'Backend error — run start-dev or check service logs, then refresh.';
+      }
     }
     throw new ApiError(message, response.status);
   }

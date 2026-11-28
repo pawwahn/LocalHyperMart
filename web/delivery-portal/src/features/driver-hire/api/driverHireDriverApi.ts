@@ -242,7 +242,7 @@ export async function fetchDriverTripFeeBills(token: string): Promise<DriverTrip
 
 export async function fetchDriverTripFeeBillHistory(token: string): Promise<DriverTripFeeBill[]> {
   const data = await apiRequest<{ items?: DriverTripFeeBill[] }>(
-    '/api/v1/payments/driver-hire/me/bills/history',
+    '/api/v1/payments/driver-hire/me/paid-bills',
     { token },
   );
   return data?.items ?? [];
