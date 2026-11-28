@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { loginBuyer, loginBuyerWithSmsOtp, registerBuyer } from '../api/authApi';
 import { getAuthLoginConfig, requestLoginOtp, requestRegisterOtp } from '../api/loginOtpApi';
@@ -21,8 +21,10 @@ function useOtpResendCooldown() {
     return () => window.clearInterval(id);
   }, [untilMs]);
 
-  const remainingSec =
-    untilMs > Date.now() ? Math.max(1, Math.ceil((untilMs - Date.now()) / 1000)) : 0;
+  const remainingSec = useMemo(() => {
+    if (untilMs <= Date.now()) return 0;
+    return Math.max(1, Math.ceil((untilMs - Date.now()) / 1000));
+  }, [untilMs, tick]);
   const onCooldown = remainingSec > 0;
 
   const start = useCallback(() => {
