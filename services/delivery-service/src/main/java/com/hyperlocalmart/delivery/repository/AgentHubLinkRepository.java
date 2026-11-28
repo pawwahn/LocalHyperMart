@@ -16,4 +16,6 @@ public interface AgentHubLinkRepository extends JpaRepository<AgentHubLink, UUID
     boolean existsByAgentIdAndHubIdAndActiveTrue(UUID agentId, UUID hubId);
 
     Optional<AgentHubLink> findByAgentIdAndHubIdAndActiveTrue(UUID agentId, UUID hubId);
+
+    void deleteByHubId(UUID hubId);
 }

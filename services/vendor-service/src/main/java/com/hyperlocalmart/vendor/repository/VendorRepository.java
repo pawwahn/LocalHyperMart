@@ -21,4 +21,6 @@ public interface VendorRepository extends JpaRepository<Vendor, UUID> {
     List<Vendor> findByTownIdOrderByCreatedAtDesc(UUID townId);
 
     List<Vendor> findByTownIdAndStatusOrderByCreatedAtDesc(UUID townId, VendorStatus status);
+
+    long countByTownId(UUID townId);
 }

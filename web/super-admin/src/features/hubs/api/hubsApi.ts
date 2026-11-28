@@ -81,3 +81,10 @@ export async function updateHub(token: string, hubId: string, input: UpdateHubIn
     body: input,
   });
 }
+
+export async function deleteHub(token: string, hubId: string): Promise<void> {
+  await apiRequest(`/api/v1/delivery/admin/hubs/${hubId}`, {
+    method: 'DELETE',
+    token,
+  });
+}

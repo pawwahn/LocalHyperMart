@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -68,5 +69,15 @@ public class AdminHubController {
         PlatformAdminPrincipalAuth.requireWrite(principal);
         AdminHubResponse response = hubOnboardingService.updateHub(principal.getUserId(), hubId, request);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Hub updated", response));
+    }
+
+    @DeleteMapping("/{hubId}")
+    public ResponseEntity<ApiResponse<Void>> deleteHub(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID hubId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireWrite(principal);
+        hubOnboardingService.deleteHub(principal.getUserId(), hubId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Hub deleted", null));
     }
 }

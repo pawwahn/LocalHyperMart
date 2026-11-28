@@ -4,11 +4,14 @@ import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.delivery.client.TownClient;
 import com.hyperlocalmart.delivery.client.UserClient;
+import com.hyperlocalmart.delivery.client.VendorClient;
 import com.hyperlocalmart.delivery.dto.request.CreateHubRequest;
 import com.hyperlocalmart.delivery.dto.request.UpdateHubRequest;
 import com.hyperlocalmart.delivery.dto.response.AdminHubResponse;
 import com.hyperlocalmart.delivery.entity.DeliveryHub;
 import com.hyperlocalmart.delivery.entity.HubAdmin;
+import com.hyperlocalmart.delivery.repository.AgentHubLinkRepository;
+import com.hyperlocalmart.delivery.repository.DeliveryAssignmentRepository;
 import com.hyperlocalmart.delivery.repository.DeliveryHubRepository;
 import com.hyperlocalmart.delivery.repository.HubAdminRepository;
 import lombok.RequiredArgsConstructor;
@@ -31,8 +34,11 @@ public class HubOnboardingService {
 
     private final DeliveryHubRepository deliveryHubRepository;
     private final HubAdminRepository hubAdminRepository;
+    private final AgentHubLinkRepository agentHubLinkRepository;
+    private final DeliveryAssignmentRepository deliveryAssignmentRepository;
     private final TownClient townClient;
     private final UserClient userClient;
+    private final VendorClient vendorClient;
 
     /** True only when this town has a hub whose status is ACTIVE. */
     @Transactional(readOnly = true)
@@ -214,6 +220,53 @@ public class HubOnboardingService {
         }
         townClient.appendAdminAudit("hubs", "UPDATE_HUB", summary, actorId, hub.getTownId(), hub.getId());
         return toResponse(hub, admin, hub.getPhone(), null);
+    }
+
+    /**
+     * Removes a hub when the town has no vendors and no delivery assignment rows.
+     * Disables the hub-admin login; agent links for this hub are removed.
+     */
+    @Transactional
+    public void deleteHub(UUID actorId, UUID hubId) {
+        DeliveryHub hub = deliveryHubRepository.findById(hubId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Hub not found"));
+
+        long vendors = vendorClient.countVendorsInTown(hub.getTownId());
+        if (vendors > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "This town still has vendors — remove or move them before deleting the hub");
+        }
+        if (deliveryAssignmentRepository.countByHubId(hubId) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "Hub has delivery history — disable it instead of deleting");
+        }
+
+        HubAdmin admin = hubAdminRepository.findByHubId(hubId).orElse(null);
+        UUID adminUserId = admin == null ? null : admin.getUserId();
+        String hubName = hub.getName();
+        UUID townId = hub.getTownId();
+
+        agentHubLinkRepository.deleteByHubId(hubId);
+        if (admin != null) {
+            hubAdminRepository.delete(admin);
+        }
+        deliveryHubRepository.delete(hub);
+
+        if (adminUserId != null) {
+            try {
+                userClient.updateUserStatus(adminUserId, "DISABLED");
+            } catch (Exception ex) {
+                log.warn("Hub deleted but could not disable hub admin login {}: {}", adminUserId, ex.getMessage());
+            }
+        }
+
+        townClient.appendAdminAudit(
+                "hubs",
+                "DELETE_HUB",
+                "Deleted hub " + hubName,
+                actorId,
+                townId,
+                hubId);
     }
 
     private static String replaceGovtId(String incoming, String stored, String nextType) {

@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, TextField } from '@/shared/ui';
+import { Banner, Button, ConfirmDialog, TextField } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import {
   GOVT_ID_OPTIONS,
+  deleteHub,
   updateHub,
   type AdminHubVm,
   type GovtIdType,
@@ -18,12 +19,26 @@ type Props = {
   token: string;
   onClose: () => void;
   onSaved: (hub: AdminHubVm, message: string) => void;
+  onDeleted?: (message: string) => void;
   readOnly?: boolean;
+  canDelete?: boolean;
 };
 
-export function HubDetailDialog({ hub, townLabel, stateName, stateCode, token, onClose, onSaved, readOnly = false }: Props) {
+export function HubDetailDialog({
+  hub,
+  townLabel,
+  stateName,
+  stateCode,
+  token,
+  onClose,
+  onSaved,
+  onDeleted,
+  readOnly = false,
+  canDelete = false,
+}: Props) {
   const [panel, setPanel] = useState<'edit' | 'log'>('edit');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [historyTick, setHistoryTick] = useState(0);
@@ -104,6 +119,22 @@ export function HubDetailDialog({ hub, townLabel, stateName, stateCode, token, o
       onSaved(saved, `Hub updated · ${saved.name}`);
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onConfirmDelete() {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteHub(token, hub.hubId);
+      onDeleted?.(`Deleted hub ${hub.name}`);
+      setConfirmDelete(false);
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Delete failed');
+      setConfirmDelete(false);
     } finally {
       setBusy(false);
     }
@@ -275,12 +306,21 @@ export function HubDetailDialog({ hub, townLabel, stateName, stateCode, token, o
               </div>
             </div>
             <div style={styles.footer}>
-              <Button variant="ghost" disabled={busy} onClick={onClose}>
-                Close
-              </Button>
-              <Button disabled={busy || readOnly} onClick={() => void onSave()}>
-                {busy ? 'Saving…' : 'Save'}
-              </Button>
+              {canDelete && !readOnly ? (
+                <Button variant="danger" size="sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                  Delete hub
+                </Button>
+              ) : (
+                <span />
+              )}
+              <div style={styles.footerActions}>
+                <Button variant="ghost" disabled={busy} onClick={onClose}>
+                  Close
+                </Button>
+                <Button disabled={busy || readOnly} onClick={() => void onSave()}>
+                  {busy ? 'Saving…' : 'Save'}
+                </Button>
+              </div>
             </div>
           </>
         ) : token ? (
@@ -297,6 +337,19 @@ export function HubDetailDialog({ hub, townLabel, stateName, stateCode, token, o
           </div>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete ${hub.name}?`}
+        description="Only allowed when this town has no vendors and no delivery assignments. Hub admin login is disabled. You can add a new hub for this town afterward."
+        confirmLabel="Delete hub"
+        cancelLabel="Cancel"
+        danger
+        busy={busy}
+        onConfirm={() => void onConfirmDelete()}
+        onClose={() => {
+          if (!busy) setConfirmDelete(false);
+        }}
+      />
     </div>,
     document.body,
   );
@@ -394,6 +447,14 @@ const styles: Record<string, CSSProperties> = {
     width: '100%',
     boxSizing: 'border-box',
   },
-  footer: { display: 'flex', justifyContent: 'flex-end', gap: '0.35rem', marginTop: '0.15rem' },
+  footer: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '0.35rem',
+    marginTop: '0.15rem',
+    flexWrap: 'wrap',
+  },
+  footerActions: { display: 'flex', gap: '0.35rem', marginLeft: 'auto' },
   log: { minHeight: 0 },
 };

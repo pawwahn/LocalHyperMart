@@ -552,12 +552,20 @@ export function HubsPage() {
           token={token}
           readOnly={!canWriteConfig}
           onClose={() => setOpenHub(null)}
+          canDelete={canWriteConfig}
           onSaved={(saved, message) => {
             setHubs((prev) => prev.map((h) => (h.hubId === saved.hubId ? saved : h)));
             setOpenHub(saved);
             setNotice(message);
             setError(null);
             setHistoryTick((n) => n + 1);
+          }}
+          onDeleted={(message) => {
+            setOpenHub(null);
+            setNotice(message);
+            setError(null);
+            setHistoryTick((n) => n + 1);
+            void reload();
           }}
         />
       ) : null}

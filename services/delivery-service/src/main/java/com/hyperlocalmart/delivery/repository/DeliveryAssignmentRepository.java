@@ -50,6 +50,8 @@ public interface DeliveryAssignmentRepository extends JpaRepository<DeliveryAssi
 
     List<DeliveryAssignment> findByAssignmentNumberIsNull();
 
+    long countByHubId(UUID hubId);
+
     long countByHubIdAndLegTypeAndStatus(UUID hubId, AssignmentLegType legType, AssignmentStatus status);
 
     @Query("""
