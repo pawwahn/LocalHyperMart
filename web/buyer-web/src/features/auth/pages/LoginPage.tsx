@@ -334,11 +334,17 @@ export function LoginPage() {
               <Button
                 type="button"
                 size="md"
-                disabled={f.sendingOtp}
+                disabled={f.sendingOtp || f.loginOtpOnCooldown}
                 onClick={() => void f.sendLoginOtp()}
                 style={{ marginBottom: '0.1rem' }}
               >
-                {f.sendingOtp ? 'Sending…' : f.loginOtpSent ? 'Resend' : 'Send code'}
+                {f.sendingOtp
+                  ? 'Sending…'
+                  : f.loginOtpOnCooldown
+                    ? `Resend in ${f.loginOtpCooldownSec}s`
+                    : f.loginOtpSent
+                      ? 'Resend'
+                      : 'Send code'}
               </Button>
             </div>
           ) : null}
@@ -357,11 +363,17 @@ export function LoginPage() {
               <Button
                 type="button"
                 size="md"
-                disabled={f.sendingOtp}
+                disabled={f.sendingOtp || f.registerOtpOnCooldown}
                 onClick={() => void f.sendRegisterOtp()}
                 style={{ marginBottom: '0.1rem' }}
               >
-                {f.sendingOtp ? 'Sending…' : f.registerOtpSent ? 'Resend' : 'Send code'}
+                {f.sendingOtp
+                  ? 'Sending…'
+                  : f.registerOtpOnCooldown
+                    ? `Resend in ${f.registerOtpCooldownSec}s`
+                    : f.registerOtpSent
+                      ? 'Resend'
+                      : 'Send code'}
               </Button>
             </div>
           ) : login && f.otpStep ? (

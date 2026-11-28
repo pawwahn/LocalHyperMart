@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { loginBuyer, loginBuyerWithSmsOtp, registerBuyer } from '../api/authApi';
 import { getAuthLoginConfig, requestLoginOtp, requestRegisterOtp } from '../api/loginOtpApi';
@@ -8,6 +8,33 @@ import {
 } from '../api/platformSettingsApi';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
+
+const OTP_RESEND_COOLDOWN_MS = 30_000;
+
+function useOtpResendCooldown() {
+  const [untilMs, setUntilMs] = useState(0);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (untilMs <= Date.now()) return;
+    const id = window.setInterval(() => setTick((t) => t + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [untilMs]);
+
+  const remainingSec =
+    untilMs > Date.now() ? Math.max(1, Math.ceil((untilMs - Date.now()) / 1000)) : 0;
+  const onCooldown = remainingSec > 0;
+
+  const start = useCallback(() => {
+    setUntilMs(Date.now() + OTP_RESEND_COOLDOWN_MS);
+  }, []);
+
+  const reset = useCallback(() => {
+    setUntilMs(0);
+  }, []);
+
+  return { remainingSec, onCooldown, start, reset };
+}
 
 export function useAuthForms() {
   const { setSession } = useAuth();
@@ -31,6 +58,8 @@ export function useAuthForms() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [passwordlessLogin, setPasswordlessLogin] = useState(false);
   const [loginOtpSent, setLoginOtpSent] = useState(false);
+  const registerOtpCooldown = useOtpResendCooldown();
+  const loginOtpCooldown = useOtpResendCooldown();
 
   useEffect(() => {
     void getPublicPlatformSettings()
@@ -49,7 +78,20 @@ export function useAuthForms() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    registerOtpCooldown.reset();
+    setRegisterOtpSent(false);
+  }, [phone]);
+
+  useEffect(() => {
+    loginOtpCooldown.reset();
+    setLoginOtpSent(false);
+    setLoginChallengeId(null);
+    setOtpStep(false);
+  }, [phone]);
+
   async function sendLoginOtp() {
+    if (loginOtpCooldown.onCooldown) return;
     setError(null);
     setSendingOtp(true);
     try {
@@ -63,6 +105,7 @@ export function useAuthForms() {
         setOtpStep(true);
         setLoginOtpSent(true);
         setError(null);
+        loginOtpCooldown.start();
         return;
       }
       setError(flow.message ?? 'Could not send SMS code');
@@ -74,11 +117,13 @@ export function useAuthForms() {
   }
 
   async function sendRegisterOtp() {
+    if (registerOtpCooldown.onCooldown) return;
     setError(null);
     setSendingOtp(true);
     try {
       await requestRegisterOtp(phone.trim(), referralCode.trim() || undefined);
       setRegisterOtpSent(true);
+      registerOtpCooldown.start();
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send OTP');
     } finally {
@@ -192,5 +237,9 @@ export function useAuthForms() {
     registerOtpSent,
     loginOtpSent,
     passwordlessLogin,
+    registerOtpCooldownSec: registerOtpCooldown.remainingSec,
+    registerOtpOnCooldown: registerOtpCooldown.onCooldown,
+    loginOtpCooldownSec: loginOtpCooldown.remainingSec,
+    loginOtpOnCooldown: loginOtpCooldown.onCooldown,
   };
 }
