@@ -262,6 +262,51 @@ class SettlementCandidateServiceTest {
     }
 
     @Test
+    void resolveSubOrders_partialPrepayGlam_returnsOnlyVisitSliceWhenOrderIdRequested() {
+        UUID vendorId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        onlineByOrder.put(orderId, new BigDecimal("50.00"));
+
+        BeautyOrder glam = BeautyOrder.builder()
+                .id(orderId)
+                .orderNumber("G261026-0001")
+                .townId(UUID.randomUUID())
+                .vendorId(vendorId)
+                .artistName("Test")
+                .buyerId(UUID.randomUUID())
+                .serviceType("HAIR")
+                .status(BeautyOrderStatus.COMPLETED)
+                .paymentMethod(BeautyPaymentMethod.UPI)
+                .paymentStatus(BeautyPaymentStatus.COLLECTED)
+                .serviceAmount(new BigDecimal("700.00"))
+                .travelCharge(new BigDecimal("50.00"))
+                .platformFeeAmount(new BigDecimal("20.00"))
+                .codFee(BigDecimal.ZERO)
+                .parlourPaymentFee(new BigDecimal("11.00"))
+                .prepayMode("PARTIAL")
+                .placedAt(Instant.parse("2026-10-26T06:00:00Z"))
+                .completedAt(Instant.parse("2026-10-26T08:00:00Z"))
+                .slotStart(Instant.parse("2026-10-26T07:00:00Z"))
+                .slotEnd(Instant.parse("2026-10-26T08:00:00Z"))
+                .durationMinutes(60)
+                .build();
+
+        when(vendorSubOrderRepository.findByVendorIdAndIdIn(vendorId, List.of(orderId)))
+                .thenReturn(List.of());
+        when(laundryOrderRepository.findByVendorIdAndIdIn(vendorId, List.of(orderId)))
+                .thenReturn(List.of());
+        when(beautyOrderRepository.findByVendorIdAndIdIn(vendorId, List.of(orderId)))
+                .thenReturn(List.of(glam));
+
+        var items = settlementCandidateService.resolveSubOrders(vendorId, List.of(orderId));
+
+        assertThat(items).hasSize(1);
+        assertThat(items.getFirst().getSubOrderId()).isEqualTo(orderId);
+        assertThat(items.getFirst().getPaymentMethod()).isEqualTo(PaymentMethod.COD);
+        assertThat(items.getFirst().isVendorAgentDelivery()).isTrue();
+    }
+
+    @Test
     void listCandidates_diagnosticsCodBillsFeesToLab() {
         UUID vendorId = UUID.randomUUID();
         UUID townId = UUID.randomUUID();

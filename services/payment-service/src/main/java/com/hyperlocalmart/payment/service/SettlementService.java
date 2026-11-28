@@ -1174,6 +1174,13 @@ public class SettlementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<SettlementResponse> paidDriverTripFeeBills(UUID driverUserId) {
+        return settlementRepository.findPaidDriverTripFeeBills(driverUserId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     /** Hire driver reports payment for a Koyakart trip-fee bill. */
     @Transactional
     public SettlementResponse submitDriverBillPayment(

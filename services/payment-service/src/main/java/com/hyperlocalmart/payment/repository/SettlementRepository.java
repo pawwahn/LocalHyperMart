@@ -190,6 +190,25 @@ public interface SettlementRepository extends JpaRepository<Settlement, UUID> {
             """)
     List<Settlement> findDriverTripFeeBills(@Param("driverUserId") UUID driverUserId);
 
+    /**
+     * Driver trip-fee bills they paid or Koyakart confirmed — excludes open bills still due.
+     * Includes driver-reported payments awaiting admin confirmation ({@code vendorPaidAt}).
+     */
+    @Query("""
+            SELECT DISTINCT s FROM Settlement s
+            LEFT JOIN FETCH s.lineItems
+            WHERE s.payeeType = com.hyperlocalmart.payment.entity.SettlementPayeeType.HIRE_DRIVER
+              AND s.payeeId = :driverUserId
+              AND s.direction = com.hyperlocalmart.payment.entity.SettlementDirection.COLLECTION
+              AND s.billSentAt IS NOT NULL
+              AND (
+                s.status = com.hyperlocalmart.payment.entity.SettlementStatus.PAID
+                OR s.vendorPaidAt IS NOT NULL
+              )
+            ORDER BY s.billSentAt DESC
+            """)
+    List<Settlement> findPaidDriverTripFeeBills(@Param("driverUserId") UUID driverUserId);
+
     @Query("""
             SELECT DISTINCT s FROM Settlement s
             LEFT JOIN FETCH s.lineItems

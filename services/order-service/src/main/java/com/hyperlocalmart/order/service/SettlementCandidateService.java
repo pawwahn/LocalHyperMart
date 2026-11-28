@@ -219,39 +219,69 @@ public class SettlementCandidateService {
         if (subOrderIds == null || subOrderIds.isEmpty()) {
             return List.of();
         }
+        Set<UUID> wanted = new HashSet<>(subOrderIds);
         List<SettlementCandidateResponse.Item> items = new ArrayList<>();
-        Set<UUID> found = new HashSet<>();
+        Set<UUID> matched = new HashSet<>();
         for (VendorSubOrder subOrder : vendorSubOrderRepository.findByVendorIdAndIdIn(vendorId, subOrderIds)) {
             items.add(toItem(subOrder));
-            found.add(subOrder.getId());
+            matched.add(subOrder.getId());
         }
-        List<UUID> laundryIds = subOrderIds.stream().filter(id -> !found.contains(id)).toList();
+        List<UUID> laundryIds = wanted.stream().filter(id -> !matched.contains(id)).toList();
         if (!laundryIds.isEmpty()) {
             for (LaundryOrder order : laundryOrderRepository.findByVendorIdAndIdIn(vendorId, laundryIds)) {
                 if (order.getStatus() == LaundryOrderStatus.DELIVERED) {
                     items.add(toLaundryItem(order));
-                    found.add(order.getId());
+                    matched.add(order.getId());
                 }
             }
         }
-        List<UUID> beautyIds = subOrderIds.stream().filter(id -> !found.contains(id)).toList();
+        List<UUID> beautyIds = wanted.stream().filter(id -> !matched.contains(id)).toList();
         if (!beautyIds.isEmpty()) {
             for (BeautyOrder order : beautyOrderRepository.findByVendorIdAndIdIn(vendorId, beautyIds)) {
                 if (order.getStatus() == BeautyOrderStatus.COMPLETED) {
-                    items.addAll(BeautySettlementItems.toItems(order, onlinePayments));
-                    found.add(order.getId());
+                    addBeautyItemsMatchingRequest(order, wanted, items, matched);
                 }
             }
         }
-        List<UUID> diagnosticsIds = subOrderIds.stream().filter(id -> !found.contains(id)).toList();
+        List<UUID> unresolved = wanted.stream().filter(id -> !matched.contains(id)).toList();
+        if (!unresolved.isEmpty()) {
+            Set<UUID> stillWanted = new HashSet<>(unresolved);
+            for (BeautyOrder order : beautyOrderRepository.findByVendorIdOrderByPlacedAtDesc(vendorId)) {
+                if (order.getStatus() != BeautyOrderStatus.COMPLETED) {
+                    continue;
+                }
+                addBeautyItemsMatchingRequest(order, stillWanted, items, matched);
+                if (matched.containsAll(stillWanted)) {
+                    break;
+                }
+            }
+        }
+        List<UUID> diagnosticsIds = wanted.stream().filter(id -> !matched.contains(id)).toList();
         if (!diagnosticsIds.isEmpty()) {
             for (DiagnosticsOrder order : diagnosticsOrderRepository.findByVendorIdAndIdIn(vendorId, diagnosticsIds)) {
                 if (DiagnosticsSettlementMoney.settlementEligible(order)) {
                     items.add(toDiagnosticsItem(order));
+                    matched.add(order.getId());
                 }
             }
         }
         return items;
+    }
+
+  /**
+     * Glam hybrid bookings expand to visit + UPI slices — return only the slices the caller selected.
+     */
+    private void addBeautyItemsMatchingRequest(
+            BeautyOrder order,
+            Set<UUID> wanted,
+            List<SettlementCandidateResponse.Item> items,
+            Set<UUID> matched) {
+        for (SettlementCandidateResponse.Item item : BeautySettlementItems.toItems(order, onlinePayments)) {
+            if (wanted.contains(item.getSubOrderId())) {
+                items.add(item);
+                matched.add(item.getSubOrderId());
+            }
+        }
     }
 
     private static UUID uuid(Object value) {

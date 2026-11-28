@@ -38,6 +38,10 @@ import {
   type TownDuesReport,
 } from '../api/townDuesApi';
 import { mergeTownDuesReports } from '../api/mergeTownDues';
+import {
+  settlementCandidateInPeriod,
+  vendorHoldsBuyerCash,
+} from '@/features/settlements/codCashLabels';
 import { TownDuesCalendar, type DuesCalendarItem } from '../components/TownDuesCalendar';
 import { BankPaidOnField } from '@/features/settlements/BankPaidOnField';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '@/features/settlements/bankPaidOnUtils';
@@ -260,14 +264,6 @@ const PAY_METHODS: { value: string; label: string }[] = [
   { value: 'CHEQUE', label: 'Cheque' },
 ];
 
-function shopHoldsCash(item: SettlementCandidate): boolean {
-  if ((item.paymentMethod || '').trim().toUpperCase() !== 'COD') return false;
-  const loc = (item.codCashLocation || 'WITH_AGENT').trim();
-  if (loc === 'WITH_VENDOR' || loc === 'DECLARED_TO_VENDOR') return true;
-  if (item.vendorAgentDelivery) return loc !== 'AT_HUB' && loc !== 'DECLARED_TO_HUB';
-  return false;
-}
-
 function whatHeadline(line: TownDueLine): string {
   if (isSubscription(line)) return 'Monthly subscription';
   if (line.party === 'VENDOR' && line.commission != null && line.action !== 'PAY') {
@@ -302,7 +298,6 @@ export function TownDuesPage() {
   const [loginPhones, setLoginPhones] = useState<Map<string, string>>(new Map());
   const [report, setReport] = useState<TownDuesReport | null>(null);
   const [loading, setLoading] = useState(true);
-  const [scanningOpen, setScanningOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -352,33 +347,19 @@ export function TownDuesPage() {
   const loadDues = useCallback(async () => {
     if (!token) return;
     setLoading(true);
-    setScanningOpen(false);
     setError(null);
     try {
       const town = townId || undefined;
-      const [ledger, payOpen] = await Promise.all([
+      const [ledger, openWork] = await Promise.all([
         fetchTownDues(token, range, town, false),
-        fetchTownDues(token, range, town, true, true, 'PAY'),
+        fetchTownDues(token, range, town, true, true),
       ]);
-      setReport(mergeTownDuesReports(ledger, payOpen));
-      setLoading(false);
-      setScanningOpen(true);
-      const receiveOpen = await fetchTownDues(
-        token,
-        range,
-        town,
-        true,
-        true,
-        'SEND_BILL,COLLECT,CONFIRM',
-      );
-      const openWork = mergeTownDuesReports(payOpen, receiveOpen);
       setReport(mergeTownDuesReports(ledger, openWork));
     } catch (err) {
       setReport(null);
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not load accounts');
     } finally {
       setLoading(false);
-      setScanningOpen(false);
     }
   }, [token, range?.from, range?.to, townId]);
 
@@ -468,7 +449,7 @@ export function TownDuesPage() {
       .filter((town) => town.lines.length > 0);
   }, [report, townId, party, partyId]);
 
-  const ready = report != null;
+  const ready = report != null && !loading;
 
   const headline = useMemo(() => {
     const sum = (actions: DueAction[]) =>
@@ -648,10 +629,17 @@ export function TownDuesPage() {
           to,
         });
         const subOrderIds = candidates.items
-          .filter((item) => !item.alreadySettled && shopHoldsCash(item))
+          .filter(
+            (item) =>
+              !item.alreadySettled &&
+              settlementCandidateInPeriod(item, from, to) &&
+              vendorHoldsBuyerCash(item),
+          )
           .map((item) => item.subOrderId);
         if (subOrderIds.length === 0) {
-          throw new Error('Nothing left to bill on this row. Refresh accounts.');
+          throw new Error(
+            'No matching shop-held bags in this period. Try Refresh, or send the bill from Payouts for this shop.',
+          );
         }
         const created = await createSettlement(token, {
           townId: tid,
@@ -672,7 +660,9 @@ export function TownDuesPage() {
       setBillSend(null);
       await loadDues();
     } catch (err) {
-      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send the bill');
+      const message = err instanceof ApiError || err instanceof Error ? err.message : 'Could not send the bill';
+      setError(message);
+      setBillSend(null);
     } finally {
       setSaving(false);
     }
@@ -715,7 +705,7 @@ export function TownDuesPage() {
           to: line.periodEnd!,
         });
         const subOrderIds = candidates.items
-          .filter((item) => !item.alreadySettled && !shopHoldsCash(item))
+          .filter((item) => !item.alreadySettled && !vendorHoldsBuyerCash(item))
           .map((item) => item.subOrderId);
         if (subOrderIds.length === 0) {
           throw new Error('Nothing left to pay on this row. Refresh accounts.');
@@ -846,10 +836,7 @@ export function TownDuesPage() {
       <style>{DUES_CSS}</style>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
-      {scanningOpen ? (
-        <Banner tone="info">Loading unbilled shop bags and delivery fees… ledger rows above are already up to date.</Banner>
-      ) : null}
-      <Card padding="sm" style={styles.card}>
+      <Card padding="sm" className="dues-console" style={styles.card}>
         <div className="dues-tabs" role="tablist" aria-label="Accounts">
           <button
             type="button"
@@ -861,7 +848,7 @@ export function TownDuesPage() {
               setAction('');
             }}
           >
-            <span>Dues</span>
+            <span className="dues-tab-kicker">Dues</span>
             <strong>{figure(ready, headline.receive)}</strong>
             <em>To receive</em>
           </button>
@@ -875,87 +862,98 @@ export function TownDuesPage() {
               setAction('');
             }}
           >
-            <span>What I have to pay</span>
+            <span className="dues-tab-kicker">What I have to pay</span>
             <strong>{figure(ready, headline.pay)}</strong>
             <em>To shops, hubs, and agents</em>
           </button>
         </div>
         {tab === 'dues' ? (
-          <div className="dues-presets" role="group" aria-label="Dues steps">
+          <div className="dues-step-bar" role="group" aria-label="Dues steps">
             {RECEIVE_CHIPS.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={action === item.id ? `dues-chip on ${item.id}` : `dues-chip ${item.id}`}
+                className={action === item.id ? `dues-step-chip on ${item.id}` : `dues-step-chip ${item.id}`}
                 onClick={() => setAction((current) => (current === item.id ? '' : item.id))}
               >
-                {item.label} · {figure(ready, headline[item.id === 'SEND_BILL' ? 'sendBill' : item.id === 'COLLECT' ? 'collect' : 'confirm'])}
+                <span className="dues-step-chip-label">{item.label}</span>
+                <span className="dues-step-chip-amt">{figure(ready, headline[item.id === 'SEND_BILL' ? 'sendBill' : item.id === 'COLLECT' ? 'collect' : 'confirm'])}</span>
               </button>
             ))}
           </div>
         ) : null}
-        <div className="dues-filters">
-          <label className="dues-field town">
-            Town
-            <select value={townId} onChange={(e) => setTownId(e.target.value)}>
-              <option value="">All towns</option>
-              {towns.map((town) => (
-                <option key={town.id} value={town.id}>
-                  {town.displayName}
-                </option>
+        <div className="dues-toolbar">
+          <div className="dues-toolbar-cluster">
+            <span className="dues-toolbar-label">Scope</span>
+            <div className="dues-toolbar-fields">
+              <label className="dues-field town">
+                Town
+                <select value={townId} onChange={(e) => setTownId(e.target.value)}>
+                  <option value="">All towns</option>
+                  {towns.map((town) => (
+                    <option key={town.id} value={town.id}>
+                      {town.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="dues-field party">
+                Party
+                <select value={party} onChange={(e) => setParty(e.target.value as DueParty | '')}>
+                  <option value="">All</option>
+                  <option value="HUB">Hub</option>
+                  <option value="VENDOR">Vendor</option>
+                  <option value="AGENT">Delivery agent</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div className="dues-toolbar-cluster">
+            <span className="dues-toolbar-label">View</span>
+            <div className="dues-presets" role="group" aria-label="View">
+              {LAYOUTS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={layout === item.id ? 'dues-chip on' : 'dues-chip'}
+                  onClick={() => {
+                    setLayout(item.id);
+                    if (item.id !== 'list' && preset === 'previousMonth') {
+                      setCursor(rangeForReportPreset('previousMonth').from);
+                    }
+                  }}
+                >
+                  {item.label}
+                </button>
               ))}
-            </select>
-          </label>
-          <label className="dues-field party">
-            Party
-            <select value={party} onChange={(e) => setParty(e.target.value as DueParty | '')}>
-              <option value="">All</option>
-              <option value="HUB">Hub</option>
-              <option value="VENDOR">Vendor</option>
-              <option value="AGENT">Delivery agent</option>
-            </select>
-          </label>
-          <div className="dues-presets" role="group" aria-label="View">
-            {LAYOUTS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={layout === item.id ? 'dues-chip on' : 'dues-chip'}
-                onClick={() => {
-                  setLayout(item.id);
-                  if (item.id !== 'list' && preset === 'previousMonth') {
-                    setCursor(rangeForReportPreset('previousMonth').from);
-                  }
-                }}
-              >
-                {item.label}
-              </button>
-            ))}
+            </div>
           </div>
-          <div className="dues-presets">
-            {PRESETS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={preset === item.id ? 'dues-chip on' : 'dues-chip'}
-                onClick={() => setPreset(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="dues-toolbar-cluster dues-toolbar-cluster-grow">
+            <span className="dues-toolbar-label">Period</span>
+            <div className="dues-presets">
+              {PRESETS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={preset === item.id ? 'dues-chip on' : 'dues-chip'}
+                  onClick={() => setPreset(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <Button
+          <button
             type="button"
-            size="sm"
-            style={styles.refresh}
-            disabled={loading || scanningOpen}
+            className="dues-refresh"
+            disabled={loading}
             onClick={() => void loadDues()}
           >
-            {loading ? 'Loading…' : scanningOpen ? 'Scanning…' : 'Refresh'}
-          </Button>
+            {loading ? 'Loading…' : 'Refresh'}
+          </button>
         </div>
-        <p style={styles.hint}>
-          Bills and settlements in the ledger load first; unbilled shop bags and hub or agent delivery fees follow (last 120 days on All open). Pick a town or date chip to narrow the scan.
+        <p className="dues-console-hint">
+          Open items include billed settlements plus unbilled shop bags and hub or agent delivery fees (last 120 days on All open). Pick a town or date chip to narrow the scan.
         </p>
       </Card>
 
@@ -964,7 +962,7 @@ export function TownDuesPage() {
         <p style={styles.hint}>{tab === 'pay' ? 'Nothing to pay for this filter.' : 'Nothing to receive for this filter.'}</p>
       ) : null}
 
-      {layout !== 'list' && view.length > 0 ? (
+      {layout !== 'list' && !loading && view.length > 0 ? (
         <TownDuesCalendar
           mode={layout}
           cursor={cursor}
@@ -986,7 +984,7 @@ export function TownDuesPage() {
         />
       ) : null}
 
-      {layout === 'list'
+      {layout === 'list' && !loading
         ? view.map((town) => {
         const { business, subscription } = partitionTownLines(town.lines);
         const activeTab = townBillTab[town.townId] ?? 'business';
@@ -1469,25 +1467,150 @@ export function TownDuesPage() {
 }
 
 const DUES_CSS = `
-.dues-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.dues-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
 .dues-tab {
-  display: grid; gap: 0.04rem; text-align: left; min-height: 46px;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--bg);
-  padding: 0.4rem 0.6rem; cursor: pointer; font-family: inherit; color: var(--text);
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent);
+  position: relative;
+  display: grid;
+  gap: 0.06rem;
+  text-align: left;
+  min-height: 52px;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  border-radius: 14px;
+  background: var(--bg);
+  padding: 0.48rem 0.72rem 0.48rem 0.85rem;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--text);
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--text-muted) 35%, transparent);
 }
-.dues-tab:hover:not(.on) { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
-.dues-tab span { font-size: 0.78rem; font-weight: 800; letter-spacing: -0.01em; }
-.dues-tab strong { font-size: 1.08rem; font-variant-numeric: tabular-nums; min-width: 5.5rem; display: inline-block; }
+.dues-tab::before {
+  content: '';
+  position: absolute;
+  inset: auto -20% -40% auto;
+  width: 55%;
+  height: 70%;
+  border-radius: 999px;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.dues-tab.dues::before { background: radial-gradient(circle, color-mix(in srgb, #15803d 18%, transparent), transparent 70%); }
+.dues-tab.pay::before { background: radial-gradient(circle, color-mix(in srgb, #b91c1c 16%, transparent), transparent 70%); }
+.dues-tab:hover:not(.on) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  transform: translateY(-1px);
+}
+.dues-tab-kicker { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-muted); }
+.dues-tab strong { font-size: 1.22rem; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; line-height: 1.1; }
 .dues-tab em { font-style: normal; font-size: 0.68rem; font-weight: 650; color: var(--text-muted); }
 .dues-tab.dues strong { color: #15803d; }
 .dues-tab.pay strong { color: #b91c1c; }
-.dues-tab.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 2px 8px color-mix(in srgb, var(--accent) 12%, transparent);
+.dues-tab.on.dues {
+  border-color: color-mix(in srgb, #15803d 55%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, #15803d 10%, var(--bg)), var(--bg));
+  box-shadow: inset 4px 0 0 #15803d, 0 6px 16px color-mix(in srgb, #15803d 12%, transparent);
 }
+.dues-tab.on.pay {
+  border-color: color-mix(in srgb, #b91c1c 50%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, #b91c1c 9%, var(--bg)), var(--bg));
+  box-shadow: inset 4px 0 0 #b91c1c, 0 6px 16px color-mix(in srgb, #b91c1c 10%, transparent);
+}
+.dues-tab.on .dues-tab-kicker { color: color-mix(in srgb, var(--text) 65%, var(--text-muted)); }
+
+.dues-step-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: stretch;
+  margin-top: 0.15rem;
+  padding: 0.4rem 0.45rem;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--border) 85%, var(--accent));
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+.dues-step-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2rem;
+  padding: 0.12rem 0.55rem 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.1s;
+}
+.dues-step-chip:hover { transform: translateY(-1px); }
+.dues-step-chip-label { font-size: 0.72rem; font-weight: 800; color: var(--text); }
+.dues-step-chip-amt { font-size: 0.72rem; font-weight: 850; font-variant-numeric: tabular-nums; padding-left: 0.4rem; border-left: 1px solid var(--border); }
+.dues-step-chip.SEND_BILL .dues-step-chip-amt { color: #c2410c; }
+.dues-step-chip.COLLECT .dues-step-chip-amt { color: #15803d; }
+.dues-step-chip.CONFIRM .dues-step-chip-amt { color: #1d4ed8; }
+.dues-step-chip.on.SEND_BILL {
+  border-color: #fdba74;
+  background: linear-gradient(180deg, #fff, #fff7ed);
+  box-shadow: 0 2px 8px color-mix(in srgb, #c2410c 12%, transparent);
+}
+.dues-step-chip.on.COLLECT {
+  border-color: #86efac;
+  background: linear-gradient(180deg, #fff, #f0fdf4);
+  box-shadow: 0 2px 8px color-mix(in srgb, #15803d 12%, transparent);
+}
+.dues-step-chip.on.CONFIRM {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #fff, #eff6ff);
+  box-shadow: 0 2px 8px color-mix(in srgb, #1d4ed8 12%, transparent);
+}
+
+.dues-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem 0.75rem;
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+}
+.dues-toolbar-cluster { display: grid; gap: 0.18rem; min-width: 0; }
+.dues-toolbar-cluster-grow { flex: 1 1 12rem; }
+.dues-toolbar-label {
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.dues-toolbar-fields { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: end; }
+
+.dues-refresh {
+  margin-left: auto;
+  align-self: end;
+  min-height: 2.25rem;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent, #009111) 55%, var(--border));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #009111) 92%, #fff), var(--accent, #009111));
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 850;
+  cursor: pointer;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent, #009111) 25%, transparent);
+  transition: transform 0.1s, box-shadow 0.12s, opacity 0.12s;
+}
+.dues-refresh:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent, #009111) 28%, transparent); }
+.dues-refresh:disabled { opacity: 0.65; cursor: wait; transform: none; }
+
+.dues-console-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 .dues-chip.SEND_BILL { color: #c2410c; }
 .dues-chip.COLLECT { color: #15803d; }
 .dues-chip.CONFIRM { color: #1d4ed8; }
@@ -1652,28 +1775,42 @@ const DUES_CSS = `
   word-break: break-word;
 }
 
-.dues-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: end; }
-.dues-field { display: grid; gap: 0.12rem; font-size: 0.68rem; font-weight: 700; color: var(--text-muted); }
+.dues-field { display: grid; gap: 0.1rem; font-size: 0.65rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .dues-field select {
-  height: 2.25rem; border: 1px solid var(--border); border-radius: 8px; padding: 0 0.45rem;
-  background: var(--bg); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 650;
-  width: 100%; box-sizing: border-box;
+  height: 2.1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 0.45rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  width: 100%;
+  box-sizing: border-box;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, #0f172a 4%, transparent);
 }
-.dues-field.town { width: 16rem; max-width: 100%; }
-.dues-field.party { width: 9.5rem; max-width: 100%; }
+.dues-field select:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.dues-field.town { width: 14.5rem; max-width: 100%; }
+.dues-field.party { width: 8.5rem; max-width: 100%; }
 .dues-presets { display: flex; flex-wrap: wrap; gap: 0.28rem; align-items: center; }
 .dues-chip, .dues-action {
   border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
   border-radius: 999px; min-height: 1.75rem; padding: 0.16rem 0.58rem;
   font-size: 0.72rem; font-weight: 750; font-family: inherit; cursor: pointer;
-  transition: transform 0.1s, box-shadow 0.12s, border-color 0.12s;
+  transition: transform 0.1s, box-shadow 0.12s, border-color 0.12s, background 0.12s;
 }
+.dues-chip:hover:not(.on) { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); background: color-mix(in srgb, var(--accent-soft) 40%, var(--bg)); }
 .dues-chip.on {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 80%, #fff), var(--accent-soft));
   color: var(--accent);
   font-weight: 850;
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .dues-action { cursor: default; font-size: 0.6rem; padding: 0.18rem 0.38rem; max-width: 100%; border-radius: 8px; }
 .dues-td .dues-action { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; text-align: center; }
@@ -1728,8 +1865,15 @@ button.dues-action.CONFIRM:disabled, button.dues-action.PAY:disabled, button.due
 `;
 
 const styles: Record<string, CSSProperties> = {
-  card: { display: 'grid', gap: '0.45rem', marginBottom: '0.55rem' },
-  refresh: { minHeight: 44, marginLeft: 'auto' },
+  card: {
+    display: 'grid',
+    gap: '0.4rem',
+    marginBottom: '0.55rem',
+    border: '1px solid color-mix(in srgb, var(--border) 78%, var(--accent, #009111) 22%)',
+    background:
+      'radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent, #009111) 7%, transparent), transparent 55%), color-mix(in srgb, var(--bg-elevated, #fff) 94%, var(--accent-soft, #e8f5e9))',
+    boxShadow: '0 4px 18px color-mix(in srgb, #0f172a 6%, transparent)',
+  },
   hint: { margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 },
   dlgBody: { display: 'grid', gap: '0.3rem' },
   dlgHero: {

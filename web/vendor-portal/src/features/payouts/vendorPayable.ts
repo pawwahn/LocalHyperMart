@@ -60,9 +60,10 @@ export function isShopHeldCash(holder: {
   codCashLocation?: string | null;
 }): boolean {
   if ((holder.paymentMethod ?? '').toUpperCase() !== 'COD') return false;
-  const loc = holder.codCashLocation || 'WITH_AGENT';
+  const loc = (holder.codCashLocation ?? '').trim().toUpperCase() || 'WITH_AGENT';
+  if (loc === 'WITH_COMPANY') return false;
+  if (holder.vendorAgentDelivery) return true;
   if (loc === 'WITH_VENDOR' || loc === 'DECLARED_TO_VENDOR') return true;
-  if (holder.vendorAgentDelivery) return loc !== 'AT_HUB' && loc !== 'DECLARED_TO_HUB';
   return false;
 }
 

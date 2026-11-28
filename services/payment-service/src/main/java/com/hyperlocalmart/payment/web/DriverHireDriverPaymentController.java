@@ -52,6 +52,16 @@ public class DriverHireDriverPaymentController {
                 "items", settlementService.pendingDriverBills(principal.getUserId()))));
     }
 
+    /** Trip-fee bills Koyakart has confirmed as paid by this driver. */
+    @GetMapping("/bills/history")
+    public ResponseEntity<ApiResponse<Map<String, List<SettlementResponse>>>> myBillPaymentHistory(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "items", settlementService.paidDriverTripFeeBills(principal.getUserId()))));
+    }
+
     @PostMapping("/bills/{settlementId}/pay")
     public ResponseEntity<ApiResponse<SettlementResponse>> payBill(
             @AuthenticationPrincipal AuthUserPrincipal principal,

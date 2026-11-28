@@ -5,6 +5,9 @@ function sumTown(towns: TownDueTown[], field: keyof Pick<TownDueTown, 'sendBill'
 }
 
 function dueLineKey(line: TownDueLine): string {
+  if (line.settlementId) return `settlement:${line.settlementId}|${line.action}`;
+  if (line.submissionId) return `submission:${line.submissionId}|${line.action}`;
+  if (line.hubPaymentRequestId) return `hub-req:${line.hubPaymentRequestId}|${line.action}`;
   return [
     line.party,
     line.partyId ?? '',
@@ -14,9 +17,32 @@ function dueLineKey(line: TownDueLine): string {
     Number(line.amount ?? 0).toFixed(2),
     line.what ?? '',
     line.reference ?? '',
-    line.settlementId ?? '',
-    line.submissionId ?? '',
   ].join('|');
+}
+
+function actionRank(action: TownDueLine['action']): number {
+  switch (action) {
+    case 'SEND_BILL':
+      return 0;
+    case 'COLLECT':
+      return 1;
+    case 'CONFIRM':
+      return 2;
+    default:
+      return 3;
+  }
+}
+
+function sortDueLines(lines: TownDueLine[]): TownDueLine[] {
+  return [...lines].sort((a, b) => {
+    const byAction = actionRank(a.action) - actionRank(b.action);
+    if (byAction !== 0) return byAction;
+    const byParty = (a.party || '').localeCompare(b.party || '');
+    if (byParty !== 0) return byParty;
+    const byName = (a.partyName || '').localeCompare(b.partyName || '');
+    if (byName !== 0) return byName;
+    return (a.periodStart ?? '').localeCompare(b.periodStart ?? '');
+  });
 }
 
 function dedupeLines(lines: TownDueLine[]): TownDueLine[] {
@@ -44,7 +70,7 @@ function totalsFromLines(lines: TownDueLine[]): Pick<TownDueTown, 'sendBill' | '
 }
 
 function finalizeTown(town: TownDueTown): TownDueTown {
-  const lines = dedupeLines(town.lines ?? []);
+  const lines = sortDueLines(dedupeLines(town.lines ?? []));
   return { ...town, lines, ...totalsFromLines(lines) };
 }
 

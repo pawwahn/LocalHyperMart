@@ -64,6 +64,21 @@ export function selectedCandidatesByCodStage(
 export type VendorSettlementBucket = 'app-to-vendor' | 'vendor-to-app';
 
 /**
+ * Shop (or shop staff) already holds buyer COD — bill fees, do not pay GMV.
+ * Matches payment-service {@code SettlementService.vendorHoldsBuyerCash}.
+ */
+export function vendorHoldsBuyerCash(
+  row: Pick<SettlementCandidate, 'paymentMethod' | 'codCashLocation' | 'vendorAgentDelivery'>,
+): boolean {
+  if ((row.paymentMethod ?? '').toUpperCase() !== 'COD') return false;
+  const loc = (row.codCashLocation ?? '').trim().toUpperCase() || 'WITH_AGENT';
+  if (loc === 'WITH_COMPANY') return false;
+  if (row.vendorAgentDelivery) return true;
+  if (loc === 'WITH_VENDOR' || loc === 'DECLARED_TO_VENDOR') return true;
+  return false;
+}
+
+/**
  * Split like hub directions: pay GMV only when KoyaKart/hub holds the cash.
  * Shop-held COD (own staff or confirmed at shop) belongs on Vendor pays KoyaKart.
  */
@@ -73,13 +88,29 @@ export function vendorSettlementBucket(
     'paymentMethod' | 'codRemittedToHub' | 'codCashLocation' | 'vendorAgentDelivery'
   >,
 ): VendorSettlementBucket {
-  if ((row.paymentMethod ?? '').toUpperCase() !== 'COD') return 'app-to-vendor';
-  const stage = codCashStage(row);
-  if (stage === 'WITH_VENDOR' || stage === 'DECLARED_TO_VENDOR') return 'vendor-to-app';
-  if (row.vendorAgentDelivery && stage !== 'AT_HUB' && stage !== 'DECLARED_TO_HUB') {
-    return 'vendor-to-app';
-  }
-  return 'app-to-vendor';
+  return vendorHoldsBuyerCash(row) ? 'vendor-to-app' : 'app-to-vendor';
+}
+
+function payoutDayInIst(c: Pick<SettlementCandidate, 'deliveredAt' | 'placedAt'>): string | null {
+  const at = c.deliveredAt || c.placedAt;
+  if (!at) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(at));
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  const d = parts.find((p) => p.type === 'day')?.value;
+  return y && m && d ? `${y}-${m}-${d}` : null;
+}
+
+/** Same delivered-day filter as Payouts when building a collection bill for a period. */
+export function settlementCandidateInPeriod(c: SettlementCandidate, from: string, to: string): boolean {
+  const day = payoutDayInIst(c);
+  if (!day) return false;
+  return day >= from && day <= to;
 }
 
 export function sumSelectedByCashStage(

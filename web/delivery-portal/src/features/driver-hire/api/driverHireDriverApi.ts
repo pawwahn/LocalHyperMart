@@ -225,6 +225,7 @@ export type DriverTripFeeBill = {
   status: string;
   serviceInvoiceNumber?: string | null;
   billSentAt?: string | null;
+  paidAt?: string | null;
   vendorPaidAt?: string | null;
   vendorPaymentMethod?: string | null;
   vendorPaymentReference?: string | null;
@@ -236,6 +237,14 @@ export type DriverTripFeeBill = {
 
 export async function fetchDriverTripFeeBills(token: string): Promise<DriverTripFeeBill[]> {
   const data = await apiRequest<{ items?: DriverTripFeeBill[] }>('/api/v1/payments/driver-hire/me/bills', { token });
+  return data?.items ?? [];
+}
+
+export async function fetchDriverTripFeeBillHistory(token: string): Promise<DriverTripFeeBill[]> {
+  const data = await apiRequest<{ items?: DriverTripFeeBill[] }>(
+    '/api/v1/payments/driver-hire/me/bills/history',
+    { token },
+  );
   return data?.items ?? [];
 }
 
