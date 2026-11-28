@@ -4,7 +4,7 @@ import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Banner, Card, ConfirmDialog } from '@/shared/ui';
 import {
   confirmVendorBillPayment,
   createDeliverySettlement,
@@ -16,7 +16,6 @@ import {
   sendDriverHireTripFeeBill,
   sendSubscriptionBill,
   sendVendorCollectionBill,
-  type SettlementCandidate,
   type SettlementVm,
 } from '@/features/settlements/api/settlementsApi';
 import {
