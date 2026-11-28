@@ -42,10 +42,10 @@ export function useAuthForms() {
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [referralCode, setReferralCode] = useState(() => searchParams.get('ref')?.trim() ?? '');
-  const [phone, setPhone] = useState('9876511111');
-  const [password, setPassword] = useState('password');
-  const [firstName, setFirstName] = useState('Test');
-  const [lastName, setLastName] = useState('Buyer');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [legalVersion, setLegalVersion] = useState(1);
   const [publicSettings, setPublicSettings] = useState<PublicPlatformSettingsVm | null>(null);

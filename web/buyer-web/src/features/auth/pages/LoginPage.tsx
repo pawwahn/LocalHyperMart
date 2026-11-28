@@ -273,7 +273,14 @@ export function LoginPage() {
           ) : null}
 
           <div className="hlm-login-field">
-            <TextField label="Phone" value={f.phone} onChange={(e) => f.setPhone(e.target.value)} inputMode="tel" />
+            <TextField
+              label="Phone"
+              value={f.phone}
+              onChange={(e) => f.setPhone(e.target.value)}
+              inputMode="tel"
+              placeholder="10-digit mobile number"
+              autoComplete="tel"
+            />
           </div>
 
           {passwordFlow === 'reset' ? (

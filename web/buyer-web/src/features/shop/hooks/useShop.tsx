@@ -51,6 +51,7 @@ import {
   type CartServiceMixConflict,
 } from '../lib/cartServiceMix';
 import { CartServiceConflictDialog } from '../components/CartServiceConflictDialog';
+import { ShopCartActionToast } from '../components/ShopCartActionToast';
 
 export type CheckoutOutcome =
   | { ok: false }
@@ -184,6 +185,10 @@ function useShopState() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [cartActionToast, setCartActionToast] = useState<{ message: string; showLogin?: boolean } | null>(
+    null,
+  );
+  const dismissCartActionToast = useCallback(() => setCartActionToast(null), []);
   const [cartServiceConflict, setCartServiceConflict] = useState<CartServiceMixConflict | null>(
     null,
   );
@@ -624,13 +629,17 @@ function useShopState() {
     });
   }
 
+  function showCartActionToast(message: string, showLogin = false) {
+    setCartActionToast({ message, showLogin });
+  }
+
   function requireCartSession(): boolean {
     if (!session) {
-      setError('Sign in to update your cart.');
+      showCartActionToast('Sign in to update your cart.', true);
       return false;
     }
     if (!hasTown || !townId) {
-      setError('Choose your town first');
+      showCartActionToast('Choose your town first');
       openPicker();
       return false;
     }
@@ -807,11 +816,11 @@ function useShopState() {
 
   async function withCartBusy<T>(key: string, fn: () => Promise<T>): Promise<T | undefined> {
     if (!session) {
-      setError('Sign in to update your cart.');
+      showCartActionToast('Sign in to update your cart.', true);
       return undefined;
     }
     if (!hasTown || !townId) {
-      setError('Choose your town first');
+      showCartActionToast('Choose your town first');
       openPicker();
       return undefined;
     }
@@ -1399,6 +1408,8 @@ function useShopState() {
     cartServiceConflict,
     dismissCartServiceConflict: () => setCartServiceConflict(null),
     foodBasketActive,
+    cartActionToast,
+    dismissCartActionToast,
   };
 }
 
@@ -1412,6 +1423,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         conflict={value.cartServiceConflict}
         cart={value.cart}
         onClose={value.dismissCartServiceConflict}
+      />
+      <ShopCartActionToast
+        message={value.cartActionToast?.message ?? null}
+        showLogin={value.cartActionToast?.showLogin}
+        onDismiss={value.dismissCartActionToast}
       />
     </ShopContext.Provider>
   );
