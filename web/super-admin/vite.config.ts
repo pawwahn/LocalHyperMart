@@ -17,7 +17,11 @@ export default defineConfig({
       '@hlm-dates': fileURLToPath(new URL('../shared/dates', import.meta.url)),
       '@hlm-vendor': fileURLToPath(new URL('../shared/vendor/index.ts', import.meta.url)),
       '@hlm-money-flow': fileURLToPath(new URL('../shared/moneyFlow', import.meta.url)),
+      react: fileURLToPath(new URL('./node_modules/react', import.meta.url)),
+      'react-dom': fileURLToPath(new URL('./node_modules/react-dom', import.meta.url)),
+      'react-router-dom': fileURLToPath(new URL('./node_modules/react-router-dom', import.meta.url)),
     },
+    dedupe: ['react', 'react-dom', 'react-router-dom'],
   },
   server: {
     port: 5176,
