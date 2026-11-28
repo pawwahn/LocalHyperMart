@@ -63,6 +63,15 @@ export async function resetPassword(phone: string, otp: string, newPassword: str
   });
 }
 
+export async function loginBuyerWithSmsOtp(
+  phone: string,
+  loginChallengeId: string,
+  otp: string,
+): Promise<AuthSession> {
+  const data = await verifyLoginOtp(loginChallengeId, otp);
+  return toSession(data, phone.trim());
+}
+
 export async function loginBuyer(
   phone: string,
   password: string,

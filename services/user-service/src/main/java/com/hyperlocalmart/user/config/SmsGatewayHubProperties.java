@@ -16,6 +16,9 @@ public class SmsGatewayHubProperties {
     /** When false, password login returns tokens without a login OTP step (local dev). */
     private boolean requireLoginOtp = false;
 
+    /** Buyer-style sign-in: phone → SMS OTP only (password kept for register + forgot password). */
+    private boolean passwordlessLogin = false;
+
     private String baseUrl = "https://www.smsgatewayhub.com";
     private String apiKey = "";
     private String senderId = "KOYAKT";

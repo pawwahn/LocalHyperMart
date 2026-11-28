@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { loginBuyer, registerBuyer } from '../api/authApi';
-import { requestRegisterOtp } from '../api/loginOtpApi';
+import { loginBuyer, loginBuyerWithSmsOtp, registerBuyer } from '../api/authApi';
+import { getAuthLoginConfig, requestLoginOtp, requestRegisterOtp } from '../api/loginOtpApi';
 import {
   getPublicPlatformSettings,
   type PublicPlatformSettingsVm,
@@ -29,11 +29,16 @@ export function useAuthForms() {
   const [loginChallengeId, setLoginChallengeId] = useState<string | null>(null);
   const [registerOtpSent, setRegisterOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [passwordlessLogin, setPasswordlessLogin] = useState(false);
+  const [loginOtpSent, setLoginOtpSent] = useState(false);
 
   useEffect(() => {
     void getPublicPlatformSettings()
       .then(setPublicSettings)
       .catch(() => setPublicSettings(null));
+    void getAuthLoginConfig()
+      .then((cfg) => setPasswordlessLogin(cfg.passwordlessLogin === true))
+      .catch(() => setPasswordlessLogin(false));
   }, []);
 
   useEffect(() => {
@@ -43,6 +48,30 @@ export function useAuthForms() {
       setMode('register');
     }
   }, [searchParams]);
+
+  async function sendLoginOtp() {
+    setError(null);
+    setSendingOtp(true);
+    try {
+      const flow = await requestLoginOtp(phone.trim());
+      if (flow.step === 'ACTIVATION_REQUIRED') {
+        setError(flow.message ?? 'Activate your account first.');
+        return;
+      }
+      if (flow.step === 'OTP_REQUIRED' && flow.loginChallengeId) {
+        setLoginChallengeId(flow.loginChallengeId);
+        setOtpStep(true);
+        setLoginOtpSent(true);
+        setError(null);
+        return;
+      }
+      setError(flow.message ?? 'Could not send SMS code');
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send SMS code');
+    } finally {
+      setSendingOtp(false);
+    }
+  }
 
   async function sendRegisterOtp() {
     setError(null);
@@ -87,6 +116,20 @@ export function useAuthForms() {
         return;
       }
       if (mode !== 'login') {
+        return;
+      }
+      if (passwordlessLogin) {
+        if (!loginOtpSent || !loginChallengeId) {
+          setError('Tap Send code to get an SMS login OTP');
+          return;
+        }
+        if (!otp.trim()) {
+          setError('Enter the SMS code sent to your phone');
+          return;
+        }
+        const session = await loginBuyerWithSmsOtp(phone.trim(), loginChallengeId, otp.trim());
+        setSession(session);
+        navigate('/welcome', { replace: true });
         return;
       }
       if (otpStep && loginChallengeId) {
@@ -144,7 +187,10 @@ export function useAuthForms() {
     otpStep,
     setOtpStep,
     sendRegisterOtp,
+    sendLoginOtp,
     sendingOtp,
     registerOtpSent,
+    loginOtpSent,
+    passwordlessLogin,
   };
 }

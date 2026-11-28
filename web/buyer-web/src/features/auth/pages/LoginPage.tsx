@@ -306,7 +306,7 @@ export function LoginPage() {
                 />
               </div>
             </>
-          ) : passwordFlow === 'forgot' ? null : (
+          ) : passwordFlow === 'forgot' ? null : login && f.passwordlessLogin ? null : (
             <div className="hlm-login-field">
               <TextField
                 label="Password"
@@ -319,6 +319,29 @@ export function LoginPage() {
               />
             </div>
           )}
+
+          {login && f.passwordlessLogin ? (
+            <div className="hlm-login-row" style={{ alignItems: 'end' }}>
+              <div className="hlm-login-field">
+                <TextField
+                  label="SMS login code"
+                  value={f.otp}
+                  onChange={(e) => f.setOtp(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="6-digit OTP"
+                />
+              </div>
+              <Button
+                type="button"
+                size="md"
+                disabled={f.sendingOtp}
+                onClick={() => void f.sendLoginOtp()}
+                style={{ marginBottom: '0.1rem' }}
+              >
+                {f.sendingOtp ? 'Sending…' : f.loginOtpSent ? 'Resend' : 'Send code'}
+              </Button>
+            </div>
+          ) : null}
 
           {register ? (
             <div className="hlm-login-row" style={{ alignItems: 'end' }}>
@@ -399,7 +422,7 @@ export function LoginPage() {
               {f.submitting
                 ? 'Please wait…'
                 : login
-                  ? f.otpStep
+                  ? f.passwordlessLogin || f.otpStep
                     ? 'Verify & sign in'
                     : 'Sign in'
                   : 'Register & shop'}

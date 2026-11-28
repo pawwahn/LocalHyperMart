@@ -2,6 +2,7 @@ package com.hyperlocalmart.user.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.user.dto.request.*;
+import com.hyperlocalmart.user.dto.response.AuthLoginConfigResponse;
 import com.hyperlocalmart.user.dto.response.AuthResponse;
 import com.hyperlocalmart.user.dto.response.LoginFlowResponse;
 import com.hyperlocalmart.user.dto.response.RegisterResponse;
@@ -44,6 +45,18 @@ public class AuthController {
             HttpServletRequest httpRequest) {
         authService.activateAccount(request);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Account activated", null));
+    }
+
+    @GetMapping("/login-config")
+    public ResponseEntity<ApiResponse<AuthLoginConfigResponse>> loginConfig(HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, authService.loginConfig()));
+    }
+
+    @PostMapping("/login/request-otp")
+    public ResponseEntity<ApiResponse<LoginFlowResponse>> requestLoginOtp(
+            @Valid @RequestBody LoginOtpRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, authService.requestLoginOtp(request)));
     }
 
     @PostMapping("/login")

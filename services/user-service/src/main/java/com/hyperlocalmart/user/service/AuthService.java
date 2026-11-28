@@ -7,6 +7,7 @@ import com.hyperlocalmart.user.config.LoginProperties;
 import com.hyperlocalmart.user.config.OtpProperties;
 import com.hyperlocalmart.user.config.SmsGatewayHubProperties;
 import com.hyperlocalmart.user.dto.request.*;
+import com.hyperlocalmart.user.dto.response.AuthLoginConfigResponse;
 import com.hyperlocalmart.user.dto.response.AuthResponse;
 import com.hyperlocalmart.user.dto.response.LoginFlowResponse;
 import com.hyperlocalmart.user.dto.response.RegisterResponse;
@@ -128,8 +129,48 @@ public class AuthService {
         userRepository.save(user);
     }
 
+    @Transactional(readOnly = true)
+    public AuthLoginConfigResponse loginConfig() {
+        return AuthLoginConfigResponse.builder()
+                .passwordlessLogin(smsGatewayHubProperties.isPasswordlessLogin())
+                .loginRequiresOtp(smsGatewayHubProperties.isRequireLoginOtp())
+                .build();
+    }
+
+    @Transactional
+    public LoginFlowResponse requestLoginOtp(LoginOtpRequest request) {
+        if (!smsGatewayHubProperties.isPasswordlessLogin()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "SMS-only sign-in is not enabled");
+        }
+        String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
+        User user = userRepository.findByPhone(phone)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "No account for this phone"));
+
+        if (user.getStatus() == UserStatus.PENDING_PHONE) {
+            return LoginFlowResponse.builder()
+                    .step(LoginFlowResponse.Step.ACTIVATION_REQUIRED)
+                    .message("Verify your phone with the SMS code to activate this account.")
+                    .build();
+        }
+        if (user.getStatus() == UserStatus.DISABLED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Account is disabled");
+        }
+
+        UUID challengeId = phoneOtpService.beginLoginChallenge(user);
+        userRepository.save(user);
+        return LoginFlowResponse.builder()
+                .step(LoginFlowResponse.Step.OTP_REQUIRED)
+                .loginChallengeId(challengeId)
+                .otpExpiresInSeconds(otpProperties.getExpirationMinutes() * 60L)
+                .message("Enter the SMS code sent to your phone.")
+                .build();
+    }
+
     @Transactional
     public LoginFlowResponse login(LoginRequest request) {
+        if (smsGatewayHubProperties.isPasswordlessLogin()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Sign in with your phone and SMS code");
+        }
         String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
         User user = userRepository.findByPhone(phone)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "Invalid phone or password"));
