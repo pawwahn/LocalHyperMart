@@ -1,0 +1,2 @@
+ALTER TABLE hire_driver_profiles
+    ADD COLUMN IF NOT EXISTS halting_available BOOLEAN NOT NULL DEFAULT FALSE;

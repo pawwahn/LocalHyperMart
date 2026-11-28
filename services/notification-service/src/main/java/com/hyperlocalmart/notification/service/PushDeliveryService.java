@@ -36,6 +36,16 @@ public class PushDeliveryService {
             return devStubRef();
         }
         if (!fcmProperties.isEnabled()) {
+            if (isDriverHireEvent(request.getEventCode())) {
+                String ref = devStubRef();
+                log.info(
+                        "driver_hire_push stub (FCM_ENABLED=false) event={} userId={} orderId={} providerRef={}",
+                        request.getEventCode(),
+                        request.getRecipientUserId(),
+                        request.getOrderId(),
+                        ref);
+                return ref;
+            }
             return devStubRef();
         }
         String projectId = fcmProperties.getProjectId();
@@ -48,7 +58,23 @@ public class PushDeliveryService {
         String appType = PushAppTypeResolver.resolve(request.getEventCode());
         List<DeviceTokenView> tokens = userServiceClient.listDeviceTokens(request.getRecipientUserId(), appType);
         if (tokens.isEmpty()) {
+            if (isDriverHireEvent(request.getEventCode())) {
+                log.warn(
+                        "driver_hire_push skipped: no DELIVERY device tokens userId={} event={} orderId={}",
+                        request.getRecipientUserId(),
+                        request.getEventCode(),
+                        request.getOrderId());
+            }
             return "fcm-no-devices";
+        }
+        if (isDriverHireEvent(request.getEventCode())) {
+            log.info(
+                    "driver_hire_push sending event={} appType={} userId={} orderId={} deviceCount={}",
+                    request.getEventCode(),
+                    appType,
+                    request.getRecipientUserId(),
+                    request.getOrderId(),
+                    tokens.size());
         }
 
         String accessToken;
@@ -67,11 +93,32 @@ public class PushDeliveryService {
             }
             try {
                 lastRef = sendOne(projectId, accessToken, tokenView.getFcmToken(), title, body, request);
+                if (isDriverHireEvent(request.getEventCode())) {
+                    log.info(
+                            "driver_hire_push sent event={} userId={} orderId={} providerRef={}",
+                            request.getEventCode(),
+                            request.getRecipientUserId(),
+                            request.getOrderId(),
+                            lastRef);
+                }
             } catch (Exception ex) {
-                log.warn("FCM send failed for user {}: {}", request.getRecipientUserId(), ex.getMessage());
+                if (isDriverHireEvent(request.getEventCode())) {
+                    log.warn(
+                            "driver_hire_push failed event={} userId={} orderId={} err={}",
+                            request.getEventCode(),
+                            request.getRecipientUserId(),
+                            request.getOrderId(),
+                            ex.getMessage());
+                } else {
+                    log.warn("FCM send failed for user {}: {}", request.getRecipientUserId(), ex.getMessage());
+                }
             }
         }
         return lastRef;
+    }
+
+    private static boolean isDriverHireEvent(String eventCode) {
+        return eventCode != null && eventCode.startsWith("DRIVER_HIRE_");
     }
 
     private String sendOne(
@@ -86,6 +133,11 @@ public class PushDeliveryService {
         data.put("eventCode", request.getEventCode());
         if (request.getOrderId() != null) {
             data.put("orderId", request.getOrderId().toString());
+        }
+        if (request.getParams() != null) {
+            copyDataParam(data, request.getParams(), "orderNumber");
+            copyDataParam(data, request.getParams(), "vendorSubOrderId");
+            copyDataParam(data, request.getParams(), "subOrderNumber");
         }
         Map<String, Object> message = new HashMap<>();
         message.put("token", deviceToken);
@@ -116,6 +168,13 @@ public class PushDeliveryService {
             GoogleCredentials credentials = GoogleCredentials.fromStream(in).createScoped(FCM_SCOPE);
             credentials.refreshIfExpired();
             return credentials.getAccessToken().getTokenValue();
+        }
+    }
+
+    private static void copyDataParam(Map<String, String> data, Map<String, String> params, String key) {
+        String value = params.get(key);
+        if (value != null && !value.isBlank()) {
+            data.put(key, value);
         }
     }
 

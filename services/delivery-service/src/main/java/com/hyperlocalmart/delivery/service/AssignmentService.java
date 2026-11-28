@@ -107,6 +107,8 @@ public class AssignmentService {
                 "agentId", agent.getId().toString()
         ));
 
+        notifyAgentAssignment(assignment, "Hub pickup", subOrder.shopName());
+
         return toResponse(assignment);
     }
 
@@ -155,6 +157,8 @@ public class AssignmentService {
                 "vendorSubOrderId", subOrder.subOrderId().toString(),
                 "agentId", agent.getId().toString()
         ));
+
+        notifyAgentAssignment(assignment, "Shop delivery", subOrder.shopName());
 
         return toResponse(assignment);
     }
@@ -349,6 +353,8 @@ public class AssignmentService {
                 "agentId", agent.getId().toString()
         ));
 
+        notifyAgentAssignment(assignment, "Last-mile delivery", "");
+
         return toResponse(assignment);
     }
 
@@ -390,7 +396,33 @@ public class AssignmentService {
         reassignMeta.put("reason", request.getReason());
         logEvent(assignment.getId(), "REASSIGNED", hubAdminUserId, reassignMeta);
 
+        notifyAgentAssignment(assignment, "Reassigned delivery", "");
+
         return toResponse(assignment);
+    }
+
+    private void notifyAgentAssignment(DeliveryAssignment assignment, String legLabel, String shopName) {
+        if (assignment.getAgentId() == null) {
+            return;
+        }
+        DeliveryAgent agent = deliveryAgentRepository.findById(assignment.getAgentId()).orElse(null);
+        if (agent == null || agent.getUserId() == null) {
+            return;
+        }
+        try {
+            notificationClient.notifyAgentAssignment(
+                    assignment.getTownId(),
+                    assignment.getOrderId(),
+                    agent.getUserId(),
+                    agent.getPhone(),
+                    assignment.getOrderNumber(),
+                    assignment.getSubOrderNumber(),
+                    shopName,
+                    legLabel,
+                    assignment.getVendorSubOrderId());
+        } catch (RuntimeException ex) {
+            log.warn("Agent assignment notification failed: {}", ex.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)

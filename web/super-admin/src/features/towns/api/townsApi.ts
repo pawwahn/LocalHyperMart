@@ -304,6 +304,11 @@ export type TownConfigVm = {
   buyerCancelItemsEnabled: boolean;
   diagnosticsEnabled: boolean;
   foodDeliveryEnabled: boolean;
+  driverHireEnabled: boolean;
+  driverHireBookingFee: number;
+  driverHireDriverBookingFee: number;
+  driverHireMonthlySubscriptionAmount: number;
+  driverHireYearlySubscriptionAmount: number;
   groceryEnabled: boolean;
   diagnosticsPlatformFeeFlat: number;
   diagnosticsCodEnabled: boolean;
@@ -337,6 +342,11 @@ export type UpdateTownConfigInput = {
   buyerCancelItemsEnabled: boolean;
   diagnosticsEnabled?: boolean;
   foodDeliveryEnabled?: boolean;
+  driverHireEnabled?: boolean;
+  driverHireBookingFee?: number;
+  driverHireDriverBookingFee?: number;
+  driverHireMonthlySubscriptionAmount?: number;
+  driverHireYearlySubscriptionAmount?: number;
   groceryEnabled?: boolean;
   diagnosticsPlatformFeeFlat?: number;
   diagnosticsCodEnabled?: boolean;
@@ -373,8 +383,7 @@ function asNum(v: unknown, fallback = 0): number {
   return fallback;
 }
 
-export async function getTownConfig(token: string, townId: string): Promise<TownConfigVm> {
-  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config`, { token });
+export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
   const mode = String(data?.deliveryMode ?? 'DEFAULT').toUpperCase() === 'SLAB' ? 'SLAB' : 'DEFAULT';
   const rawSlabs = Array.isArray(data?.deliverySlabs) ? data.deliverySlabs : [];
   return {
@@ -411,11 +420,21 @@ export async function getTownConfig(token: string, townId: string): Promise<Town
     buyerCancelItemsEnabled: data?.buyerCancelItemsEnabled !== false,
     diagnosticsEnabled: data?.diagnosticsEnabled === true,
     foodDeliveryEnabled: data?.foodDeliveryEnabled === true,
+    driverHireEnabled: data?.driverHireEnabled === true,
+    driverHireBookingFee: Math.max(0, asNum(data?.driverHireBookingFee, 0)),
+    driverHireDriverBookingFee: Math.max(0, asNum(data?.driverHireDriverBookingFee, 0)),
+    driverHireMonthlySubscriptionAmount: Math.max(0, asNum(data?.driverHireMonthlySubscriptionAmount, 0)),
+    driverHireYearlySubscriptionAmount: Math.max(0, asNum(data?.driverHireYearlySubscriptionAmount, 0)),
     groceryEnabled: data?.groceryEnabled !== false,
     diagnosticsPlatformFeeFlat: Math.max(0, asNum(data?.diagnosticsPlatformFeeFlat, 0)),
     diagnosticsCodEnabled: data?.diagnosticsCodEnabled !== false,
     diagnosticsCodSurchargeAmount: Math.max(0, asNum(data?.diagnosticsCodSurchargeAmount, 0)),
   };
+}
+
+export async function getTownConfig(token: string, townId: string): Promise<TownConfigVm> {
+  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config`, { token });
+  return parseTownConfigVm(data);
 }
 
 export async function updateTownConfig(
@@ -473,6 +492,11 @@ export function townConfigToUpdateInput(cfg: TownConfigVm): UpdateTownConfigInpu
     buyerCancelItemsEnabled: cfg.buyerCancelItemsEnabled,
     diagnosticsEnabled: cfg.diagnosticsEnabled,
     foodDeliveryEnabled: cfg.foodDeliveryEnabled,
+    driverHireEnabled: cfg.driverHireEnabled,
+    driverHireBookingFee: cfg.driverHireBookingFee,
+    driverHireDriverBookingFee: cfg.driverHireDriverBookingFee,
+    driverHireMonthlySubscriptionAmount: cfg.driverHireMonthlySubscriptionAmount,
+    driverHireYearlySubscriptionAmount: cfg.driverHireYearlySubscriptionAmount,
     groceryEnabled: cfg.groceryEnabled,
     diagnosticsPlatformFeeFlat: cfg.diagnosticsPlatformFeeFlat,
     diagnosticsCodEnabled: cfg.diagnosticsCodEnabled,
@@ -502,6 +526,7 @@ export async function patchTownServiceFlags(
     beautyEnabled: boolean;
     diagnosticsEnabled: boolean;
     foodDeliveryEnabled: boolean;
+    driverHireEnabled: boolean;
   },
 ): Promise<TownConfigVm> {
   await apiRequest(`/api/v1/towns/${townId}/config/features`, {
@@ -524,6 +549,58 @@ export async function setTownLaundryEnabled(
   });
   return getTownConfig(token, townId);
 }
+
+export async function setTownDriverHireEnabled(
+  token: string,
+  townId: string,
+  driverHireEnabled: boolean,
+): Promise<TownConfigVm> {
+  await apiRequest(`/api/v1/towns/${townId}/config/features`, {
+    method: 'PATCH',
+    token,
+    body: { driverHireEnabled },
+  });
+  return getTownConfig(token, townId);
+}
+
+function parseDriverHireAmount(raw: string): number {
+  const n = Number(String(raw).trim());
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+export async function saveTownDriverHireBookingFee(
+  token: string,
+  townId: string,
+  fees: { buyer: number; driver: number },
+): Promise<TownConfigVm> {
+  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config/driver-hire`, {
+    method: 'PATCH',
+    token,
+    body: {
+      driverHireBookingFee: Math.max(0, fees.buyer),
+      driverHireDriverBookingFee: Math.max(0, fees.driver),
+    },
+  });
+  return parseTownConfigVm(data);
+}
+
+export async function saveTownDriverHireSubscriptionAmounts(
+  token: string,
+  townId: string,
+  amounts: { monthly: number; yearly: number },
+): Promise<TownConfigVm> {
+  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config/driver-hire`, {
+    method: 'PATCH',
+    token,
+    body: {
+      driverHireMonthlySubscriptionAmount: Math.max(0, amounts.monthly),
+      driverHireYearlySubscriptionAmount: Math.max(0, amounts.yearly),
+    },
+  });
+  return parseTownConfigVm(data);
+}
+
+export { parseDriverHireAmount };
 
 export async function setTownDiagnosticsEnabled(
   token: string,

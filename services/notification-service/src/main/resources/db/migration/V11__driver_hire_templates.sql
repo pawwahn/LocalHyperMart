@@ -1,0 +1,20 @@
+INSERT INTO notification_templates (event_code, channel, body_template, status) VALUES
+    ('DRIVER_HIRE_REQUEST', 'SMS',
+     'KoyaKart: New driver hire request {{orderNumber}} in your town. Open the Driver app to accept.',
+     'ACTIVE'),
+    ('DRIVER_HIRE_REQUEST', 'PUSH',
+     'New hire request {{orderNumber}} — tap to accept',
+     'ACTIVE'),
+    ('DRIVER_HIRE_ASSIGNED', 'SMS',
+     'KoyaKart: Your driver {{driverName}} accepted booking {{orderNumber}}.',
+     'ACTIVE'),
+    ('DRIVER_HIRE_ASSIGNED', 'PUSH',
+     'Driver assigned for {{orderNumber}}',
+     'ACTIVE'),
+    ('DRIVER_HIRE_TRIP_OTP', 'SMS',
+     'KoyaKart: Your trip OTP is {{otp}}. Share it with your driver to start the trip for {{orderNumber}}.',
+     'ACTIVE'),
+    ('DRIVER_HIRE_ACCEPTED_OTHER', 'PUSH',
+     'Request {{orderNumber}} was accepted by another driver',
+     'ACTIVE')
+ON CONFLICT (event_code, channel, language) DO NOTHING;

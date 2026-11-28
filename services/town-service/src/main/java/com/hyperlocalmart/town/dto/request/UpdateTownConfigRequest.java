@@ -74,6 +74,25 @@ public class UpdateTownConfigRequest {
     /** Food delivery from local hotels / restaurants in this town. */
     private Boolean foodDeliveryEnabled;
 
+    /** Hire-a-driver service in this town. */
+    private Boolean driverHireEnabled;
+
+    /** Platform booking fee (₹) for hire-a-driver. */
+    @DecimalMin("0.0")
+    private BigDecimal driverHireBookingFee;
+
+    /** Trip fee (₹) billed to driver after trip start. */
+    @DecimalMin("0.0")
+    private BigDecimal driverHireDriverBookingFee;
+
+    /** Driver monthly subscription (₹) for hire-a-driver in this town. */
+    @DecimalMin("0.0")
+    private BigDecimal driverHireMonthlySubscriptionAmount;
+
+    /** Driver yearly subscription (₹) for hire-a-driver in this town. */
+    @DecimalMin("0.0")
+    private BigDecimal driverHireYearlySubscriptionAmount;
+
     /** Grocery shop catalog and cart in this town. */
     private Boolean groceryEnabled;
 

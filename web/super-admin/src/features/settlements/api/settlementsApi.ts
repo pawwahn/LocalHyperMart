@@ -340,6 +340,23 @@ export async function sendSubscriptionBill(
   });
 }
 
+export async function sendDriverHireTripFeeBill(
+  token: string,
+  input: {
+    townId: string;
+    driverUserId: string;
+    driverName?: string;
+    periodStart: string;
+    periodEnd: string;
+  },
+): Promise<SettlementVm> {
+  return apiRequest<SettlementVm>('/api/v1/payments/settlements/admin/driver-hire/trip-fee-bills/send', {
+    method: 'POST',
+    token,
+    body: input,
+  });
+}
+
 export async function rejectSubscriptionPayment(
   token: string,
   settlementId: string,

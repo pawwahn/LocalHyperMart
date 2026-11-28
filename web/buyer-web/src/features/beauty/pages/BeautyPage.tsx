@@ -2295,7 +2295,9 @@ export function BeautyPage() {
   }, [showBookingDock, venue, homeVisitFee, travel, platformFee, chosenRates.length, totalMinutes, parlourFee, prepayMode]);
 
   useEffect(() => {
-    return () => document.documentElement.style.removeProperty('--glam-dock-h');
+    return () => {
+      document.documentElement.style.removeProperty('--glam-dock-h');
+    };
   }, []);
 
   useEffect(() => {

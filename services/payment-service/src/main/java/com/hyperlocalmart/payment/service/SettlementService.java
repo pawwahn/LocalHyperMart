@@ -543,6 +543,7 @@ public class SettlementService {
             case VENDOR -> collection ? "VENDOR_COLLECTION" : "VENDOR_PAYOUT";
             case HUB -> collection ? "HUB_COLLECTION" : "HUB_PAYOUT";
             case AGENT -> "AGENT_PAYOUT";
+            case HIRE_DRIVER -> collection ? "DRIVER_COLLECTION" : "DRIVER_PAYOUT";
         };
         townClient.appendAdminAudit(
                 "settlements",

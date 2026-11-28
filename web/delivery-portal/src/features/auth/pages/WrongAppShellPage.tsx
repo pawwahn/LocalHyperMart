@@ -6,7 +6,11 @@ import { readDeliveryShell } from '@hlm-native';
 export function WrongAppShellPage() {
   const shell = readDeliveryShell();
   const expected =
-    shell === 'hub' ? 'Hub admin' : shell === 'agent' ? 'Delivery agent' : 'This app';
+    shell === 'hub'
+      ? 'Hub admin'
+      : shell === 'agent'
+        ? 'Delivery agent or hire driver'
+        : 'This app';
 
   return (
     <div style={styles.wrap}>

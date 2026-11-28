@@ -1,0 +1,567 @@
+package com.hyperlocalmart.user.service;
+
+import com.hyperlocalmart.common.exception.BusinessException;
+import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.user.client.TownPlatformClient;
+import com.hyperlocalmart.user.dto.request.HireDriverModerationRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverRatesRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverRegisterRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverBlockedDateView;
+import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
+import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
+import com.hyperlocalmart.user.dto.response.HireDriverPublicCard;
+import com.hyperlocalmart.user.entity.*;
+import com.hyperlocalmart.user.repository.HireDriverBlockedDateRepository;
+import com.hyperlocalmart.user.repository.HireDriverProfileRepository;
+import com.hyperlocalmart.user.repository.RoleRepository;
+import com.hyperlocalmart.user.repository.UserRepository;
+import com.hyperlocalmart.user.security.HireDriverRegisterRateLimiter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class HireDriverService {
+
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final HireDriverProfileRepository profileRepository;
+    private final HireDriverBlockedDateRepository blockedDateRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final HireDriverRegisterRateLimiter registerRateLimiter;
+    private final TownPlatformClient townPlatformClient;
+    private final PhoneOtpService phoneOtpService;
+
+    @Transactional(readOnly = true)
+    public void requestRegisterOtp(String phoneRaw) {
+        registerRateLimiter.check(phoneRaw);
+        String phone = phoneRaw.trim();
+        userRepository.findByPhone(phone).ifPresent(user -> {
+            if (profileRepository.existsByUserId(user.getId())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
+            }
+        });
+        phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.REGISTER, null);
+    }
+
+    @Transactional
+    public HireDriverProfileResponse register(HireDriverRegisterRequest request) {
+        registerRateLimiter.check(request.getPhone());
+        String phone = request.getPhone().trim();
+        phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.REGISTER, request.getOtp());
+        if (profileRepository.existsByAadhaarNumber(request.getAadhaarNumber().trim())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a driver profile");
+        }
+        Role driverRole = roleRepository.findByName(RoleName.HIRE_DRIVER)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "HIRE_DRIVER role missing"));
+
+        User user = resolveRegisterUser(request, phone, driverRole);
+        userRepository.save(user);
+
+        HireDriverProfile profile = newDriverProfile(request, user.getId());
+        profileRepository.save(profile);
+        return toResponse(profile, user.getPhone(), List.of());
+    }
+
+    private User resolveRegisterUser(HireDriverRegisterRequest request, String phone, Role driverRole) {
+        Optional<User> existing = userRepository.findByPhone(phone);
+        if (existing.isEmpty()) {
+            User user = User.builder()
+                    .phone(phone)
+                    .passwordHash(passwordEncoder.encode(request.getPassword()))
+                    .firstName(request.getDisplayName())
+                    .status(UserStatus.ACTIVE)
+                    .phoneVerifiedAt(Instant.now())
+                    .defaultTownId(request.getTownId())
+                    .build();
+            user.getUserRoles().add(UserRole.builder().user(user).role(driverRole).build());
+            return user;
+        }
+        User user = existing.get();
+        if (profileRepository.existsByUserId(user.getId())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
+        }
+        assertEligibleForHireDriverRegister(user);
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN,
+                    "Wrong password — this number already has a KoyaKart login. Use that password on step 1, or reset it via OTP first.");
+        }
+        if (user.getDefaultTownId() == null) {
+            user.setDefaultTownId(request.getTownId());
+        }
+        if (!StringUtils.hasText(user.getFirstName())) {
+            user.setFirstName(request.getDisplayName());
+        }
+        if (!hasRole(user, RoleName.HIRE_DRIVER)) {
+            user.getUserRoles().add(UserRole.builder().user(user).role(driverRole).build());
+        }
+        return user;
+    }
+
+    private void assertEligibleForHireDriverRegister(User user) {
+        if (hasRole(user, RoleName.HIRE_DRIVER)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
+        }
+    }
+
+    private static boolean hasRole(User user, RoleName roleName) {
+        return user.getUserRoles().stream().anyMatch(ur -> ur.getRole().getName() == roleName);
+    }
+
+    private HireDriverProfile newDriverProfile(HireDriverRegisterRequest request, UUID userId) {
+        String plan = normalizePlan(request.getSubscriptionPlan());
+        HireDriverProfile profile = HireDriverProfile.builder()
+                .userId(userId)
+                .townId(request.getTownId())
+                .displayName(request.getDisplayName().trim())
+                .emergencyContactName(request.getEmergencyContactName().trim())
+                .emergencyContactPhone(request.getEmergencyContactPhone().trim())
+                .aadhaarNumber(request.getAadhaarNumber().trim())
+                .drivingLicenseNumber(request.getDrivingLicenseNumber().trim())
+                .drivingLicenseValidUntil(requireDlValidUntil(request.getDrivingLicenseValidUntil()))
+                .aadhaarMediaId(request.getAadhaarMediaId())
+                .drivingLicenseMediaId(request.getDrivingLicenseMediaId())
+                .subscriptionPlan(plan)
+                .subscriptionStatus("PENDING_PAYMENT")
+                .approvalStatus(HireDriverApprovalStatus.PENDING)
+                .onlineStatus(false)
+                .displayRating(new BigDecimal("4.50"))
+                .build();
+        profile.setCreatedBy(userId);
+        profile.setUpdatedBy(userId);
+        return profile;
+    }
+
+    @Transactional
+    public HireDriverProfileResponse me(UUID userId) {
+        HireDriverProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        expireSubscriptionIfNeeded(profile);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    /** Record driver acceptance of per-ride town fee before subscription payment. */
+    @Transactional
+    public HireDriverProfileResponse acknowledgePerRideFee(UUID userId, String planRaw) {
+        HireDriverProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        String plan = normalizePlan(planRaw);
+        profile.setPerRideFeeAcknowledgedAt(Instant.now());
+        profile.setPerRideFeeAckPlan(plan);
+        profile.setUpdatedBy(userId);
+        profileRepository.save(profile);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public HireDriverProfileResponse updateRates(UUID userId, HireDriverRatesRequest request) {
+        HireDriverProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        profile.setRatePerDay(scale(rateOrZero(request.getRatePerDay())));
+        profile.setRatePerHour(scale(rateOrZero(request.getRatePerHour())));
+        profile.setRatePer6Hours(scale(rateOrZero(request.getRatePer6Hours())));
+        profile.setRatePer12Hours(scale(rateOrZero(request.getRatePer12Hours())));
+        profile.setRateNightStayPerDay(scale(rateOrZero(request.getRateNightStayPerDay())));
+        profile.setRateNightPerHour(scale(rateOrZero(request.getRateNightPerHour())));
+        profile.setServiceCharge(scale(rateOrZero(request.getServiceCharge())));
+        BigDecimal experienceYears = scale(rateOrZero(request.getExperienceYears()));
+        if (experienceYears.signum() < 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Experience years must be a positive value");
+        }
+        profile.setExperienceYears(experienceYears);
+        if (request.getExperienceNotes() != null) {
+            profile.setExperienceNotes(request.getExperienceNotes().trim());
+        }
+        profile.setHaltingAvailable(
+                request.getHaltingAvailable() != null && Boolean.TRUE.equals(request.getHaltingAvailable()));
+        profile.setUpdatedBy(userId);
+        profileRepository.save(profile);
+        User user = userRepository.findById(userId).orElseThrow();
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public HireDriverProfileResponse setOnline(UUID userId, boolean online) {
+        HireDriverProfile profile = requireApprovedProfile(userId);
+        expireSubscriptionIfNeeded(profile);
+        if (!hasActiveSubscription(profile)) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN, "Active subscription required to go online — renew if yours has ended");
+        }
+        profile.setOnlineStatus(online);
+        profile.setUpdatedBy(userId);
+        profileRepository.save(profile);
+        User user = userRepository.findById(userId).orElseThrow();
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public void blockBookingDates(UUID userId, UUID bookingOrderId, List<LocalDate> dates) {
+        if (userId == null || bookingOrderId == null || dates == null || dates.isEmpty()) {
+            return;
+        }
+        HireDriverProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        if (profile == null) {
+            return;
+        }
+        for (LocalDate date : dates) {
+            if (date == null) {
+                continue;
+            }
+            var existing = blockedDateRepository.findByProfileIdAndBlockDate(profile.getId(), date);
+            if (existing.isPresent()) {
+                HireDriverBlockedDate row = existing.get();
+                if ("BOOKING".equals(row.getBlockSource())) {
+                    continue;
+                }
+                row.setBlockSource("BOOKING");
+                row.setBookingOrderId(bookingOrderId);
+                blockedDateRepository.save(row);
+            } else {
+                blockedDateRepository.save(HireDriverBlockedDate.builder()
+                        .profileId(profile.getId())
+                        .blockDate(date)
+                        .blockSource("BOOKING")
+                        .bookingOrderId(bookingOrderId)
+                        .build());
+            }
+        }
+    }
+
+    @Transactional
+    public HireDriverProfileResponse blockDate(UUID userId, LocalDate date) {
+        HireDriverProfile profile = requireApprovedProfile(userId);
+        if (date == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Date required");
+        }
+        if (!blockedDateRepository.existsByProfileIdAndBlockDate(profile.getId(), date)) {
+            blockedDateRepository.save(HireDriverBlockedDate.builder()
+                    .profileId(profile.getId())
+                    .blockDate(date)
+                    .blockSource("MANUAL")
+                    .build());
+        }
+        User user = userRepository.findById(userId).orElseThrow();
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public HireDriverProfileResponse unblockDate(UUID userId, LocalDate date) {
+        HireDriverProfile profile = requireApprovedProfile(userId);
+        HireDriverBlockedDate row =
+                blockedDateRepository.findByProfileIdAndBlockDate(profile.getId(), date).orElse(null);
+        if (row != null) {
+            if ("BOOKING".equals(row.getBlockSource())) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "This day is blocked for an accepted trip. Buyers already cannot book you on this date.");
+            }
+            blockedDateRepository.delete(row);
+        }
+        User user = userRepository.findById(userId).orElseThrow();
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<HireDriverProfileResponse> adminList(UUID townId, String statusFilter) {
+        HireDriverApprovalStatus status = null;
+        if (StringUtils.hasText(statusFilter)) {
+            status = HireDriverApprovalStatus.valueOf(statusFilter.trim().toUpperCase());
+        }
+        List<HireDriverProfile> rows;
+        if (status == null) {
+            rows = profileRepository.findAll().stream()
+                    .filter(p -> townId == null || townId.equals(p.getTownId()))
+                    .sorted(Comparator.comparing(HireDriverProfile::getDisplayName))
+                    .toList();
+        } else if (townId == null) {
+            rows = profileRepository.findByApprovalStatusOrderByDisplayNameAsc(status);
+        } else {
+            rows = profileRepository.findByTownIdAndApprovalStatusOrderByDisplayNameAsc(townId, status);
+        }
+        Map<UUID, String> phones = new HashMap<>();
+        for (HireDriverProfile p : rows) {
+            userRepository.findById(p.getUserId()).ifPresent(u -> phones.put(u.getId(), u.getPhone()));
+        }
+        return rows.stream()
+                .map(p -> toResponse(p, phones.get(p.getUserId()), blockedRows(p.getId())))
+                .toList();
+    }
+
+    @Transactional
+    public HireDriverProfileResponse updateKyc(UUID userId, UUID aadhaarMediaId, UUID drivingLicenseMediaId) {
+        HireDriverProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        if (profile.getApprovalStatus() == HireDriverApprovalStatus.REJECTED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Profile was rejected — contact support");
+        }
+        profile.setAadhaarMediaId(aadhaarMediaId);
+        profile.setDrivingLicenseMediaId(drivingLicenseMediaId);
+        profile.setUpdatedBy(userId);
+        profileRepository.save(profile);
+        User user = userRepository.findById(userId).orElseThrow();
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public HireDriverProfileResponse moderate(UUID profileId, UUID actorId, HireDriverModerationRequest request) {
+        HireDriverProfile profile = profileRepository.findById(profileId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver not found"));
+        if (request.isApprove()) {
+            if (profile.getAadhaarMediaId() == null || profile.getDrivingLicenseMediaId() == null) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "Aadhaar and driving licence uploads are required before approval");
+            }
+            profile.setApprovalStatus(HireDriverApprovalStatus.APPROVED);
+            profile.setRejectionReason(null);
+        } else {
+            profile.setApprovalStatus(HireDriverApprovalStatus.REJECTED);
+            profile.setRejectionReason(request.getRejectionReason());
+            profile.setOnlineStatus(false);
+        }
+        profile.setUpdatedBy(actorId);
+        profileRepository.save(profile);
+        User user = userRepository.findById(profile.getUserId()).orElseThrow();
+        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public List<HireDriverPublicCard> bookableDrivers(UUID townId, LocalDate tripDate) {
+        Instant now = Instant.now();
+        List<HireDriverProfile> online = profileRepository.findBookableOnline(townId, now);
+        if (online.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> profileIds = online.stream().map(HireDriverProfile::getId).collect(Collectors.toSet());
+        Set<UUID> blocked = blockedDateRepository
+                .findByProfileIdInAndBlockDate(profileIds, tripDate).stream()
+                .map(HireDriverBlockedDate::getProfileId)
+                .collect(Collectors.toSet());
+        return online.stream()
+                .filter(p -> !blocked.contains(p.getId()))
+                .map(this::toPublicCard)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<HireDriverPublicCard> publicCard(UUID userId) {
+        return profileRepository.findByUserId(userId)
+                .filter(p -> p.getApprovalStatus() == HireDriverApprovalStatus.APPROVED)
+                .map(this::toPublicCard);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, HireDriverPublicCard> publicCards(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, HireDriverPublicCard> out = new LinkedHashMap<>();
+        for (UUID userId : userIds) {
+            profileRepository.findByUserId(userId).ifPresent(p -> out.put(userId, toPublicCard(p)));
+        }
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, HireDriverBuyerAssignedCard> buyerAssignedCards(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, HireDriverBuyerAssignedCard> out = new LinkedHashMap<>();
+        for (UUID userId : userIds) {
+            profileRepository.findByUserId(userId).ifPresent(p -> {
+                String phone = userRepository.findById(userId).map(User::getPhone).orElse(null);
+                out.put(userId, toBuyerAssignedCard(p, phone));
+            });
+        }
+        return out;
+    }
+
+  private HireDriverProfile requireApprovedProfile(UUID userId) {
+        HireDriverProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        if (profile.getApprovalStatus() != HireDriverApprovalStatus.APPROVED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Driver profile not approved yet");
+        }
+        return profile;
+    }
+
+    private List<HireDriverBlockedDate> blockedRows(UUID profileId) {
+        return blockedDateRepository.findByProfileIdOrderByBlockDateAsc(profileId);
+    }
+
+    private HireDriverPublicCard toPublicCard(HireDriverProfile p) {
+        return HireDriverPublicCard.builder()
+                .userId(p.getUserId())
+                .displayName(p.getDisplayName())
+                .displayRating(p.getDisplayRating())
+                .ratePerDay(p.getRatePerDay())
+                .ratePerHour(p.getRatePerHour())
+                .ratePer6Hours(p.getRatePer6Hours())
+                .ratePer12Hours(p.getRatePer12Hours())
+                .rateNightStayPerDay(p.getRateNightStayPerDay())
+                .rateNightPerHour(p.getRateNightPerHour())
+                .serviceCharge(p.getServiceCharge())
+                .experienceYears(p.getExperienceYears())
+                .experienceNotes(p.getExperienceNotes())
+                .online(p.isOnlineStatus())
+                .haltingAvailable(p.isHaltingAvailable())
+                .build();
+    }
+
+    private HireDriverBuyerAssignedCard toBuyerAssignedCard(HireDriverProfile p, String phone) {
+        HireDriverPublicCard base = toPublicCard(p);
+        return HireDriverBuyerAssignedCard.builder()
+                .userId(base.getUserId())
+                .displayName(base.getDisplayName())
+                .displayRating(base.getDisplayRating())
+                .ratePerDay(base.getRatePerDay())
+                .ratePerHour(base.getRatePerHour())
+                .ratePer6Hours(base.getRatePer6Hours())
+                .ratePer12Hours(base.getRatePer12Hours())
+                .rateNightStayPerDay(base.getRateNightStayPerDay())
+                .rateNightPerHour(base.getRateNightPerHour())
+                .serviceCharge(base.getServiceCharge())
+                .experienceYears(base.getExperienceYears())
+                .experienceNotes(base.getExperienceNotes())
+                .online(base.isOnline())
+                .haltingAvailable(base.isHaltingAvailable())
+                .phone(phone)
+                .aadhaarLast4(last4Digits(p.getAadhaarNumber()))
+                .drivingLicenseLast4(last4Digits(p.getDrivingLicenseNumber()))
+                .build();
+    }
+
+    private HireDriverProfileResponse toResponse(HireDriverProfile profile, String phone, List<HireDriverBlockedDate> blockedRows) {
+        List<LocalDate> blocked = blockedRows.stream().map(HireDriverBlockedDate::getBlockDate).toList();
+        List<HireDriverBlockedDateView> blockedDetails = blockedRows.stream()
+                .map(row -> HireDriverBlockedDateView.builder()
+                        .date(row.getBlockDate())
+                        .source(row.getBlockSource() == null ? "MANUAL" : row.getBlockSource())
+                        .bookingOrderId(row.getBookingOrderId())
+                        .build())
+                .toList();
+        TownPlatformClient.DriverHirePlatformConfig sub = townPlatformClient.resolveDriverSubscription(profile.getTownId());
+        return HireDriverProfileResponse.builder()
+                .id(profile.getId())
+                .userId(profile.getUserId())
+                .townId(profile.getTownId())
+                .phone(phone)
+                .displayName(profile.getDisplayName())
+                .emergencyContactName(profile.getEmergencyContactName())
+                .emergencyContactPhone(profile.getEmergencyContactPhone())
+                .aadhaarMasked(maskAadhaar(profile.getAadhaarNumber()))
+                .drivingLicenseNumber(profile.getDrivingLicenseNumber())
+                .drivingLicenseValidUntil(profile.getDrivingLicenseValidUntil())
+                .aadhaarMediaId(profile.getAadhaarMediaId())
+                .drivingLicenseMediaId(profile.getDrivingLicenseMediaId())
+                .subscriptionPlan(profile.getSubscriptionPlan())
+                .subscriptionStatus(profile.getSubscriptionStatus())
+                .subscriptionValidUntil(profile.getSubscriptionValidUntil())
+                .perRideFeeAcknowledgedAt(profile.getPerRideFeeAcknowledgedAt())
+                .perRideFeeAckPlan(profile.getPerRideFeeAckPlan())
+                .subscriptionMonthlyAmount(sub.getMonthlySubscriptionAmount())
+                .subscriptionYearlyAmount(sub.getYearlySubscriptionAmount())
+                .approvalStatus(profile.getApprovalStatus().name())
+                .rejectionReason(profile.getRejectionReason())
+                .onlineStatus(profile.isOnlineStatus())
+                .displayRating(profile.getDisplayRating())
+                .ratePerDay(profile.getRatePerDay())
+                .ratePerHour(profile.getRatePerHour())
+                .ratePer6Hours(profile.getRatePer6Hours())
+                .ratePer12Hours(profile.getRatePer12Hours())
+                .rateNightStayPerDay(profile.getRateNightStayPerDay())
+                .rateNightPerHour(profile.getRateNightPerHour())
+                .serviceCharge(profile.getServiceCharge())
+                .experienceYears(profile.getExperienceYears())
+                .experienceNotes(profile.getExperienceNotes())
+                .blockedDates(blocked)
+                .blockedDateDetails(blockedDetails)
+                .haltingAvailable(profile.isHaltingAvailable())
+                .build();
+    }
+
+    void expireSubscriptionIfNeeded(HireDriverProfile profile) {
+        if (profile == null || !"ACTIVE".equals(profile.getSubscriptionStatus())) {
+            return;
+        }
+        Instant until = profile.getSubscriptionValidUntil();
+        if (until != null && until.isAfter(Instant.now())) {
+            return;
+        }
+        profile.setSubscriptionStatus("EXPIRED");
+        profile.setOnlineStatus(false);
+        profileRepository.save(profile);
+    }
+
+    static boolean hasActiveSubscription(HireDriverProfile profile) {
+        if (profile == null || !"ACTIVE".equals(profile.getSubscriptionStatus())) {
+            return false;
+        }
+        Instant until = profile.getSubscriptionValidUntil();
+        return until != null && until.isAfter(Instant.now());
+    }
+
+    private static String maskAadhaar(String raw) {
+        if (raw == null || raw.length() < 4) {
+            return "****";
+        }
+        return "XXXXXXXX" + raw.substring(raw.length() - 4);
+    }
+
+    private static String last4Digits(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "****";
+        }
+        String digits = raw.replaceAll("\\D", "");
+        if (digits.length() < 4) {
+            return "****";
+        }
+        return digits.substring(digits.length() - 4);
+    }
+
+    private static BigDecimal scale(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal rateOrZero(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    private static String normalizePlan(String plan) {
+        if (plan == null) {
+            return "MONTHLY";
+        }
+        String p = plan.trim().toUpperCase();
+        return "YEARLY".equals(p) ? "YEARLY" : "MONTHLY";
+    }
+
+    static LocalDate requireDlValidUntil(LocalDate date) {
+        if (date == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Driving licence valid-to date required");
+        }
+        LocalDate today = LocalDate.now(IST);
+        if (date.isBefore(today)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Driving licence valid-to date cannot be in the past");
+        }
+        return date;
+    }
+}

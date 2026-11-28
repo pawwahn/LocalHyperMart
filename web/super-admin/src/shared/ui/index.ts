@@ -1,4 +1,5 @@
 export { Banner } from './Banner';
+export { LoadingBlock } from './LoadingBlock';
 export { Button } from './Button';
 export { Card } from './Card';
 export { ConfirmDialog } from './ConfirmDialog';

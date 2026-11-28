@@ -1,7 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@hlm-brand';
 import { HeaderIconButton, ThemePicker } from '@hlm-theme';
+import { switchPortalRole } from '@/features/auth/api/authApi';
+import { deliveryPortalRoles, homePathForRole, PORTAL_ROLE_LABEL } from '@/features/auth/lib/portalRoles';
 import { useAuth } from '@/shared/auth/AuthContext';
+import type { PortalRole } from '@/shared/auth/session';
 import { useIsMobile } from '@/shared/hooks/useIsMobile';
 import { resolveTownDisplayName } from '@/features/towns/api/townsApi';
 
@@ -24,7 +28,8 @@ function shortPlace(place: string | null | undefined): string | null {
 }
 
 export function PortalShell({ title, subtitle, children, onRefresh, footerNav, dense = false }: Props) {
-  const { session, logout } = useAuth();
+  const { session, setSession, logout } = useAuth();
+  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [townName, setTownName] = useState<string | null>(session?.townName ?? null);
   const roleLabel =
@@ -32,7 +37,9 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
       ? 'Agent'
       : session?.portalRole === 'HUB_ADMIN'
         ? 'Hub admin'
-        : 'Delivery';
+        : session?.portalRole === 'HIRE_DRIVER'
+          ? 'Hire driver'
+          : 'Delivery';
 
   const townId = session?.townId;
   const sessionTownName = session?.townName;
@@ -60,8 +67,9 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
   const phone = session?.phone ?? '—';
   const agentName = session?.agentName?.trim();
   const isAgent = session?.portalRole === 'DELIVERY_AGENT';
+  const isHireDriver = session?.portalRole === 'HIRE_DRIVER';
 
-  const identityHighlight = isAgent && agentName ? agentName : roleLabel;
+  const identityHighlight = (isAgent || isHireDriver) && agentName ? agentName : roleLabel;
   const identityParts = [identityHighlight, placeLabel, phone].filter(Boolean);
   const identityTitle = identityParts.join(' · ');
 
@@ -75,6 +83,20 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
 
   // Phone: always use compact sticky app bar (saves a lot of vertical space).
   const compactMobile = isMobile;
+
+  const roleSwitch =
+    session && deliveryPortalRoles(session.roles).length > 1 ? (
+      <PortalRoleSwitch
+        value={session.portalRole}
+        options={deliveryPortalRoles(session.roles)}
+        onChange={(role) => {
+          void switchPortalRole(session, role).then((next) => {
+            setSession(next);
+            navigate(homePathForRole(role), { replace: true });
+          });
+        }}
+      />
+    ) : null;
 
   return (
     <div
@@ -99,6 +121,7 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
               <h1 style={styles.appBarTitle}>{title}</h1>
             </div>
             <div style={styles.appBarActions}>
+              {roleSwitch}
               <ThemePicker />
               {onRefresh ? (
                 <HeaderIconButton label="Refresh" onClick={onRefresh}>
@@ -138,6 +161,7 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
             ) : null}
           </div>
           <div style={styles.actions}>
+            {roleSwitch}
             <ThemePicker />
             {onRefresh ? (
               <HeaderIconButton label="Refresh" onClick={onRefresh}>
@@ -156,7 +180,43 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
   );
 }
 
+function PortalRoleSwitch({
+  value,
+  options,
+  onChange,
+}: {
+  value: PortalRole;
+  options: PortalRole[];
+  onChange: (role: PortalRole) => void;
+}) {
+  return (
+    <select
+      aria-label="Login role"
+      title="Switch role"
+      value={value}
+      onChange={(e) => onChange(e.target.value as PortalRole)}
+      style={styles.roleSwitch}
+    >
+      {options.map((r) => (
+        <option key={r} value={r}>
+          {PORTAL_ROLE_LABEL[r]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const styles: Record<string, CSSProperties> = {
+  roleSwitch: {
+    maxWidth: '7.5rem',
+    padding: '0.35rem 0.45rem',
+    borderRadius: 8,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    color: 'var(--text)',
+  },
   page: {
     width: '100%',
     maxWidth: '100%',

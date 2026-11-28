@@ -13,6 +13,13 @@ class PublicRouteMatcherTest {
     }
 
     @Test
+    void authPhoneOtpAndLoginVerify_isPublic() {
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/auth/phone-otp/request")).isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/auth/login/verify-otp")).isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/auth/activate")).isTrue();
+    }
+
+    @Test
     void townsList_isPublic() {
         assertThat(PublicRouteMatcher.isPublic(HttpMethod.GET, "/api/v1/towns")).isTrue();
     }
@@ -88,5 +95,18 @@ class PublicRouteMatcherTest {
     @Test
     void townDetailRequiresAuth() {
         assertThat(PublicRouteMatcher.isPublic(HttpMethod.GET, "/api/v1/towns/abc-123")).isFalse();
+    }
+
+    @Test
+    void hireDriverRegister_isPublic() {
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/hire-drivers/register")).isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/hire-drivers/register-otp/request")).isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/hire-drivers/town-requests")).isTrue();
+    }
+
+    @Test
+    void hireDriverMe_requiresAuth() {
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.GET, "/api/v1/hire-drivers/me")).isFalse();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/hire-drivers/me/subscription/purchase")).isFalse();
     }
 }

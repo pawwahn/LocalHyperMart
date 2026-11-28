@@ -2,6 +2,7 @@ package com.hyperlocalmart.town.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.town.dto.request.CreateTownRequest;
+import com.hyperlocalmart.town.dto.request.PatchTownDriverHireRequest;
 import com.hyperlocalmart.town.dto.request.PatchTownFeatureFlagsRequest;
 import com.hyperlocalmart.town.dto.request.UpdateTownConfigRequest;
 import com.hyperlocalmart.town.dto.request.UpdateTownCoverageRequest;
@@ -16,6 +17,7 @@ import com.hyperlocalmart.town.dto.response.TownOperationalConfigResponse;
 import com.hyperlocalmart.town.dto.response.TownShopSettingsResponse;
 import com.hyperlocalmart.town.dto.response.TownSummaryResponse;
 import com.hyperlocalmart.town.entity.TownStatus;
+import com.hyperlocalmart.town.service.PlatformDriverHireSettingsService;
 import com.hyperlocalmart.town.service.PlatformSettingsService;
 import com.hyperlocalmart.town.service.TownConfigService;
 import com.hyperlocalmart.town.service.TownService;
@@ -38,6 +40,7 @@ public class TownController {
     private final TownService townService;
     private final TownConfigService townConfigService;
     private final PlatformSettingsService platformSettingsService;
+    private final PlatformDriverHireSettingsService platformDriverHireSettingsService;
 
     @GetMapping("/api/v1/towns")
     public ResponseEntity<ApiResponse<TownListResponse>> listTowns(
@@ -133,6 +136,18 @@ public class TownController {
                 townConfigService.patchFeatureFlags(townId, request, actorId)));
     }
 
+  /** Driver hire buyer booking fee and driver subscription prices for this town. */
+    @PatchMapping("/api/v1/towns/{townId}/config/driver-hire")
+    public ResponseEntity<ApiResponse<TownOperationalConfigResponse>> patchTownDriverHire(
+            @PathVariable UUID townId,
+            @RequestBody PatchTownDriverHireRequest request,
+            HttpServletRequest httpRequest) {
+        AdminAuth.requirePlatformWrite(httpRequest);
+        UUID actorId = AdminAuth.requireUserId(httpRequest);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                townConfigService.patchDriverHirePricing(townId, request, actorId)));
+    }
+
     /** Buyer cart: theme color + whether Best deals is on for this town. */
     @GetMapping("/api/v1/towns/{townId}/shop-settings")
     public ResponseEntity<ApiResponse<TownShopSettingsResponse>> getShopSettings(
@@ -192,6 +207,16 @@ public class TownController {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, townConfigService.getOperationalConfig(townId)));
     }
 
+    @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-subscription")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> driverHireSubscription(
+            @PathVariable UUID townId,
+            HttpServletRequest httpRequest) {
+        var pricing = townConfigService.resolveDriverHireSubscriptionPricing(townId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "monthlySubscriptionAmount", pricing.monthly(),
+                "yearlySubscriptionAmount", pricing.yearly())));
+    }
+
     @GetMapping("/api/v1/internal/towns/{townId}/buyer-cancel-policy")
     public ResponseEntity<ApiResponse<Map<String, Object>>> buyerCancelPolicy(
             @PathVariable UUID townId,
@@ -247,5 +272,20 @@ public class TownController {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "hubAdminCanSeeAgentRatings", platformSettingsService.hubAdminCanSeeAgentRatings()
         )));
+    }
+
+    @GetMapping("/api/v1/internal/platform/driver-hire")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> driverHirePlatform(HttpServletRequest httpRequest) {
+        var settings = platformDriverHireSettingsService.get();
+        if (settings == null) {
+            return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                    "monthlySubscriptionAmount", 0,
+                    "yearlySubscriptionAmount", 0,
+                    "perRidePlatformFee", 0)));
+        }
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount(),
+                "yearlySubscriptionAmount", settings.getYearlySubscriptionAmount(),
+                "perRidePlatformFee", settings.getPerRidePlatformFee())));
     }
 }

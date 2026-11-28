@@ -3,6 +3,7 @@ package com.hyperlocalmart.town.service;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.town.dto.request.PatchTownFeatureFlagsRequest;
+import com.hyperlocalmart.town.dto.request.PatchTownDriverHireRequest;
 import com.hyperlocalmart.town.dto.request.UpdateTownConfigRequest;
 import com.hyperlocalmart.town.dto.response.TownOperationalConfigResponse;
 import com.hyperlocalmart.town.dto.response.TownShopSettingsResponse;
@@ -47,6 +48,7 @@ public class TownConfigService {
     private final TownConfigRepository townConfigRepository;
     private final TownRepository townRepository;
     private final PlatformSettingsService platformSettingsService;
+    private final PlatformDriverHireSettingsService platformDriverHireSettingsService;
     private final AdminAuditor adminAuditService;
     private final TownVendorAgentDeliveryConfigService townVendorAgentDeliveryConfigService;
 
@@ -150,6 +152,25 @@ public class TownConfigService {
         if (request.getFoodDeliveryEnabled() != null) {
             value.put("foodDeliveryEnabled", request.getFoodDeliveryEnabled());
         }
+        if (request.getDriverHireEnabled() != null) {
+            value.put("driverHireEnabled", request.getDriverHireEnabled());
+        }
+        if (request.getDriverHireBookingFee() != null) {
+            value.put("driverHireBookingFee", normalizePlatformFee(request.getDriverHireBookingFee()));
+        }
+        if (request.getDriverHireDriverBookingFee() != null) {
+            value.put("driverHireDriverBookingFee", normalizePlatformFee(request.getDriverHireDriverBookingFee()));
+        }
+        if (request.getDriverHireMonthlySubscriptionAmount() != null) {
+            value.put(
+                    "driverHireMonthlySubscriptionAmount",
+                    normalizePlatformFee(request.getDriverHireMonthlySubscriptionAmount()));
+        }
+        if (request.getDriverHireYearlySubscriptionAmount() != null) {
+            value.put(
+                    "driverHireYearlySubscriptionAmount",
+                    normalizePlatformFee(request.getDriverHireYearlySubscriptionAmount()));
+        }
         if (request.getGroceryEnabled() != null) {
             value.put("groceryEnabled", request.getGroceryEnabled());
         }
@@ -182,6 +203,61 @@ public class TownConfigService {
     }
 
     @Transactional
+    public TownOperationalConfigResponse patchDriverHirePricing(
+            UUID townId, PatchTownDriverHireRequest request, UUID actorId) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        if (request.getDriverHireBookingFee() == null
+                && request.getDriverHireDriverBookingFee() == null
+                && request.getDriverHireMonthlySubscriptionAmount() == null
+                && request.getDriverHireYearlySubscriptionAmount() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No driver hire pricing fields to update");
+        }
+        ensureDefaultOperationalConfig(townId);
+        TownConfig config = townConfigRepository
+                .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, OPERATIONAL_KEY)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Town config not found"));
+        Map<String, Object> before = config.getConfigValue() != null
+                ? new LinkedHashMap<>(config.getConfigValue()) : defaultConfigValue();
+        Map<String, Object> value = new LinkedHashMap<>(before);
+        if (request.getDriverHireBookingFee() != null) {
+            value.put("driverHireBookingFee", normalizePlatformFee(request.getDriverHireBookingFee()));
+        }
+        if (request.getDriverHireDriverBookingFee() != null) {
+            value.put("driverHireDriverBookingFee", normalizePlatformFee(request.getDriverHireDriverBookingFee()));
+        }
+        if (request.getDriverHireMonthlySubscriptionAmount() != null) {
+            value.put(
+                    "driverHireMonthlySubscriptionAmount",
+                    normalizePlatformFee(request.getDriverHireMonthlySubscriptionAmount()));
+        }
+        if (request.getDriverHireYearlySubscriptionAmount() != null) {
+            value.put(
+                    "driverHireYearlySubscriptionAmount",
+                    normalizePlatformFee(request.getDriverHireYearlySubscriptionAmount()));
+        }
+        config.setConfigValue(new LinkedHashMap<>(value));
+        config.setUpdatedAt(Instant.now());
+        townConfigRepository.save(config);
+        String townName = townRepository.findById(townId)
+                .map(town -> town.getDisplayName() != null ? town.getDisplayName() : town.getName())
+                .orElse("Town");
+        adminAuditService.record(
+                "town-settings",
+                "PATCH_TOWN_DRIVER_HIRE",
+                settingsChangeSummary(townName, before, value),
+                actorId,
+                "SUPER_ADMIN",
+                townId,
+                "TOWN_CONFIG",
+                config.getId(),
+                before,
+                value);
+        return toOperational(config);
+    }
+
+    @Transactional
     public TownOperationalConfigResponse patchFeatureFlags(
             UUID townId, PatchTownFeatureFlagsRequest request, UUID actorId) {
         if (!townRepository.existsById(townId)) {
@@ -190,6 +266,7 @@ public class TownConfigService {
         if (request.getLaundryEnabled() == null && request.getBeautyEnabled() == null
                 && request.getDiagnosticsEnabled() == null
                 && request.getFoodDeliveryEnabled() == null
+                && request.getDriverHireEnabled() == null
                 && request.getGroceryEnabled() == null
                 && request.getDiagnosticsPlatformFeeFlat() == null
                 && request.getDiagnosticsCodEnabled() == null
@@ -214,6 +291,9 @@ public class TownConfigService {
         }
         if (request.getFoodDeliveryEnabled() != null) {
             value.put("foodDeliveryEnabled", request.getFoodDeliveryEnabled());
+        }
+        if (request.getDriverHireEnabled() != null) {
+            value.put("driverHireEnabled", request.getDriverHireEnabled());
         }
         if (request.getGroceryEnabled() != null) {
             value.put("groceryEnabled", request.getGroceryEnabled());
@@ -553,6 +633,11 @@ public class TownConfigService {
                 .beautyEnabled(readBeautyEnabled(value))
                 .diagnosticsEnabled(readDiagnosticsEnabled(value))
                 .foodDeliveryEnabled(readFoodDeliveryEnabled(value))
+                .driverHireEnabled(readDriverHireEnabled(value))
+                .driverHireBookingFee(readDriverHireBookingFee(value))
+                .driverHireDriverBookingFee(readDriverHireDriverBookingFee(value))
+                .driverHireMonthlySubscriptionAmount(readDriverHireMonthlySubscriptionAmount(value))
+                .driverHireYearlySubscriptionAmount(readDriverHireYearlySubscriptionAmount(value))
                 .groceryEnabled(readGroceryEnabled(value))
                 .diagnosticsPlatformFeeFlat(readDiagnosticsPlatformFeeFlat(value))
                 .diagnosticsCodEnabled(readDiagnosticsCodEnabled(value))
@@ -564,11 +649,60 @@ public class TownConfigService {
                 .build();
     }
 
+    /** Town driver subscription with platform defaults when town amounts are zero. */
+    @Transactional(readOnly = true)
+    public DriverHireSubscriptionPricing resolveDriverHireSubscriptionPricing(UUID townId) {
+        TownOperationalConfigResponse cfg = getOperationalConfig(townId);
+        BigDecimal monthly = cfg.getDriverHireMonthlySubscriptionAmount() == null
+                ? BigDecimal.ZERO
+                : cfg.getDriverHireMonthlySubscriptionAmount();
+        BigDecimal yearly = cfg.getDriverHireYearlySubscriptionAmount() == null
+                ? BigDecimal.ZERO
+                : cfg.getDriverHireYearlySubscriptionAmount();
+        var platform = platformDriverHireSettingsService.get();
+        if (monthly.compareTo(BigDecimal.ZERO) <= 0 && platform != null
+                && platform.getMonthlySubscriptionAmount() != null) {
+            monthly = platform.getMonthlySubscriptionAmount();
+        }
+        if (yearly.compareTo(BigDecimal.ZERO) <= 0 && platform != null
+                && platform.getYearlySubscriptionAmount() != null) {
+            yearly = platform.getYearlySubscriptionAmount();
+        }
+        return new DriverHireSubscriptionPricing(
+                monthly.setScale(2, RoundingMode.HALF_UP), yearly.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    public record DriverHireSubscriptionPricing(BigDecimal monthly, BigDecimal yearly) {}
+
+    /** Town per-trip driver fee, or platform default when town override is zero. */
+    @Transactional(readOnly = true)
+    public BigDecimal resolveDriverHirePerTripFee(UUID townId) {
+        TownOperationalConfigResponse cfg = getOperationalConfig(townId);
+        return resolveDriverHirePerTripFee(cfg);
+    }
+
+    private BigDecimal resolveDriverHirePerTripFee(TownOperationalConfigResponse cfg) {
+        BigDecimal townFee = cfg.getDriverHireDriverBookingFee() == null
+                ? BigDecimal.ZERO
+                : cfg.getDriverHireDriverBookingFee();
+        if (townFee.compareTo(BigDecimal.ZERO) > 0) {
+            return townFee.setScale(2, RoundingMode.HALF_UP);
+        }
+        var platform = platformDriverHireSettingsService.get();
+        if (platform != null
+                && platform.getPerRidePlatformFee() != null
+                && platform.getPerRidePlatformFee().compareTo(BigDecimal.ZERO) > 0) {
+            return platform.getPerRidePlatformFee().setScale(2, RoundingMode.HALF_UP);
+        }
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
     public TownShopSettingsResponse toShopSettings(UUID townId) {
         if (!townRepository.existsById(townId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
         }
         TownOperationalConfigResponse cfg = getOperationalConfig(townId);
+        DriverHireSubscriptionPricing driverSub = resolveDriverHireSubscriptionPricing(townId);
         TownOperationalConfigResponse.ScratchServiceRuleResponse beautyScratch = cfg.getScratchByService() == null
                 ? null
                 : cfg.getScratchByService().get("BEAUTY");
@@ -587,6 +721,12 @@ public class TownConfigService {
                 .beautyEnabled(cfg.isBeautyEnabled())
                 .diagnosticsEnabled(cfg.isDiagnosticsEnabled())
                 .foodDeliveryEnabled(cfg.isFoodDeliveryEnabled())
+                .driverHireEnabled(cfg.isDriverHireEnabled())
+                .driverHireBookingFee(cfg.getDriverHireBookingFee())
+                .driverHireDriverBookingFee(cfg.getDriverHireDriverBookingFee())
+                .driverHireDriverPerTripFee(resolveDriverHirePerTripFee(cfg))
+                .driverHireMonthlySubscriptionAmount(driverSub.monthly())
+                .driverHireYearlySubscriptionAmount(driverSub.yearly())
                 .groceryEnabled(cfg.isGroceryEnabled())
                 .vendorAgentDeliveryEnabled(vendorAgentDeliveryEnabled)
                 .diagnosticsPlatformFeeFlat(cfg.getDiagnosticsPlatformFeeFlat())
@@ -705,6 +845,29 @@ public class TownConfigService {
             return false;
         }
         return truthy(value.get("foodDeliveryEnabled"));
+    }
+
+    private static boolean readDriverHireEnabled(Map<String, Object> value) {
+        if (value == null || value.get("driverHireEnabled") == null) {
+            return false;
+        }
+        return truthy(value.get("driverHireEnabled"));
+    }
+
+    private BigDecimal readDriverHireBookingFee(Map<String, Object> value) {
+        return normalizePlatformFee(readMoney(value, "driverHireBookingFee", BigDecimal.ZERO));
+    }
+
+    private BigDecimal readDriverHireDriverBookingFee(Map<String, Object> value) {
+        return normalizePlatformFee(readMoney(value, "driverHireDriverBookingFee", BigDecimal.ZERO));
+    }
+
+    private BigDecimal readDriverHireMonthlySubscriptionAmount(Map<String, Object> value) {
+        return normalizePlatformFee(readMoney(value, "driverHireMonthlySubscriptionAmount", BigDecimal.ZERO));
+    }
+
+    private BigDecimal readDriverHireYearlySubscriptionAmount(Map<String, Object> value) {
+        return normalizePlatformFee(readMoney(value, "driverHireYearlySubscriptionAmount", BigDecimal.ZERO));
     }
 
     private static boolean readGroceryEnabled(Map<String, Object> value) {
@@ -1120,6 +1283,22 @@ public class TownConfigService {
         addBoolChange(parts, "COD", left.get("codEnabled"), right.get("codEnabled"));
         addBoolChange(parts, "UPI / online pay", left.get("upiEnabled"), right.get("upiEnabled"));
         addMoneyChange(parts, "COD charge", left.get("codCharge"), right.get("codCharge"));
+        addMoneyChange(parts, "Driver hire booking fee", left.get("driverHireBookingFee"), right.get("driverHireBookingFee"));
+        addMoneyChange(
+                parts,
+                "Driver trip booking fee",
+                left.get("driverHireDriverBookingFee"),
+                right.get("driverHireDriverBookingFee"));
+        addMoneyChange(
+                parts,
+                "Driver monthly sub",
+                left.get("driverHireMonthlySubscriptionAmount"),
+                right.get("driverHireMonthlySubscriptionAmount"));
+        addMoneyChange(
+                parts,
+                "Driver yearly sub",
+                left.get("driverHireYearlySubscriptionAmount"),
+                right.get("driverHireYearlySubscriptionAmount"));
         if (!Objects.equals(stringify(left.get("dealPrices")), stringify(right.get("dealPrices")))) {
             parts.add("Deal prices: " + summarizeDealPrices(left.get("dealPrices"))
                     + " → " + summarizeDealPrices(right.get("dealPrices")));

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { loginBuyer, registerBuyer } from '../api/authApi';
+import { requestRegisterOtp } from '../api/loginOtpApi';
 import {
   getPublicPlatformSettings,
   type PublicPlatformSettingsVm,
@@ -15,7 +16,6 @@ export function useAuthForms() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [referralCode, setReferralCode] = useState(() => searchParams.get('ref')?.trim() ?? '');
   const [phone, setPhone] = useState('9876511111');
-  // Seeded pilot buyer (9876511111) uses "password". For new register, use e.g. Buyer@123.
   const [password, setPassword] = useState('password');
   const [firstName, setFirstName] = useState('Test');
   const [lastName, setLastName] = useState('Buyer');
@@ -24,6 +24,11 @@ export function useAuthForms() {
   const [publicSettings, setPublicSettings] = useState<PublicPlatformSettingsVm | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
+  const [loginChallengeId, setLoginChallengeId] = useState<string | null>(null);
+  const [registerOtpSent, setRegisterOtpSent] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
 
   useEffect(() => {
     void getPublicPlatformSettings()
@@ -39,6 +44,19 @@ export function useAuthForms() {
     }
   }, [searchParams]);
 
+  async function sendRegisterOtp() {
+    setError(null);
+    setSendingOtp(true);
+    try {
+      await requestRegisterOtp(phone.trim(), referralCode.trim() || undefined);
+      setRegisterOtpSent(true);
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send OTP');
+    } finally {
+      setSendingOtp(false);
+    }
+  }
+
   async function submit() {
     setError(null);
     setSubmitting(true);
@@ -46,6 +64,10 @@ export function useAuthForms() {
       if (mode === 'register') {
         if (!acceptedTerms) {
           setError('Read and accept Terms, Privacy, and Refund policy to register');
+          return;
+        }
+        if (!registerOtpSent) {
+          setError('Send SMS code to your phone before registering');
           return;
         }
         await registerBuyer({
@@ -56,11 +78,39 @@ export function useAuthForms() {
           acceptedTerms: true,
           acceptedLegalVersion: legalVersion,
           referralCode: referralCode.trim() || undefined,
+          otp: otp.trim(),
         });
+        setMode('login');
+        setRegisterOtpSent(false);
+        setOtp('');
+        setError('Account created. Sign in with your phone and password.');
+        return;
       }
-      const session = await loginBuyer(phone.trim(), password);
-      setSession(session);
-      navigate('/welcome', { replace: true });
+      if (mode !== 'login') {
+        return;
+      }
+      if (otpStep && loginChallengeId) {
+        const session = await loginBuyer(phone.trim(), password, loginChallengeId, otp.trim());
+        setSession(session);
+        navigate('/welcome', { replace: true });
+        return;
+      }
+      try {
+        const session = await loginBuyer(phone.trim(), password);
+        setSession(session);
+        navigate('/welcome', { replace: true });
+      } catch (err: unknown) {
+        if (err instanceof Error && err.message === 'OTP_REQUIRED') {
+          const challengeId = (err as Error & { loginChallengeId?: string }).loginChallengeId;
+          if (challengeId) {
+            setLoginChallengeId(challengeId);
+            setOtpStep(true);
+            setError('Enter the SMS code sent to your phone.');
+            return;
+          }
+        }
+        throw err;
+      }
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Auth failed');
     } finally {
@@ -86,7 +136,15 @@ export function useAuthForms() {
     referralCode,
     setReferralCode,
     error,
+    setError,
     submitting,
     submit,
+    otp,
+    setOtp,
+    otpStep,
+    setOtpStep,
+    sendRegisterOtp,
+    sendingOtp,
+    registerOtpSent,
   };
 }

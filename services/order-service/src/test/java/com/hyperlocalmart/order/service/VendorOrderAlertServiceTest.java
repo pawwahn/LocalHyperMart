@@ -41,6 +41,7 @@ class VendorOrderAlertServiceTest {
     @Mock private VendorOrderAlertRepository vendorOrderAlertRepository;
     @Mock private VendorSubOrderRepository vendorSubOrderRepository;
     @Mock private DeliveryClient deliveryClient;
+    @Mock private VendorStaffNotificationService vendorStaffNotificationService;
 
     @InjectMocks
     private VendorOrderAlertService vendorOrderAlertService;

@@ -10,6 +10,8 @@ import com.hyperlocalmart.notification.entity.NotificationTemplate;
 import com.hyperlocalmart.notification.entity.TemplateStatus;
 import com.hyperlocalmart.notification.repository.NotificationLogRepository;
 import com.hyperlocalmart.notification.repository.NotificationTemplateRepository;
+import com.hyperlocalmart.notification.sms.SmsDeliveryResult;
+import com.hyperlocalmart.notification.sms.SmsDeliveryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ public class NotificationService {
     private final NotificationTemplateRepository notificationTemplateRepository;
     private final NotificationLogRepository notificationLogRepository;
     private final PushDeliveryService pushDeliveryService;
+    private final SmsDeliveryService smsDeliveryService;
 
     @Transactional
     public NotificationResponse send(SendNotificationRequest request) {
@@ -59,10 +62,31 @@ public class NotificationService {
         String body = renderBody(template.getBodyTemplate(), request.getParams());
         NotificationLog log = buildLog(request, channel);
         log.setBody(body);
-        log.setStatus(NotificationLogStatus.SENT);
-        log.setProviderRef(resolveProviderRef(request, channel, body));
+        applyDeliveryResult(log, request, channel, body);
         NotificationLog saved = notificationLogRepository.save(log);
         return toResponse(saved);
+    }
+
+    private void applyDeliveryResult(
+            NotificationLog log, SendNotificationRequest request, NotificationChannel channel, String body) {
+        if (channel == NotificationChannel.PUSH) {
+            log.setProviderRef(pushDeliveryService.deliver(request, body));
+            log.setStatus(NotificationLogStatus.SENT);
+            return;
+        }
+        if (channel == NotificationChannel.SMS) {
+            SmsDeliveryResult sms = smsDeliveryService.deliver(request, body);
+            if (sms.sent()) {
+                log.setProviderRef(sms.providerRef());
+                log.setStatus(NotificationLogStatus.SENT);
+            } else {
+                log.setStatus(NotificationLogStatus.FAILED);
+                log.setSkipReason(sms.failureReason());
+            }
+            return;
+        }
+        log.setProviderRef("dev-stub-" + UUID.randomUUID());
+        log.setStatus(NotificationLogStatus.SENT);
     }
 
     private NotificationResponse skipNoTemplate(SendNotificationRequest request, NotificationChannel channel) {
@@ -71,13 +95,6 @@ public class NotificationService {
         log.setSkipReason(SKIP_REASON_NO_TEMPLATE);
         NotificationLog saved = notificationLogRepository.save(log);
         return toResponse(saved);
-    }
-
-    private String resolveProviderRef(SendNotificationRequest request, NotificationChannel channel, String body) {
-        if (channel == NotificationChannel.PUSH) {
-            return pushDeliveryService.deliver(request, body);
-        }
-        return "dev-stub-" + UUID.randomUUID();
     }
 
     private NotificationLog buildLog(SendNotificationRequest request, NotificationChannel channel) {

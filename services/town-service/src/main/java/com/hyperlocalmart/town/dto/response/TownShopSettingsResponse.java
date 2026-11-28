@@ -51,6 +51,27 @@ public class TownShopSettingsResponse {
     private boolean foodDeliveryEnabled = false;
 
     @Builder.Default
+    private boolean driverHireEnabled = false;
+
+    @Builder.Default
+    private BigDecimal driverHireBookingFee = BigDecimal.ZERO;
+
+    @Builder.Default
+    private BigDecimal driverHireDriverBookingFee = BigDecimal.ZERO;
+
+    /** Resolved per-trip fee (₹) shown to drivers (town override or platform default). */
+    @Builder.Default
+    private BigDecimal driverHireDriverPerTripFee = BigDecimal.ZERO;
+
+    /** Resolved monthly driver subscription (₹) for this town. */
+    @Builder.Default
+    private BigDecimal driverHireMonthlySubscriptionAmount = BigDecimal.ZERO;
+
+    /** Resolved yearly driver subscription (₹) for this town. */
+    @Builder.Default
+    private BigDecimal driverHireYearlySubscriptionAmount = BigDecimal.ZERO;
+
+    @Builder.Default
     private boolean groceryEnabled = true;
 
     /** Hotel may fulfil via own staff (vendor portal); buyers default to hub delivery at checkout. */

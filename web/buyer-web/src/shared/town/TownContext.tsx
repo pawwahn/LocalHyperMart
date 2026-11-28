@@ -57,6 +57,9 @@ type TownContextValue = {
   diagnosticsReady: boolean;
   foodDeliveryEnabled: boolean;
   foodDeliveryReady: boolean;
+  driverHireEnabled: boolean;
+  driverHireBookingFee: number;
+  driverHireReady: boolean;
   groceryEnabled: boolean;
   groceryReady: boolean;
   vendorAgentDeliveryEnabled: boolean;
@@ -129,6 +132,9 @@ export function TownProvider({ children }: { children: ReactNode }) {
   const [diagnosticsReady, setDiagnosticsReady] = useState(false);
   const [foodDeliveryEnabled, setFoodDeliveryEnabled] = useState(false);
   const [foodDeliveryReady, setFoodDeliveryReady] = useState(false);
+  const [driverHireEnabled, setDriverHireEnabled] = useState(false);
+  const [driverHireBookingFee, setDriverHireBookingFee] = useState(0);
+  const [driverHireReady, setDriverHireReady] = useState(false);
   const [groceryEnabled, setGroceryEnabled] = useState(true);
   const [groceryReady, setGroceryReady] = useState(false);
   const [vendorAgentDeliveryEnabled, setVendorAgentDeliveryEnabled] = useState(false);
@@ -226,6 +232,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
     setBeautyReady(false);
     setDiagnosticsReady(false);
     setFoodDeliveryReady(false);
+    setDriverHireReady(false);
     setGroceryReady(false);
     void apiRequest<{
       themeColor?: string;
@@ -254,6 +261,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
       platformFee?: number;
       diagnosticsEnabled?: boolean;
       foodDeliveryEnabled?: boolean;
+      driverHireEnabled?: boolean;
+      driverHireBookingFee?: number;
       groceryEnabled?: boolean;
       vendorAgentDeliveryEnabled?: boolean;
       diagnosticsPlatformFeeFlat?: number;
@@ -313,6 +322,9 @@ export function TownProvider({ children }: { children: ReactNode }) {
         );
         setDiagnosticsEnabled(data?.diagnosticsEnabled === true);
         setFoodDeliveryEnabled(data?.foodDeliveryEnabled === true);
+        setDriverHireEnabled(data?.driverHireEnabled === true);
+        const dhFee = Number(data?.driverHireBookingFee);
+        setDriverHireBookingFee(Number.isFinite(dhFee) && dhFee >= 0 ? dhFee : 0);
         setGroceryEnabled(data?.groceryEnabled !== false);
         setVendorAgentDeliveryEnabled(data?.vendorAgentDeliveryEnabled === true);
         const diagFee = Number(data?.diagnosticsPlatformFeeFlat);
@@ -324,6 +336,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setBeautyReady(true);
         setDiagnosticsReady(true);
         setFoodDeliveryReady(true);
+        setDriverHireReady(true);
         setGroceryReady(true);
         applyTownTheme(color);
       })
@@ -349,6 +362,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setBeautyScratchMinOrderAmount(0);
         setDiagnosticsEnabled(false);
         setFoodDeliveryEnabled(false);
+        setDriverHireEnabled(false);
+        setDriverHireBookingFee(0);
         setGroceryEnabled(true);
         setVendorAgentDeliveryEnabled(false);
         setDiagnosticsPlatformFeeFlat(0);
@@ -358,6 +373,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setBeautyReady(true);
         setDiagnosticsReady(true);
         setFoodDeliveryReady(true);
+        setDriverHireReady(true);
         setGroceryReady(true);
         applyTownTheme(DEFAULT_TOWN_THEME);
       });
@@ -449,6 +465,9 @@ export function TownProvider({ children }: { children: ReactNode }) {
       diagnosticsReady,
       foodDeliveryEnabled,
       foodDeliveryReady,
+      driverHireEnabled,
+      driverHireBookingFee,
+      driverHireReady,
       groceryEnabled,
       groceryReady,
       vendorAgentDeliveryEnabled,
@@ -503,6 +522,9 @@ export function TownProvider({ children }: { children: ReactNode }) {
       diagnosticsReady,
       foodDeliveryEnabled,
       foodDeliveryReady,
+      driverHireEnabled,
+      driverHireBookingFee,
+      driverHireReady,
       groceryEnabled,
       groceryReady,
       vendorAgentDeliveryEnabled,

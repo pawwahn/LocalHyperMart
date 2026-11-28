@@ -2,6 +2,8 @@ package com.hyperlocalmart.payment.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.payment.client.HireDriverClient;
+import com.hyperlocalmart.payment.client.dto.HireDriverSubscriptionLedgerRow;
 import com.hyperlocalmart.payment.dto.response.PlatformFinanceLedgerResponse;
 import com.hyperlocalmart.payment.entity.BuyerMembershipPurchase;
 import com.hyperlocalmart.payment.entity.CodHubPlatformRemittance;
@@ -55,7 +57,7 @@ public class PlatformFinanceLedgerService {
     private static final String COMPLIANCE_NOTE =
             "Cash book of platform bank/gateway movements for the period (IST). "
                     + "PASS_THROUGH rows are buyer collections or vendor/agent payouts for marketplace goods/services; "
-                    + "OPERATING rows are KoyaKart revenue (membership, franchise) or refunds. "
+                    + "OPERATING rows are KoyaKart revenue (membership, driver hire subscription, franchise) or refunds. "
                     + "WALLET rows (scratch, referral, store credit, checkout use) are every rupee of wallet "
                     + "liability — they are not bank/UTR movements. "
                     + "Reconcile bank lines with Razorpay settlement reports; reconcile wallet with Scratch and Referrals reports.";
@@ -68,6 +70,7 @@ public class PlatformFinanceLedgerService {
     private final WalletTransactionRepository walletTransactionRepository;
     private final WalletAccountRepository walletAccountRepository;
     private final PayeeDisplayNameService payeeDisplayNameService;
+    private final HireDriverClient hireDriverClient;
 
     @Transactional(readOnly = true)
     public PlatformFinanceLedgerResponse ledger(UUID townIdFilter, LocalDate from, LocalDate to) {
@@ -82,7 +85,27 @@ public class PlatformFinanceLedgerService {
             if (townIdFilter != null && !townIdFilter.equals(payment.getTownId())) {
                 continue;
             }
-            rows.add(fromOnlinePayment(payment));
+            if (isDriverHireSubscriptionPayment(payment)) {
+                rows.add(fromDriverHireSubscriptionPayment(payment));
+            } else if (isDriverHireBookingPayment(payment)) {
+                rows.add(fromDriverHireBookingPayment(payment));
+            } else {
+                rows.add(fromOnlinePayment(payment));
+            }
+        }
+
+        Set<UUID> driverSubPurchaseIds = rows.stream()
+                .filter(e -> "DRIVER_HIRE_SUBSCRIPTION".equals(e.getSourceType()))
+                .map(PlatformFinanceLedgerResponse.LedgerEntry::getOrderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (HireDriverSubscriptionLedgerRow purchase :
+                hireDriverClient.listPaidSubscriptionsForLedger(start, endExclusive, townIdFilter)) {
+            if (purchase.getPurchaseId() == null || driverSubPurchaseIds.contains(purchase.getPurchaseId())) {
+                continue;
+            }
+            rows.add(fromDriverHireSubscriptionPurchase(purchase));
+            driverSubPurchaseIds.add(purchase.getPurchaseId());
         }
 
         for (BuyerMembershipPurchase purchase :
@@ -551,6 +574,122 @@ public class PlatformFinanceLedgerService {
                 .build();
     }
 
+    private static boolean isDriverHireSubscriptionPayment(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        String orderNumber = payment.getOrderNumber();
+        if (orderNumber != null && orderNumber.startsWith("HD-SUB")) {
+            return true;
+        }
+        String idem = payment.getIdempotencyKey();
+        return idem != null && idem.contains("hire-driver-sub");
+    }
+
+    /** Chauffeur trip booking fee (not driver subscription, not grocery pass-through). */
+    private static boolean isDriverHireBookingPayment(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        String orderNumber = payment.getOrderNumber();
+        return orderNumber != null && orderNumber.startsWith("HD") && !orderNumber.startsWith("HD-SUB");
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireBookingPayment(Payment payment) {
+        Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String ref = firstNonBlank(
+                payment.getOrderNumber(),
+                payment.getGatewayPaymentId(),
+                payment.getGatewayOrderId(),
+                payment.getId().toString());
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(payment.getId())
+                .sourceType("DRIVER_HIRE_BOOKING")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_BOOKING")
+                .categoryLabel("Driver hire booking fee")
+                .cashNature("OPERATING")
+                .amount(money(payment.getAmount()))
+                .currency(payment.getCurrency())
+                .counterpartyRole("BUYER")
+                .counterpartyName(maskPhone(payment.getBuyerPhone(), "Buyer"))
+                .counterpartyId(payment.getBuyerId())
+                .townId(payment.getTownId())
+                .paymentRail(payment.getGateway().name() + " / " + payment.getMethod())
+                .transactionReference(ref)
+                .narrative("Chauffeur booking fee — platform revenue; alerts invited drivers after payment.")
+                .orderId(payment.getOrderId())
+                .build();
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireSubscriptionPayment(Payment payment) {
+        Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String ref = firstNonBlank(
+                payment.getOrderNumber(),
+                payment.getGatewayPaymentId(),
+                payment.getGatewayOrderId(),
+                payment.getId().toString());
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(payment.getId())
+                .sourceType("DRIVER_HIRE_SUBSCRIPTION")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_SUBSCRIPTION")
+                .categoryLabel("Driver hire subscription")
+                .cashNature("OPERATING")
+                .amount(money(payment.getAmount()))
+                .currency(payment.getCurrency())
+                .counterpartyRole("DRIVER")
+                .counterpartyName(hireDriverClient
+                        .displayName(payment.getBuyerId())
+                        .orElseGet(() -> maskPhone(payment.getBuyerPhone(), "Driver")))
+                .counterpartyId(payment.getBuyerId())
+                .townId(payment.getTownId())
+                .paymentRail(payment.getGateway().name() + " / " + payment.getMethod())
+                .transactionReference(ref)
+                .narrative(
+                        "Driver subscription (monthly/yearly plan) — platform revenue for hire-a-driver in this town.")
+                .orderId(payment.getOrderId())
+                .build();
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireSubscriptionPurchase(
+            HireDriverSubscriptionLedgerRow purchase) {
+        Instant at = purchase.getPaidAt();
+        String ref = "HD-SUB-" + purchase.getPurchaseId().toString().substring(0, 8).toUpperCase();
+        UUID entryId = purchase.getPaymentId() != null ? purchase.getPaymentId() : purchase.getPurchaseId();
+        String plan = purchase.getPlan() == null ? "" : purchase.getPlan().trim();
+        String counterparty = hireDriverClient
+                .displayName(purchase.getUserId())
+                .orElseGet(() -> maskPhone(purchase.getDriverPhone(), "Driver"));
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(entryId)
+                .sourceType("DRIVER_HIRE_SUBSCRIPTION")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_SUBSCRIPTION")
+                .categoryLabel("Driver hire subscription")
+                .cashNature("OPERATING")
+                .amount(money(purchase.getAmount()))
+                .currency("INR")
+                .counterpartyRole("DRIVER")
+                .counterpartyName(counterparty)
+                .counterpartyId(purchase.getUserId())
+                .townId(purchase.getTownId())
+                .paymentRail("GATEWAY")
+                .transactionReference(ref)
+                .narrative(
+                        "Driver subscription ("
+                                + (plan.isBlank() ? "plan" : plan.toLowerCase())
+                                + ") — platform revenue for hire-a-driver in this town.")
+                .orderId(purchase.getPurchaseId())
+                .build();
+    }
+
     private PlatformFinanceLedgerResponse.LedgerEntry fromOnlinePayment(Payment payment) {
         Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
         return PlatformFinanceLedgerResponse.LedgerEntry.builder()
@@ -589,7 +728,7 @@ public class PlatformFinanceLedgerService {
                 .amount(money(purchase.getPriceSnapshot()))
                 .currency("INR")
                 .counterpartyRole("BUYER")
-                .counterpartyName(maskPhone(purchase.getBuyerPhoneSnapshot()))
+                .counterpartyName(maskPhone(purchase.getBuyerPhoneSnapshot(), "Buyer"))
                 .counterpartyId(purchase.getBuyerId())
                 .townId(purchase.getTownId())
                 .paymentRail(purchase.getPaymentChannel() != null ? purchase.getPaymentChannel().name() : "UNKNOWN")
@@ -762,11 +901,16 @@ public class PlatformFinanceLedgerService {
                 .count();
     }
 
-    private static String maskPhone(String phone) {
+    private static String maskPhone(String phone, String roleLabel) {
+        String label = roleLabel == null || roleLabel.isBlank() ? "Party" : roleLabel.trim();
         if (phone == null || phone.length() < 4) {
-            return "Buyer";
+            return label;
         }
-        return "Buyer " + phone.substring(phone.length() - 4);
+        return label + " " + phone.substring(phone.length() - 4);
+    }
+
+    private static String maskPhone(String phone) {
+        return maskPhone(phone, "Buyer");
     }
 
     private static String firstNonBlank(String... values) {

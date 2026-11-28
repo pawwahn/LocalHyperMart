@@ -7,6 +7,7 @@ import com.hyperlocalmart.user.dto.request.PatchAppAdminRoleRequest;
 import com.hyperlocalmart.user.dto.response.AppAdminUserResponse;
 import com.hyperlocalmart.user.entity.Role;
 import com.hyperlocalmart.user.entity.RoleName;
+import com.hyperlocalmart.user.entity.PhoneOtpPurpose;
 import com.hyperlocalmart.user.entity.User;
 import com.hyperlocalmart.user.entity.UserRole;
 import com.hyperlocalmart.user.entity.UserStatus;
@@ -39,6 +40,7 @@ public class AppAdminUserService {
     private final UserRoleRepository userRoleRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PhoneOtpService phoneOtpService;
 
     @Transactional(readOnly = true)
     public List<AppAdminUserResponse> listAppAdmins() {
@@ -75,10 +77,11 @@ public class AppAdminUserService {
                     .passwordHash(passwordEncoder.encode(request.getPassword()))
                     .firstName(request.getFirstName().trim())
                     .lastName(blankToNull(request.getLastName()))
-                    .status(UserStatus.ACTIVE)
+                    .status(UserStatus.PENDING_PHONE)
                     .build();
             user.getUserRoles().add(UserRole.builder().user(user).role(role).build());
             userRepository.save(user);
+            phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.ACTIVATE, null);
             return toResponse(user);
         }
 

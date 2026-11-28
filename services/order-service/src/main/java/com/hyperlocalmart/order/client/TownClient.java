@@ -316,6 +316,64 @@ public class TownClient {
         return shopFlag(townId, "beautyEnabled");
     }
 
+    public boolean isDriverHireEnabled(UUID townId) {
+        return shopFlag(townId, "driverHireEnabled");
+    }
+
+    public BigDecimal driverHirePerRidePlatformFee() {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/platform/driver-hire")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return BigDecimal.ZERO;
+            }
+            BigDecimal fee = money(response.getData().get("perRidePlatformFee"));
+            return fee == null ? BigDecimal.ZERO : fee.max(BigDecimal.ZERO);
+        } catch (Exception ex) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    public BigDecimal driverHireBookingFee(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/towns/{townId}/shop-settings", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return BigDecimal.ZERO;
+            }
+            BigDecimal fee = money(response.getData().get("driverHireBookingFee"));
+            return fee == null ? BigDecimal.ZERO : fee.max(BigDecimal.ZERO);
+        } catch (Exception ex) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    /** Trip platform fee billed to the driver after OTP trip start; town overrides platform default. */
+    public BigDecimal driverHireDriverBookingFee(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/towns/{townId}/shop-settings", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response != null && response.getData() != null) {
+                BigDecimal townFee = money(response.getData().get("driverHireDriverBookingFee"));
+                if (townFee != null && townFee.compareTo(BigDecimal.ZERO) > 0) {
+                    return townFee.max(BigDecimal.ZERO);
+                }
+            }
+        } catch (Exception ex) {
+            // fall through to platform default
+        }
+        return driverHirePerRidePlatformFee();
+    }
+
     /** True only when the town operational config has diagnostics on. */
     public boolean isDiagnosticsEnabled(UUID townId) {
         return getDiagnosticsSettings(townId).enabled();

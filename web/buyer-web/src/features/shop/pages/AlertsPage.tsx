@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
-import { Banner, EmptyState, LoadingBlock } from '@/shared/ui';
+import { EmptyState, LoadingBlock } from '@/shared/ui';
 import { useBuyerAlerts } from '../hooks/useBuyerAlerts';
 import { buyerOrderPath, isNotificationUnread } from '../lib/buyerAlertsState';
 import type { BuyerNotificationDto } from '../api/notificationsApi';
@@ -51,6 +51,12 @@ function eventTitle(code: string): string {
       return 'Item restored';
     case 'BUYER_REJECTED':
       return 'Delivery rejected';
+    case 'DRIVER_HIRE_TRIP_OTP':
+      return 'Trip OTP — share with driver';
+    case 'DRIVER_HIRE_TRIP_COMPLETE_OTP':
+      return 'End-trip OTP — share with driver';
+    case 'DRIVER_HIRE_ASSIGNED':
+      return 'Driver assigned';
     default:
       return code.replaceAll('_', ' ');
   }

@@ -39,6 +39,7 @@ public class VendorSubOrderService {
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final PaymentClient paymentClient;
     private final NotificationClient notificationClient;
+    private final VendorStaffNotificationService vendorStaffNotificationService;
     private final DeliveryClient deliveryClient;
     private final TownClient townClient;
     private final OrderMoneyUnwindService orderMoneyUnwindService;
@@ -109,6 +110,7 @@ public class VendorSubOrderService {
         notificationClient.notifySubOrderReady(
                 order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                 order.getOrderNumber(), shopName);
+        vendorStaffNotificationService.notifyHubSubOrderReady(subOrder, order, shopName);
         return toResponse(subOrder);
     }
 

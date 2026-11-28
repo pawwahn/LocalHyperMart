@@ -87,6 +87,26 @@ public class TownOperationalConfigResponse {
     @Builder.Default
     private boolean foodDeliveryEnabled = false;
 
+    /** Hire-a-driver marketplace in this town. */
+    @Builder.Default
+    private boolean driverHireEnabled = false;
+
+    /** Platform booking fee (₹) charged to buyer before driver alerts. */
+    @Builder.Default
+    private BigDecimal driverHireBookingFee = BigDecimal.ZERO;
+
+    /** Trip fee (₹) billed to driver after OTP trip start; zero uses platform default. */
+    @Builder.Default
+    private BigDecimal driverHireDriverBookingFee = BigDecimal.ZERO;
+
+    /** Driver monthly subscription (₹) in this town. */
+    @Builder.Default
+    private BigDecimal driverHireMonthlySubscriptionAmount = BigDecimal.ZERO;
+
+    /** Driver yearly subscription (₹) in this town. */
+    @Builder.Default
+    private BigDecimal driverHireYearlySubscriptionAmount = BigDecimal.ZERO;
+
     @Builder.Default
     private boolean groceryEnabled = true;
 

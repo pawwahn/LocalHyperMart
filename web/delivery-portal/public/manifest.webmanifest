@@ -1,7 +1,7 @@
 {
-  "name": "KoYaKart Delivery",
-  "short_name": "KoYaKart Delivery",
-  "description": "Hub desk and delivery agent app",
+  "name": "KoyaKart Hub, agents & drivers",
+  "short_name": "KoyaKart Ops",
+  "description": "Hub operations, delivery agents, and hire-a-driver trips",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f4f7fb",

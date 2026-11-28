@@ -35,7 +35,9 @@ export function isDiagnosticsLabType(
 export function normalizeDiagnosticsLabType(
   value: VendorServiceFor | string | null | undefined,
 ): DiagnosticsLabType | null {
-  return isDiagnosticsLabType(value) ? normalizeServiceFor(value) : null;
+  const normalized = normalizeServiceFor(value);
+  if (normalized === 'PRIVATE_LAB' || normalized === 'HOSPITAL_LAB') return normalized;
+  return null;
 }
 
 export function normalizeServiceFor(

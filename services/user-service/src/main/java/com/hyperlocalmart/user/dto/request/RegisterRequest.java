@@ -40,4 +40,7 @@ public class RegisterRequest {
     /** Optional friend referral code (invite-only bypass when program is on). */
     @Size(max = 16)
     private String referralCode;
+
+    @NotBlank
+  private String otp;
 }

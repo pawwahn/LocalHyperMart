@@ -19,6 +19,7 @@ import com.hyperlocalmart.order.dto.request.DeliverOrderRequest;
 import com.hyperlocalmart.order.dto.request.PaymentCallbackRequest;
 import com.hyperlocalmart.order.dto.response.*;
 import com.hyperlocalmart.order.entity.*;
+import com.hyperlocalmart.order.repository.DriverHireOrderRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
 import com.hyperlocalmart.order.repository.OrderRepository;
 import com.hyperlocalmart.order.repository.OrderStatusHistoryRepository;
@@ -61,6 +62,7 @@ public class OrderService {
     private final CheckoutProperties checkoutProperties;
     private final PaymentClient paymentClient;
     private final NotificationClient notificationClient;
+    private final VendorStaffNotificationService vendorStaffNotificationService;
     private final CatalogClient catalogClient;
     private final OrderInvoiceService orderInvoiceService;
     private final DeliveryClient deliveryClient;
@@ -73,6 +75,8 @@ public class OrderService {
     private final BeautyOrderService beautyOrderService;
     private final DiagnosticsOrderService diagnosticsOrderService;
     private final LaundryOrderRepository laundryOrderRepository;
+    private final DriverHireOrderRepository driverHireOrderRepository;
+    private final DriverHireOrderService driverHireOrderService;
     private final com.hyperlocalmart.order.repository.DiagnosticsOrderRepository diagnosticsOrderRepository;
 
     @Transactional(readOnly = true)
@@ -143,6 +147,7 @@ public class OrderService {
         return beautyOrderService.paymentOrderSnapshot(orderId, buyerId)
                 .or(() -> laundryOrderService.paymentOrderSnapshot(orderId, buyerId))
                 .or(() -> diagnosticsOrderService.paymentOrderSnapshot(orderId, buyerId))
+                .or(() -> driverHireOrderService.paymentOrderSnapshot(orderId, buyerId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Order not found"));
     }
 
@@ -159,12 +164,14 @@ public class OrderService {
                     .or(() -> laundryOrderService.internalLookupSnapshot(id))
                     .or(() -> beautyOrderService.internalLookupSnapshot(id))
                     .or(() -> diagnosticsOrderService.internalLookupSnapshot(id))
+                    .or(() -> driverHireOrderRepository.findById(id).map(this::driverHireInternalSnapshot))
                     .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Order not found"));
         }
         return orderRepository.findByOrderNumber(q).map(this::groceryInternalSnapshot)
                 .or(() -> laundryOrderService.internalLookupSnapshotByNumber(q))
                 .or(() -> beautyOrderService.internalLookupSnapshotByNumber(q))
                 .or(() -> diagnosticsOrderService.internalLookupSnapshotByNumber(q))
+                .or(() -> driverHireOrderRepository.findByOrderNumber(q).map(this::driverHireInternalSnapshot))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Order not found"));
     }
 
@@ -179,6 +186,21 @@ public class OrderService {
                 .paymentMethod(order.getPaymentMethod())
                 .totalAmount(buyerPayableTotal(order))
                 .buyerPhone(order.getBuyerPhoneSnapshot())
+                .build();
+    }
+
+    private OrderInternalSnapshotResponse driverHireInternalSnapshot(DriverHireOrder order) {
+        return OrderInternalSnapshotResponse.builder()
+                .orderId(order.getId())
+                .buyerId(order.getBuyerId())
+                .townId(order.getTownId())
+                .orderNumber(order.getOrderNumber())
+                .status(order.getStatus() == com.hyperlocalmart.order.driverhire.DriverHireOrderStatus.AWAITING_PAYMENT
+                        ? OrderStatus.PAYMENT_PENDING
+                        : OrderStatus.PLACED)
+                .paymentStatus(order.getPaymentStatus().equals("PAID") ? PaymentStatus.PAID : PaymentStatus.PENDING)
+                .totalAmount(order.getPlatformFeeAmount())
+                .buyerPhone(order.getBuyerPhone())
                 .build();
     }
 
@@ -548,6 +570,10 @@ public class OrderService {
                 diagnosticsOrderService.markOnlinePaid(orderId, request.getBuyerId(), request.getAmount());
                 return;
             }
+            if (driverHireOrderRepository.existsById(orderId)) {
+                driverHireOrderService.markOnlinePaid(orderId, request.getBuyerId());
+                return;
+            }
             beautyOrderService.markOnlinePaid(orderId, request.getBuyerId(), request.getAmount());
             return;
         }
@@ -570,6 +596,7 @@ public class OrderService {
         notificationClient.notifyOrderPlaced(
                 order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                 order.getOrderNumber(), order.getTotalAmount());
+        vendorStaffNotificationService.notifyVendorsAfterOrderPlaced(order.getId());
     }
 
     @Transactional
@@ -582,6 +609,10 @@ public class OrderService {
             }
             if (diagnosticsOrderRepository.existsById(orderId)) {
                 diagnosticsOrderService.markOnlineFailed(orderId, request.getBuyerId());
+                return;
+            }
+            if (driverHireOrderRepository.existsById(orderId)) {
+                driverHireOrderService.markOnlineFailed(orderId, request.getBuyerId());
                 return;
             }
             beautyOrderService.markOnlineFailed(orderId, request.getBuyerId());
@@ -802,6 +833,7 @@ public class OrderService {
                 try {
                     notificationClient.notifyOrderPlaced(
                             notifyTownId, notifyOrderId, buyerId, buyerPhone, notifyNumber, notifyTotal);
+                    vendorStaffNotificationService.notifyVendorsAfterOrderPlaced(notifyOrderId);
                 } catch (Exception ex) {
                     log.warn("Order placed notification failed for {}: {}", notifyNumber, ex.getMessage());
                 }

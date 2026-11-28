@@ -87,6 +87,17 @@ export function injectGlobalStyles(): void {
       outline-offset: 1px;
       border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
     }
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible {
+      outline: none;
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .hlm-money-input-wrap:focus-within {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
   `;
   document.head.appendChild(style);
 }

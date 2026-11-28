@@ -18,8 +18,14 @@ public final class PublicRouteMatcher {
             return false;
         }
         if (method == HttpMethod.POST && matches(path, "/api/v1/auth/register", "/api/v1/auth/login",
+                "/api/v1/auth/login/verify-otp", "/api/v1/auth/phone-otp/request", "/api/v1/auth/activate",
                 "/api/v1/auth/refresh", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
                 "/api/v1/auth/logout")) {
+            return true;
+        }
+        if (method == HttpMethod.POST && (path.equals("/api/v1/hire-drivers/register")
+                || path.equals("/api/v1/hire-drivers/register-otp/request")
+                || path.equals("/api/v1/hire-drivers/town-requests"))) {
             return true;
         }
         if (method == HttpMethod.GET && (path.equals("/api/v1/towns") || path.equals("/api/v1/towns/"))) {

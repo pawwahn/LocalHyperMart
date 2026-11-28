@@ -1,4 +1,5 @@
 import type { CompliancePack, FinanceLedgerEntry } from './api/financeLedgerApi';
+import { ledgerServiceName } from './ledgerServiceName';
 import { resolveManagementSummary } from './financeManagementSummary';
 import { displayCounterparty, displayEntityLabel } from '@/shared/display/displayNames';
 import { resolveHubRows, resolveVendorRows, type FinancePartyRow } from './financePartyTotals';
@@ -23,7 +24,7 @@ function txRows(entries: FinanceLedgerEntry[]): string {
     .sort((a, b) => `${a.bookDate}|${a.occurredAt ?? ''}|${a.entryId}`.localeCompare(`${b.bookDate}|${b.occurredAt ?? ''}|${b.entryId}`))
     .slice(0, MAX_TX_ROWS);
   if (slice.length === 0) {
-    return '<tr><td colspan="7">No transactions</td></tr>';
+    return '<tr><td colspan="8">No transactions</td></tr>';
   }
   let balance = 0;
   const body = slice
@@ -34,6 +35,7 @@ function txRows(entries: FinanceLedgerEntry[]): string {
       const who = displayCounterparty(e.counterpartyName, e.counterpartyRole, e.counterpartyId);
       return `<tr>
         <td>${esc(e.bookDate)}</td>
+        <td>${esc(ledgerServiceName(e))}</td>
         <td>${esc(inflow ? 'Received from' : 'Paid to')} ${esc(who)}</td>
         <td>${esc(e.categoryLabel)}</td>
         <td class="right">${inflow ? esc(money(amount)) : ''}</td>
@@ -46,7 +48,7 @@ function txRows(entries: FinanceLedgerEntry[]): string {
   const cashIn = slice.filter((e) => e.direction === 'IN').reduce((sum, e) => sum + Number(e.amount ?? 0), 0);
   const cashOut = slice.filter((e) => e.direction !== 'IN').reduce((sum, e) => sum + Number(e.amount ?? 0), 0);
   return `${body}<tr>
-    <td colspan="3"><strong>Outstanding</strong></td>
+    <td colspan="4"><strong>Outstanding</strong></td>
     <td class="right"><strong>${esc(money(cashIn))}</strong></td>
     <td class="right"><strong>${esc(money(cashOut))}</strong></td>
     <td class="right"><strong>${esc(money(Math.round((cashIn - cashOut) * 100) / 100))}</strong></td>
@@ -144,7 +146,7 @@ export function financeCompliancePrintHtml(
   <h2>2. Cash transactions</h2>
   ${truncatedNote}
   <table>
-    <thead><tr><th>Date</th><th>Received from / Paid to</th><th>Category</th><th class="right">Cash in</th><th class="right">Cash out</th><th class="right">Balance</th><th>Reference</th></tr></thead>
+    <thead><tr><th>Date</th><th>Service</th><th>Received from / Paid to</th><th>Category</th><th class="right">Cash in</th><th class="right">Cash out</th><th class="right">Balance</th><th>Reference</th></tr></thead>
     <tbody>${txRows(cashEntries)}</tbody>
   </table>
 

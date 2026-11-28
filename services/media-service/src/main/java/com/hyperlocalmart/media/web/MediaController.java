@@ -42,20 +42,31 @@ public class MediaController {
             HttpServletRequest httpRequest) {
         requireUploader(principal, context);
         if (principal.getRoles().contains("BUYER")
+                && !principal.getRoles().contains("HIRE_DRIVER")
                 && !principal.getRoles().contains("VENDOR")
                 && !PlatformAdminRoles.isPlatformStaff(principal.getRoles())
                 && !"LAUNDRY_ITEM".equalsIgnoreCase(context)
                 && !"BEAUTY_REFERENCE".equalsIgnoreCase(context)
-                && !"BEAUTY_WORK".equalsIgnoreCase(context)) {
+                && !"BEAUTY_WORK".equalsIgnoreCase(context)
+                && !"HIRE_DRIVER_KYC".equalsIgnoreCase(context)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Customers can upload laundry or beauty reference photos only");
+        }
+        if ("HIRE_DRIVER_KYC".equalsIgnoreCase(context)
+                && !principal.getRoles().contains("HIRE_DRIVER")
+                && !PlatformAdminRoles.isPlatformStaff(principal.getRoles())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Hire-driver KYC upload requires driver account");
         }
         MediaUploadResponse uploaded = mediaService.upload(file, context, principal.getUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest, uploaded));
     }
 
     @GetMapping("/{id}/content")
-    public ResponseEntity<byte[]> content(@PathVariable UUID id) {
-        MediaContent media = mediaService.loadContent(id);
+    public ResponseEntity<byte[]> content(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        UUID viewerId = principal == null ? null : principal.getUserId();
+        java.util.List<String> roles = principal == null ? null : principal.getRoles();
+        MediaContent media = mediaService.loadContent(id, viewerId, roles);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(media.contentType()))
                 .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic())
@@ -71,7 +82,9 @@ public class MediaController {
         String ctx = context == null ? "" : context;
         boolean buyerUpload = ("LAUNDRY_ITEM".equalsIgnoreCase(ctx) || "BEAUTY_REFERENCE".equalsIgnoreCase(ctx))
                 && principal.getRoles().contains("BUYER");
-        if (!staff && !buyerUpload) {
+        boolean hireDriverKyc = "HIRE_DRIVER_KYC".equalsIgnoreCase(ctx)
+                && principal.getRoles().contains("HIRE_DRIVER");
+        if (!staff && !buyerUpload && !hireDriverKyc) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Not allowed to upload this file");
         }
     }

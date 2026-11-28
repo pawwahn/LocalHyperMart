@@ -26,7 +26,9 @@ public class GatewayRoutesConfig {
                                 "/api/v1/auth/**",
                                 "/api/v1/users/**",
                                 "/api/v1/addresses/**",
-                                "/api/v1/referrals/**")
+                                "/api/v1/referrals/**",
+                                "/api/v1/hire-drivers/**",
+                                "/api/v1/admin/hire-drivers/**")
                         .filters(f -> withRateLimit(f, rateLimit, rateLimiter, keyResolver))
                         .uri(services.getUser()))
                 .route("town-service", r -> r.path("/api/v1/towns/**", "/api/v1/platform/**", "/api/v1/geo/**")

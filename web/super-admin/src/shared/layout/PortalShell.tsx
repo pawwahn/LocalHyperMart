@@ -62,6 +62,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { to: '/laundry', label: 'Laundry', icon: 'vendors' },
       { to: '/beauty', label: 'Glam', icon: 'vendors' },
       { to: '/diagnostics', label: 'Diagnostics', icon: 'vendors' },
+      { to: '/driver-hire', label: 'Driver hire', icon: 'agents' },
       { to: '/agents', label: 'Agents', icon: 'agents' },
       { to: '/customers', label: 'Customers', icon: 'customers' },
     ],

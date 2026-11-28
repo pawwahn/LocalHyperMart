@@ -29,6 +29,7 @@ Super-admin remains **web-only**.
 - `resolveApiBaseUrl()` — `VITE_API_BASE_URL` → else emulator gateway `http://10.0.2.2:8080` on native → else `''` (browser proxy)
 - `NativeAppBridge` — Android back: navigate back or minimize at tab roots
 - `readDeliveryShell()` — `all` \| `hub` \| `agent` from `VITE_KOYAKART_SHELL`
+- `registerNativePush` / `pushDeepLinkPath` — FCM registration + notification tap routes (buyer, vendor, hub, agent; not super-admin). See `docs/PUSH_NOTIFICATIONS.md`.
 
 ## Per-app checklist
 

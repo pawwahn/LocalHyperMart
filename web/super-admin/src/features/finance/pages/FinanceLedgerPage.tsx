@@ -28,6 +28,7 @@ import {
   displayPayeeLabel,
   looksLikeUuid,
 } from '@/shared/display/displayNames';
+import { ledgerServiceName } from '../ledgerServiceName';
 import { PNL_SUMMARY_TIPS } from '../pnlSummaryTips';
 import { GMV_TIPS } from '@/shared/glossary/gmv';
 import { MEMBERSHIP_DELIVERY_TIPS } from '@/shared/glossary/membershipDeliveryTips';
@@ -159,6 +160,7 @@ export function FinanceLedgerPage() {
   const [rzpSaving, setRzpSaving] = useState(false);
   const [partyQuery, setPartyQuery] = useState('');
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
+  const [txnSearch, setTxnSearch] = useState('');
 
   const report: FinanceLedgerReport | null = compliance?.cashLedger ?? null;
 
@@ -205,19 +207,41 @@ export function FinanceLedgerPage() {
     return looksLikeUuid(townId) ? 'Town' : townId;
   }, [townId, towns]);
 
-  const filteredEntries = useMemo(() => {
+  const filteredEntriesChronological = useMemo(() => {
     if (!report) return [];
+    const q = txnSearch.trim().toLowerCase();
     const rows = report.entries.filter((e) => {
       if (directionFilter !== 'all' && e.direction !== directionFilter) return false;
       if (natureFilter === 'WALLET' && e.paymentRail !== 'WALLET') return false;
       if (natureFilter === 'OPERATING' && (e.cashNature !== 'OPERATING' || e.paymentRail === 'WALLET')) return false;
       if (natureFilter === 'PASS_THROUGH' && e.cashNature !== 'PASS_THROUGH') return false;
+      if (q) {
+        const hay = [
+          e.transactionReference,
+          e.categoryLabel,
+          e.category,
+          e.narrative,
+          e.counterpartyName,
+          e.sourceType,
+          ledgerServiceName(e),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
     return chronological(rows);
-  }, [report, directionFilter, natureFilter]);
+  }, [report, directionFilter, natureFilter, txnSearch]);
 
-  const entryBalances = useMemo(() => runningBalances(filteredEntries), [filteredEntries]);
+  /** Newest at top; running balance still reflects chronological order within the filter. */
+  const displayEntries = useMemo(
+    () => [...filteredEntriesChronological].reverse(),
+    [filteredEntriesChronological],
+  );
+
+  const entryBalances = useMemo(() => runningBalances(filteredEntriesChronological), [filteredEntriesChronological]);
 
   const hubRows = useMemo(() => resolveHubRows(report), [report]);
   const vendorRows = useMemo(() => resolveVendorRows(report, compliance?.tds.lines), [report, compliance]);
@@ -233,6 +257,7 @@ export function FinanceLedgerPage() {
     const rows: Array<Array<string | number | null | undefined>> = [
       [
         'Book date',
+        'Service',
         'Received from / Paid to',
         'Party',
         'Cash in INR',
@@ -247,11 +272,12 @@ export function FinanceLedgerPage() {
         'Narrative',
         'Source id',
       ],
-      ...filteredEntries.map((e) => {
+      ...filteredEntriesChronological.map((e) => {
         const inflow = e.direction === 'IN';
         const who = partyWho(e, partyNames);
         return [
           e.bookDate,
+          ledgerServiceName(e),
           inflow ? 'Received from' : 'Paid to',
           who,
           inflow ? e.amount : '',
@@ -357,7 +383,7 @@ export function FinanceLedgerPage() {
             disabled={!compliance}
             onClick={() => {
               if (!compliance) return;
-              printFinanceCompliancePdf(compliance, townName, filteredEntries);
+              printFinanceCompliancePdf(compliance, townName, filteredEntriesChronological);
             }}
           >
             Export PDF
@@ -437,7 +463,7 @@ export function FinanceLedgerPage() {
 
           <div style={styles.tabs}>
             <button type="button" style={tab === 'transactions' ? styles.tabOn : styles.tab} onClick={() => setTab('transactions')}>
-              Transactions ({filteredEntries.length})
+              Transactions ({displayEntries.length})
             </button>
             <button type="button" style={tab === 'daily' ? styles.tabOn : styles.tab} onClick={() => setTab('daily')}>
               Daily totals
@@ -464,14 +490,28 @@ export function FinanceLedgerPage() {
                     <option value="WALLET">Wallet gifts</option>
                   </select>
                 </label>
+                <label style={{ ...styles.label, flex: '1 1 12rem', minWidth: 160 }}>
+                  Find
+                  <input
+                    type="search"
+                    value={txnSearch}
+                    onChange={(e) => setTxnSearch(e.target.value)}
+                    placeholder="Order ref, HD…, buyer…"
+                    style={{ ...styles.input, width: '100%' }}
+                  />
+                </label>
               </div>
-              <p style={styles.hint}>Oldest payment first. Balance is the outstanding after that line.</p>
+              <p style={styles.hint}>
+                Newest payments first. Balance is the outstanding after that line in date order (not display order).
+                Gateway collections (orders, driver hire, membership) show as RAZORPAY — not wallet checkout lines.
+              </p>
               <div style={styles.tableWrap}>
-                <table style={{ ...styles.table, minWidth: 1080 }}>
+                <table style={{ ...styles.table, minWidth: 1160 }}>
                   <thead>
                     <tr>
                       <th style={styles.thDate}>Date</th>
                       <th style={styles.thDate} title="Day you confirmed this payment">Verified</th>
+                      <th style={styles.thService}>Service</th>
                       <th style={styles.th}>Received from / Paid to</th>
                       <th style={styles.thNum}>Cash in</th>
                       <th style={styles.thNum}>Cash out</th>
@@ -481,13 +521,13 @@ export function FinanceLedgerPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredEntries.length === 0 ? (
+                    {displayEntries.length === 0 ? (
                       <tr>
-                        <td colSpan={8} style={styles.empty}>No transactions in this filter.</td>
+                        <td colSpan={9} style={styles.empty}>No transactions in this filter.</td>
                       </tr>
                     ) : (
                       <>
-                        {filteredEntries.map((e) => (
+                        {displayEntries.map((e) => (
                           <LedgerRow
                             key={`${e.sourceType}-${e.entryId}`}
                             entry={e}
@@ -495,7 +535,7 @@ export function FinanceLedgerPage() {
                             balance={entryBalances.get(`${e.sourceType}-${e.entryId}`) ?? 0}
                           />
                         ))}
-                        <CashBookTotal entries={filteredEntries} />
+                        <CashBookTotal entries={filteredEntriesChronological} />
                       </>
                     )}
                   </tbody>
@@ -1021,7 +1061,7 @@ function CashBookTotal({ entries }: { entries: FinanceLedgerEntry[] }) {
   }
   return (
     <tr>
-      <td colSpan={3} style={styles.totalLabel}>Outstanding</td>
+      <td colSpan={4} style={styles.totalLabel}>Outstanding</td>
       <td style={styles.tdIn}>{money(cashIn)}</td>
       <td style={styles.tdOut}>{money(cashOut)}</td>
       <td style={styles.tdBal}>{money(Math.round((cashIn - cashOut) * 100) / 100)}</td>
@@ -1046,6 +1086,9 @@ function LedgerRow({
     <tr>
       <td style={styles.tdDate}>{ledgerDay(e.bookDate)}</td>
       <td style={styles.tdDateMuted}>{ledgerDay(e.verifiedDate)}</td>
+      <td style={styles.tdService}>
+        <strong style={styles.serviceName}>{ledgerServiceName(e)}</strong>
+      </td>
       <td style={styles.td}>
         <div style={inflow ? styles.partyIn : styles.partyOut}>{inflow ? 'Received from' : 'Paid to'}</div>
         <strong style={styles.partyName}>{who}</strong>
@@ -1429,6 +1472,24 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 800,
     whiteSpace: 'nowrap',
   },
+  thService: {
+    textAlign: 'left',
+    padding: '0.5rem 0.55rem',
+    borderBottom: '1px solid var(--border)',
+    color: 'var(--text-muted)',
+    fontWeight: 800,
+    minWidth: '7.5rem',
+    maxWidth: '10.5rem',
+  },
+  tdService: {
+    padding: '0.5rem 0.55rem',
+    borderBottom: '1px solid var(--border)',
+    verticalAlign: 'top',
+    minWidth: '7.5rem',
+    maxWidth: '10.5rem',
+    lineHeight: 1.35,
+  },
+  serviceName: { fontWeight: 800, fontSize: '0.8rem' },
   tdDate: {
     padding: '0.5rem 0.55rem',
     borderBottom: '1px solid var(--border)',

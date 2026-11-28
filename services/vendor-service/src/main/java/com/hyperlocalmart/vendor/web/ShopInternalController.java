@@ -4,6 +4,7 @@ import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.common.web.CorrelationIdFilter;
 import com.hyperlocalmart.vendor.dto.request.ShopBatchRequest;
 import com.hyperlocalmart.vendor.dto.response.ShopSummaryResponse;
+import com.hyperlocalmart.vendor.dto.response.VendorNotifyContactResponse;
 import com.hyperlocalmart.vendor.dto.response.VendorShopContextResponse;
 import com.hyperlocalmart.vendor.dto.request.VerifyVendorCodPinRequest;
 import com.hyperlocalmart.vendor.service.ShopService;
@@ -44,6 +45,13 @@ public class ShopInternalController {
             @PathVariable java.util.UUID vendorId,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, shopService.getShopContextForVendor(vendorId)));
+    }
+
+    @GetMapping("/api/v1/internal/vendors/{vendorId}/notify-contact")
+    public ResponseEntity<ApiResponse<VendorNotifyContactResponse>> getVendorNotifyContact(
+            @PathVariable java.util.UUID vendorId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, shopService.getVendorNotifyContact(vendorId)));
     }
 
     @PostMapping("/api/v1/internal/vendors/{vendorId}/verify-cod-pin")

@@ -850,16 +850,18 @@ export async function confirmOnlinePaymentResilient(
   input: ConfirmOnlinePaymentInput,
 ): Promise<unknown> {
   const cashfree = input.gateway === 'CASHFREE';
-  const waitsMs = cashfree ? [0, 700, 1400, 2400, 4000, 6500, 10_000] : [0];
+  const waitsMs = cashfree ? [0, 700, 1400, 2400, 4000, 6500, 10_000] : [0, 400, 900, 1600];
   let lastErr: unknown;
-  for (const wait of waitsMs) {
+  for (let i = 0; i < waitsMs.length; i++) {
+    const wait = waitsMs[i];
     if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
     try {
       return await confirmOnlinePayment(token, input);
     } catch (err) {
       lastErr = err;
       const msg = err instanceof ApiError || err instanceof Error ? err.message : '';
-      if (!cashfree || !/not complete yet/i.test(msg)) throw err;
+      if (cashfree && !/not complete yet/i.test(msg)) throw err;
+      if (!cashfree && i >= waitsMs.length - 1) throw err;
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Payment confirmation failed');

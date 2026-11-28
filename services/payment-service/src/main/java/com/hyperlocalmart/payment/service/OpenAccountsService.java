@@ -62,6 +62,7 @@ public class OpenAccountsService {
     private final TownClient townClient;
     private final CodCloseDayLineItemRepository closeLineRepository;
     private final HubCodCustodyService hubCodCustodyService;
+    private final DriverHireTripFeeBillService driverHireTripFeeBillService;
     private final ExecutorService workers = Executors.newFixedThreadPool(
             Math.min(16, Math.max(4, Runtime.getRuntime().availableProcessors())),
             runnable -> {
@@ -126,6 +127,7 @@ public class OpenAccountsService {
             List<Line> vendorLines = Collections.synchronizedList(new ArrayList<>());
             List<Line> hubLines = Collections.synchronizedList(new ArrayList<>());
             List<Line> codLines = Collections.synchronizedList(new ArrayList<>());
+            List<Line> driverTripLines = Collections.synchronizedList(new ArrayList<>());
             var vendor = java.util.concurrent.CompletableFuture.runAsync(() ->
                     scanVendors(vendorLines, scanFrom, scanTo, scanStart, scanEnd, scanTownId, workScope));
             var hubs = workScope != OpenWorkScope.RECEIVE_ONLY
@@ -136,10 +138,21 @@ public class OpenAccountsService {
                     ? java.util.concurrent.CompletableFuture.runAsync(() ->
                     scanDeliveredCodAccounts(codLines, scanStart, scanEnd, scanTownId))
                     : java.util.concurrent.CompletableFuture.completedFuture(null);
-            java.util.concurrent.CompletableFuture.allOf(vendor, hubs, cod).join();
+            var driverTrips = workScope != OpenWorkScope.PAY_ONLY
+                    ? java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        try {
+                            driverTripLines.addAll(
+                                    driverHireTripFeeBillService.unbilledLines(scanStart, scanEnd, scanTownId));
+                        } catch (RuntimeException ex) {
+                            log.warn("Skipped driver hire trip fee scan: {}", ex.toString());
+                        }
+                    })
+                    : java.util.concurrent.CompletableFuture.completedFuture(null);
+            java.util.concurrent.CompletableFuture.allOf(vendor, hubs, cod, driverTrips).join();
             out.addAll(vendorLines);
             out.addAll(hubLines);
             out.addAll(codLines);
+            out.addAll(driverTripLines);
             log.info(
                     "Open accounts scan {} ms · scope={} · vendorLines={} hubLines={} codLines={}",
                     (System.nanoTime() - t0) / 1_000_000,
@@ -1287,5 +1300,31 @@ public class OpenAccountsService {
             BigDecimal upiAppReceived,
             Integer upiOrderCount,
             BigDecimal shopCodCash) {
+    }
+
+    public static Line driverHireTripFeeLine(
+            UUID townId,
+            UUID driverUserId,
+            String driverName,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            BigDecimal amount,
+            int tripCount,
+            String reference,
+            String detail) {
+        return line(
+                townId,
+                "DRIVER",
+                driverUserId,
+                driverName,
+                "SEND_BILL",
+                "Hire driver trip fee — send bill",
+                detail,
+                periodStart,
+                periodEnd,
+                amount,
+                tripCount,
+                reference,
+                null);
     }
 }

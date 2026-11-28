@@ -4,14 +4,30 @@ import { Banner, Button, TextField } from '@/shared/ui';
 import { LegalLinks } from '@hlm-legal';
 import { useLoginForm } from '../hooks/useLoginForm';
 import { forgotPassword, resetPassword } from '../api/authApi';
+import { activateAccount, requestActivateOtp } from '../api/loginOtpApi';
 import { ApiError } from '@/shared/api/http';
 
-type Mode = 'login' | 'forgot' | 'reset';
+type Mode = 'login' | 'forgot' | 'reset' | 'activate';
 
 export function LoginPage() {
-  const { phone, setPhone, password, setPassword, error, submitting, submit } = useLoginForm();
+  const {
+    phone,
+    setPhone,
+    password,
+    setPassword,
+    loginOtp,
+    setLoginOtp,
+    loginOtpStep,
+    suggestActivate,
+    error,
+    submitting,
+    submit,
+  } = useLoginForm();
   const [mode, setMode] = useState<Mode>('login');
-  const [otp, setOtp] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [activateOtp, setActivateOtp] = useState('');
+  const [activateOtpSent, setActivateOtpSent] = useState(false);
+  const [activateNewPassword, setActivateNewPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
@@ -28,7 +44,7 @@ export function LoginPage() {
     setResetBusy(true);
     try {
       await forgotPassword(phone.trim());
-      setResetInfo('If this account exists, use OTP 111111.');
+      setResetInfo('If this account exists, check SMS for the reset code.');
       setMode('reset');
     } catch (err) {
       setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Request failed');
@@ -46,15 +62,56 @@ export function LoginPage() {
     }
     setResetBusy(true);
     try {
-      await resetPassword(phone.trim(), otp.trim(), newPassword);
+      await resetPassword(phone.trim(), resetOtp.trim(), newPassword);
       setResetInfo('Password updated. Sign in with your new password.');
       setPassword('');
-      setOtp('');
+      setResetOtp('');
       setNewPassword('');
       setConfirmPassword('');
       setMode('login');
     } catch (err) {
       setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Reset failed');
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function onSendActivateOtp() {
+    setResetError(null);
+    setResetInfo(null);
+    if (!/^[6-9]\d{9}$/.test(phone.trim())) {
+      setResetError('Enter a valid 10-digit phone');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await requestActivateOtp(phone.trim());
+      setActivateOtpSent(true);
+      setResetInfo('SMS activation code sent if this login is pending.');
+    } catch (err) {
+      setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send code');
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function onActivate() {
+    setResetError(null);
+    setResetInfo(null);
+    if (!activateOtp.trim()) {
+      setResetError('Enter the SMS code');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const pwd = activateNewPassword.trim();
+      await activateAccount(phone.trim(), activateOtp.trim(), pwd || undefined);
+      setResetInfo('Account activated. Sign in with your password.');
+      setActivateOtp('');
+      setActivateNewPassword('');
+      setMode('login');
+    } catch (err) {
+      setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Activation failed');
     } finally {
       setResetBusy(false);
     }
@@ -73,8 +130,7 @@ export function LoginPage() {
             <>
               <h2 style={styles.title}>Sign in</h2>
               <p style={styles.sub}>
-                Manage orders and mark items ready for hub pickup. Order sound turns on when you sign
-                in.
+                Manage orders and mark items ready for hub pickup. Order sound turns on when you sign in.
               </p>
 
               <TextField
@@ -94,31 +150,89 @@ export function LoginPage() {
                   if (e.key === 'Enter') void submit();
                 }}
               />
+              {loginOtpStep ? (
+                <TextField
+                  label="SMS login code"
+                  value={loginOtp}
+                  onChange={(e) => setLoginOtp(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="6-digit OTP"
+                />
+              ) : null}
 
               {error ? <Banner tone="danger">{error}</Banner> : null}
+              {suggestActivate ? (
+                <Banner tone="info">
+                  This login needs phone verification.{' '}
+                  <button type="button" style={styles.inlineLink} onClick={() => setMode('activate')}>
+                    Activate account
+                  </button>
+                </Banner>
+              ) : null}
               {resetInfo ? <Banner tone="success">{resetInfo}</Banner> : null}
 
               <Button size="lg" fullWidth disabled={submitting} onClick={() => void submit()}>
-                {submitting ? 'Signing in…' : 'Sign in'}
+                {submitting ? 'Signing in…' : loginOtpStep ? 'Verify & sign in' : 'Sign in'}
               </Button>
 
               <button type="button" style={styles.linkBtn} onClick={() => setMode('forgot')}>
                 Forgot password?
               </button>
+              <button type="button" style={styles.linkBtn} onClick={() => setMode('activate')}>
+                New login from hub? Activate phone
+              </button>
 
               <p style={styles.hint}>
-                Pilot seed vendor: 9876500001 / password
-                <br />
-                Approved vendor: password is HlM@ + last 4 digits (9876500004 → HlM@0004). Use exact
-                casing; 10-digit phone only.
+                Approved vendor: temp password HlM@ + last 4 digits of phone until you change it.
               </p>
+            </>
+          ) : null}
+
+          {mode === 'activate' ? (
+            <>
+              <h2 style={styles.title}>Activate account</h2>
+              <p style={styles.sub}>
+                Hub or admin created your vendor login. Verify SMS, then sign in. Optional: set a new password here.
+              </p>
+              <TextField
+                label="Phone"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                inputMode="numeric"
+              />
+              <div style={styles.otpRow}>
+                <TextField
+                  label="SMS code"
+                  value={activateOtp}
+                  onChange={(e) => setActivateOtp(e.target.value)}
+                  inputMode="numeric"
+                />
+                <Button type="button" size="md" disabled={resetBusy} onClick={() => void onSendActivateOtp()}>
+                  {resetBusy ? '…' : activateOtpSent ? 'Resend' : 'Send code'}
+                </Button>
+              </div>
+              <TextField
+                label="New password (optional)"
+                type="password"
+                value={activateNewPassword}
+                onChange={(e) => setActivateNewPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+              {resetError ? <Banner tone="danger">{resetError}</Banner> : null}
+              {resetInfo ? <Banner tone="success">{resetInfo}</Banner> : null}
+              <Button size="lg" fullWidth disabled={resetBusy} onClick={() => void onActivate()}>
+                {resetBusy ? 'Working…' : 'Activate'}
+              </Button>
+              <button type="button" style={styles.linkBtn} onClick={() => setMode('login')}>
+                Back to sign in
+              </button>
             </>
           ) : null}
 
           {mode === 'forgot' ? (
             <>
               <h2 style={styles.title}>Forgot password</h2>
-              <p style={styles.sub}>Pilot OTP is 111111. Request it, then reset.</p>
+              <p style={styles.sub}>We send an OTP to your registered phone.</p>
               <TextField
                 label="Phone"
                 value={phone}
@@ -140,13 +254,13 @@ export function LoginPage() {
             <>
               <h2 style={styles.title}>Reset password</h2>
               <p style={styles.sub}>
-                Enter OTP 111111 and a new password (8+ chars, upper, lower, digit, special @$!%*?&).
+                Enter the SMS code and a new password (8+ chars, upper, lower, digit, special @$!%*?&).
               </p>
               <TextField label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
               <TextField
                 label="OTP"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
+                value={resetOtp}
+                onChange={(e) => setResetOtp(e.target.value)}
                 inputMode="numeric"
               />
               <TextField
@@ -225,6 +339,12 @@ const styles: Record<string, CSSProperties> = {
   title: { margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.55rem', fontWeight: 800 },
   sub: { margin: 0, color: 'var(--text-muted)' },
   hint: { margin: 0, color: 'var(--text-muted)', fontSize: '0.8rem' },
+  otpRow: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    gap: '0.5rem',
+    alignItems: 'end',
+  },
   linkBtn: {
     background: 'none',
     border: 'none',
@@ -234,6 +354,15 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '0.88rem',
     cursor: 'pointer',
     textAlign: 'left',
+  },
+  inlineLink: {
+    background: 'none',
+    border: 'none',
+    padding: 0,
+    color: 'inherit',
+    fontWeight: 800,
+    textDecoration: 'underline',
+    cursor: 'pointer',
   },
   agree: { margin: 0, color: 'var(--text-muted)', fontSize: '0.78rem', fontWeight: 600 },
 };

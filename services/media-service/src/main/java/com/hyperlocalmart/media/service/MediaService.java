@@ -2,6 +2,7 @@ package com.hyperlocalmart.media.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.common.security.PlatformAdminRoles;
 import com.hyperlocalmart.media.config.MediaProperties;
 import com.hyperlocalmart.media.dto.MediaContent;
 import com.hyperlocalmart.media.dto.MediaUploadResponse;
@@ -153,8 +154,20 @@ public class MediaService {
 
     @Transactional(readOnly = true)
     public MediaContent loadContent(UUID id) {
+        return loadContent(id, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public MediaContent loadContent(UUID id, UUID viewerUserId, java.util.Collection<String> viewerRoles) {
         MediaFile mediaFile = mediaFileRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Media file not found"));
+        if ("HIRE_DRIVER_KYC".equalsIgnoreCase(mediaFile.getContext())) {
+            boolean staff = viewerRoles != null && PlatformAdminRoles.isPlatformStaff(viewerRoles);
+            boolean owner = viewerUserId != null && viewerUserId.equals(mediaFile.getOwnerUserId());
+            if (!staff && !owner) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "KYC document access denied");
+            }
+        }
         try {
             byte[] bytes = Files.readAllBytes(Path.of(mediaFile.getStoragePath()));
             return new MediaContent(bytes, mediaFile.getContentType());

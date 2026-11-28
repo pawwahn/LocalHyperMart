@@ -40,6 +40,8 @@ type Props = {
   /** Shop home: location + search chrome, no brand lockup. */
   shopChrome?: boolean;
   footerSlot?: ReactNode;
+  shellClassName?: string;
+  shellStyle?: CSSProperties;
 };
 
 export function PortalShell({
@@ -55,6 +57,8 @@ export function PortalShell({
   hideTitle = false,
   shopChrome = false,
   footerSlot,
+  shellClassName,
+  shellStyle,
 }: Props) {
   const { session, logout } = useAuth();
   const buyerName = useBuyerDisplayName();
@@ -70,11 +74,14 @@ export function PortalShell({
     diagnosticsReady,
     foodDeliveryEnabled,
     foodDeliveryReady,
+    driverHireEnabled,
+    driverHireReady,
     groceryEnabled,
     groceryReady,
   } = useTown();
   const { cart, foodBasketActive } = useShop();
-  const townServicesReady = laundryReady && beautyReady && diagnosticsReady && foodDeliveryReady && groceryReady;
+  const townServicesReady =
+    laundryReady && beautyReady && diagnosticsReady && foodDeliveryReady && driverHireReady && groceryReady;
   const townServices = useMemo(() => {
     const banners = buildShopServiceBanners({
       groceryEnabled,
@@ -82,6 +89,7 @@ export function PortalShell({
       laundryEnabled,
       diagnosticsEnabled,
       foodDeliveryEnabled,
+      driverHireEnabled,
     });
     if (cart?.foodCart || foodBasketActive) {
       return banners.filter((b) => b.id === 'food');
@@ -93,6 +101,7 @@ export function PortalShell({
     laundryEnabled,
     diagnosticsEnabled,
     foodDeliveryEnabled,
+    driverHireEnabled,
     cart?.foodCart,
     foodBasketActive,
   ]);
@@ -137,11 +146,14 @@ export function PortalShell({
     }
   }
 
+  const shellClass = ['hlm-buyer-shell', shellClassName].filter(Boolean).join(' ');
+
   return (
     <div
-      className="hlm-buyer-shell"
+      className={shellClass}
       style={{
         ...styles.page,
+        ...shellStyle,
         paddingBottom: showFloatingCart
           ? 'calc(var(--tabbar-h) + var(--sticky-cart-h) + env(safe-area-inset-bottom, 0px) + 0.4rem)'
           : hasFooter

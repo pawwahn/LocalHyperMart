@@ -1,0 +1,34 @@
+package com.hyperlocalmart.user.config;
+
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Configuration;
+
+@Getter
+@Setter
+@Configuration
+@ConfigurationProperties(prefix = "hyperlocalmart.sms.gateway-hub")
+public class SmsGatewayHubProperties {
+
+    private boolean enabled = false;
+
+    /** When false, password login returns tokens without a login OTP step (local dev). */
+    private boolean requireLoginOtp = false;
+
+    private String baseUrl = "https://www.smsgatewayhub.com";
+    private String apiKey = "";
+    private String senderId = "KOYAKT";
+    private String entityId = "";
+    private String route = "";
+
+    private String dltTemplateIdLogin = "";
+    private String dltTemplateIdPasswordReset = "";
+
+    /**
+     * Must match DLT-registered text. Use {@code {{otp}}} for the code substitution.
+     */
+    private String messageTemplateLogin = "Your KoyaKart login OTP is {{otp}}. Do not share it.";
+
+    private String messageTemplatePasswordReset = "Your KoyaKart password reset OTP is {{otp}}. Do not share it.";
+}

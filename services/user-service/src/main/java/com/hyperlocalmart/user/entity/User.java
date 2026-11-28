@@ -70,6 +70,9 @@ public class User extends BaseAuditEntity {
     @Column(name = "account_deleted_at")
     private Instant accountDeletedAt;
 
+    @Column(name = "phone_verified_at")
+    private Instant phoneVerifiedAt;
+
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Builder.Default
     private Set<UserRole> userRoles = new HashSet<>();

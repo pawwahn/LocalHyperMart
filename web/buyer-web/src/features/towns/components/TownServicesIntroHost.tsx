@@ -5,6 +5,7 @@ import { useTown } from '@/shared/town/TownContext';
 import { buildShopServiceBanners } from '@/features/shop/config/shopServiceBanners';
 import {
   ServiceDiagnosticsIcon,
+  ServiceDriverHireIcon,
   ServiceGlamIcon,
   ServiceGroceryIcon,
   ServiceLaundryIcon,
@@ -194,6 +195,8 @@ function ServiceIcon({ id, accent, large }: { id: ShopServiceBanner['id']; accen
       <ServiceGlamIcon />
     ) : id === 'diagnostics' ? (
       <ServiceDiagnosticsIcon />
+    ) : id === 'driver-hire' ? (
+      <ServiceDriverHireIcon />
     ) : (
       <ServiceLaundryIcon />
     );
@@ -205,6 +208,7 @@ function serviceTag(id: ShopServiceBanner['id']): string {
   if (id === 'glam') return 'Glam';
   if (id === 'laundry') return 'Laundry';
   if (id === 'diagnostics') return 'Health';
+  if (id === 'driver-hire') return 'Driver';
   return 'Food';
 }
 
@@ -219,7 +223,7 @@ function shortTownHeadline(townLabel: string): { primary: string; secondary: str
  * Explains which services are on in the current town and how to open them.
  * Shown after town pick, town switch, and when the buyer signs in with a town already set.
  */
-const SERVICE_BOOKING_PREFIXES = ['/beauty', '/laundry', '/diagnostics', '/food'] as const;
+const SERVICE_BOOKING_PREFIXES = ['/beauty', '/laundry', '/diagnostics', '/food', '/driver-hire'] as const;
 
 export function TownServicesIntroHost() {
   const { session } = useAuth();
@@ -240,12 +244,19 @@ export function TownServicesIntroHost() {
     diagnosticsReady,
     foodDeliveryEnabled,
     foodDeliveryReady,
+    driverHireEnabled,
+    driverHireReady,
     groceryEnabled,
     groceryReady,
   } = useTown();
 
   const townServicesReady =
-    laundryReady && beautyReady && diagnosticsReady && foodDeliveryReady && groceryReady;
+    laundryReady &&
+    beautyReady &&
+    diagnosticsReady &&
+    foodDeliveryReady &&
+    driverHireReady &&
+    groceryReady;
 
   const services = useMemo(
     () =>
@@ -255,8 +266,16 @@ export function TownServicesIntroHost() {
         laundryEnabled,
         diagnosticsEnabled,
         foodDeliveryEnabled,
+        driverHireEnabled,
       }),
-    [groceryEnabled, beautyEnabled, laundryEnabled, diagnosticsEnabled, foodDeliveryEnabled],
+    [
+      groceryEnabled,
+      beautyEnabled,
+      laundryEnabled,
+      diagnosticsEnabled,
+      foodDeliveryEnabled,
+      driverHireEnabled,
+    ],
   );
 
   const [open, setOpen] = useState(false);
@@ -598,7 +617,6 @@ const styles: Record<string, CSSProperties> = {
   cardHint: {
     position: 'relative',
     zIndex: 1,
-    display: 'block',
     marginTop: '0.28rem',
     fontSize: '0.68rem',
     fontWeight: 500,

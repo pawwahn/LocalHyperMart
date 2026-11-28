@@ -96,3 +96,25 @@ export function ServiceGroceryIcon({ style }: { style?: CSSProperties }) {
     </svg>
   );
 }
+
+export function ServiceDriverHireIcon({ style }: { style?: CSSProperties }) {
+  return (
+    <svg viewBox="0 0 24 24" style={{ ...svg, ...style }} fill="none" aria-hidden>
+      <path
+        d="M5.5 16.5h13"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <path
+        d="M6.5 16.5 8 11h9l2 2.2 1 2v1.3H6.5Z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <circle cx="8.5" cy="16.5" r="1.35" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="15.5" cy="16.5" r="1.35" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M9 11h4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}

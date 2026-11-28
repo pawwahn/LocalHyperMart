@@ -1,0 +1,89 @@
+package com.hyperlocalmart.user.web;
+
+import com.hyperlocalmart.common.api.ApiResponse;
+import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPaidRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
+import com.hyperlocalmart.user.dto.response.HireDriverPublicCard;
+import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionLedgerRow;
+import com.hyperlocalmart.user.service.HireDriverService;
+import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
+import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/internal/hire-drivers")
+@RequiredArgsConstructor
+public class HireDriverInternalController {
+
+    private final HireDriverService hireDriverService;
+    private final HireDriverSubscriptionService subscriptionService;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<HireDriverPublicCard>>> bookable(
+            @RequestParam UUID townId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tripDate,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.bookableDrivers(townId, tripDate)));
+    }
+
+    @PostMapping("/cards")
+    public ResponseEntity<ApiResponse<Map<UUID, HireDriverPublicCard>>> cards(
+            @RequestBody List<UUID> userIds,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.publicCards(userIds)));
+    }
+
+    @PostMapping("/buyer-assigned-cards")
+    public ResponseEntity<ApiResponse<Map<UUID, HireDriverBuyerAssignedCard>>> buyerAssignedCards(
+            @RequestBody List<UUID> userIds,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.buyerAssignedCards(userIds)));
+    }
+
+    @PostMapping("/subscription/payment-success")
+    public ResponseEntity<ApiResponse<Void>> subscriptionPaid(
+            @Valid @RequestBody HireDriverSubscriptionPaidRequest request,
+            HttpServletRequest httpRequest) {
+        subscriptionService.applyPaymentSuccess(request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @GetMapping("/subscription/ledger-paid")
+    public ResponseEntity<ApiResponse<List<HireDriverSubscriptionLedgerRow>>> subscriptionLedgerPaid(
+            @RequestParam Instant from,
+            @RequestParam Instant to,
+            @RequestParam(required = false) UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(
+                ApiResponses.ok(httpRequest, subscriptionService.paidPurchasesForLedger(from, to, townId)));
+    }
+
+    @PostMapping("/subscription/gateway-paid")
+    public ResponseEntity<ApiResponse<Boolean>> subscriptionGatewayPaid(
+            @RequestParam String gatewayOrderId,
+            @RequestParam(required = false) String gatewayPaymentId,
+            HttpServletRequest httpRequest) {
+        boolean handled = subscriptionService.completeOnlineFromGateway(gatewayOrderId, gatewayPaymentId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, handled));
+    }
+
+    @PostMapping("/{userId}/booking-blocks")
+    public ResponseEntity<ApiResponse<Void>> blockBookingDates(
+            @PathVariable UUID userId,
+            @RequestParam UUID bookingOrderId,
+            @RequestBody List<LocalDate> dates,
+            HttpServletRequest httpRequest) {
+        hireDriverService.blockBookingDates(userId, bookingOrderId, dates);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+}

@@ -43,6 +43,33 @@ public class NotificationClient {
         send("BUYER_REJECTED", townId, orderId, buyerId, buyerPhone, params);
     }
 
+    public void notifyAgentAssignment(UUID townId, UUID orderId, UUID agentUserId, String agentPhone,
+                                      String orderNumber, String subOrderNumber, String shopName, String legLabel,
+                                      UUID vendorSubOrderId) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber == null ? "" : orderNumber);
+        params.put("subOrderNumber", subOrderNumber == null ? "" : subOrderNumber);
+        params.put("shopName", shopName == null || shopName.isBlank() ? "Delivery" : shopName);
+        params.put("legLabel", legLabel == null || legLabel.isBlank() ? "Delivery" : legLabel);
+        if (vendorSubOrderId != null) {
+            params.put("vendorSubOrderId", vendorSubOrderId.toString());
+        }
+        send("AGENT_ASSIGNMENT", townId, orderId, agentUserId, agentPhone, params);
+    }
+
+    public void notifyAgentDeliveryAlert(UUID townId, UUID orderId, UUID agentUserId, String agentPhone,
+                                         String orderNumber, String subOrderNumber, String shopName,
+                                         UUID vendorSubOrderId) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber == null ? "" : orderNumber);
+        params.put("subOrderNumber", subOrderNumber == null ? "" : subOrderNumber);
+        params.put("shopName", shopName == null || shopName.isBlank() ? "Shop" : shopName);
+        if (vendorSubOrderId != null) {
+            params.put("vendorSubOrderId", vendorSubOrderId.toString());
+        }
+        send("AGENT_DELIVERY_ALERT", townId, orderId, agentUserId, agentPhone, params);
+    }
+
     private void send(String eventCode, UUID townId, UUID orderId, UUID recipientUserId,
                       String recipientPhone, Map<String, String> params) {
         for (String channel : CHANNELS) {

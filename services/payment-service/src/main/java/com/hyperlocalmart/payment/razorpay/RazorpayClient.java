@@ -65,12 +65,34 @@ public class RazorpayClient {
             return new RazorpayPayment(paymentId, null, "captured", 0L);
         }
         JsonNode node = get("/payments/" + paymentId);
+        return toPayment(node);
+    }
+
+    /** Payments captured against a Razorpay order (used when buyer paid but confirm never reached our API). */
+    public java.util.List<RazorpayPayment> fetchPaymentsForOrder(String gatewayOrderId) {
+        if (!isConfigured()) {
+            return java.util.List.of();
+        }
+        if (gatewayOrderId == null || gatewayOrderId.isBlank()) {
+            return java.util.List.of();
+        }
+        JsonNode node = get("/orders/" + gatewayOrderId + "/payments");
+        java.util.List<RazorpayPayment> out = new java.util.ArrayList<>();
+        for (JsonNode item : node.path("items")) {
+            if (item == null || item.isMissingNode() || item.isNull()) {
+                continue;
+            }
+            out.add(toPayment(item));
+        }
+        return out;
+    }
+
+    private RazorpayPayment toPayment(JsonNode node) {
         return new RazorpayPayment(
                 text(node, "id"),
                 node.path("order_id").asText(null),
                 text(node, "status"),
-                node.path("amount").asLong(0L)
-        );
+                node.path("amount").asLong(0L));
     }
 
     public RazorpayRefund refund(String gatewayPaymentId, long amountPaise, String reason) {

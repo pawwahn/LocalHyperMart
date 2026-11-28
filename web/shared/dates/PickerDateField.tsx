@@ -80,6 +80,53 @@ const PICKER_DATE_CSS = `
 .hlm-picker-date-wrap:focus-within .hlm-picker-date-icon {
   color: var(--accent, #009111);
 }
+.hlm-picker-date-wrap--typeable {
+  cursor: text;
+}
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input {
+  cursor: text;
+  caret-color: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-datetime-edit,
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-datetime-edit-fields-wrapper,
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-datetime-edit-text,
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-datetime-edit-month-field,
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-datetime-edit-day-field,
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-datetime-edit-year-field {
+  pointer-events: auto;
+  user-select: text;
+}
+.hlm-picker-date-wrap--typeable .hlm-picker-date-input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.hlm-picker-date-icon-btn {
+  position: absolute;
+  right: 0.2rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-muted, #64748b);
+}
+.hlm-picker-date-icon-btn:hover {
+  color: var(--accent, #009111);
+  background: color-mix(in srgb, var(--accent, #009111) 8%, transparent);
+}
+.hlm-picker-date-wrap--typeable:focus-within .hlm-picker-date-icon-btn {
+  color: var(--accent, #009111);
+}
 `;
 
 function injectPickerDateStyles(): void {
@@ -134,6 +181,8 @@ export type PickerDateFieldProps = {
   className?: string;
   style?: CSSProperties;
   showIcon?: boolean;
+  /** When true, users can type in the native date field; icon still opens the calendar. */
+  allowTyping?: boolean;
 };
 
 export function PickerDateField({
@@ -149,6 +198,7 @@ export function PickerDateField({
   className,
   style,
   showIcon = true,
+  allowTyping = false,
 }: PickerDateFieldProps) {
   injectPickerDateStyles();
   const autoId = useId();
@@ -174,9 +224,20 @@ export function PickerDateField({
     e.preventDefault();
   }
 
-  const wrapClass = ['hlm-picker-date-wrap', wrapClassName].filter(Boolean).join(' ');
+  const wrapClass = ['hlm-picker-date-wrap', allowTyping ? 'hlm-picker-date-wrap--typeable' : '', wrapClassName]
+    .filter(Boolean)
+    .join(' ');
   const inputClass = ['hlm-picker-date-field', 'hlm-picker-date-input', className].filter(Boolean).join(' ');
   const padRight = showIcon ? { paddingRight: '2.35rem' } : null;
+
+  const calendarIcon = (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  );
 
   return (
     <div className={wrapClass} role="group" aria-label={ariaLabel}>
@@ -184,7 +245,7 @@ export function PickerDateField({
         ref={inputRef}
         id={inputId}
         type="date"
-        tabIndex={-1}
+        tabIndex={allowTyping ? (disabled ? -1 : 0) : -1}
         className={inputClass}
         style={{ ...defaultInputStyle, ...padRight, ...style, position: 'relative' }}
         value={value}
@@ -193,36 +254,48 @@ export function PickerDateField({
         disabled={disabled}
         required={required}
         onChange={handleChange}
-        onKeyDown={blockTextEntry}
-        onMouseDown={(e) => e.preventDefault()}
-        onFocus={(e) => e.currentTarget.blur()}
+        onKeyDown={allowTyping ? undefined : blockTextEntry}
+        onMouseDown={allowTyping ? undefined : (e) => e.preventDefault()}
+        onFocus={allowTyping ? undefined : (e) => e.currentTarget.blur()}
       />
-      <button
-        type="button"
-        className="hlm-picker-date-hit"
-        disabled={disabled}
-        tabIndex={disabled ? -1 : 0}
-        aria-label={ariaLabel ?? 'Choose date'}
-        aria-haspopup="dialog"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => openPicker()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openPicker();
-          }
-        }}
-      />
-      {showIcon ? (
-        <span className="hlm-picker-date-icon" aria-hidden>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-          </svg>
-        </span>
-      ) : null}
+      {allowTyping ? (
+        showIcon ? (
+          <button
+            type="button"
+            className="hlm-picker-date-icon-btn"
+            disabled={disabled}
+            tabIndex={-1}
+            aria-label={ariaLabel ? `${ariaLabel} — open calendar` : 'Open calendar'}
+            onClick={() => openPicker()}
+          >
+            {calendarIcon}
+          </button>
+        ) : null
+      ) : (
+        <>
+          <button
+            type="button"
+            className="hlm-picker-date-hit"
+            disabled={disabled}
+            tabIndex={disabled ? -1 : 0}
+            aria-label={ariaLabel ?? 'Choose date'}
+            aria-haspopup="dialog"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => openPicker()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openPicker();
+              }
+            }}
+          />
+          {showIcon ? (
+            <span className="hlm-picker-date-icon" aria-hidden>
+              {calendarIcon}
+            </span>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

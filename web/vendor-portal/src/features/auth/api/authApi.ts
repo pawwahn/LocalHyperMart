@@ -2,6 +2,8 @@ import { apiRequest } from '@/shared/api/http';
 import type { AuthSession } from '@/shared/auth/session';
 import { resolveTownDisplayName } from '@/features/towns/api/townsApi';
 import { catalogHiddenForVendor } from '@/features/shop/hooks/useHidesListings';
+import { resolveLoginFlow } from '../../../../../shared/auth/resolveLoginFlow';
+import { startLogin, verifyLoginOtp } from './loginOtpApi';
 
 type LoginApiResponse = {
   accessToken: string;
@@ -46,12 +48,28 @@ export async function refreshAccessToken(refreshToken: string): Promise<LoginApi
   });
 }
 
-export async function login(phone: string, password: string): Promise<AuthSession> {
-  const data = await apiRequest<LoginApiResponse>('/api/v1/auth/login', {
-    method: 'POST',
-    body: { phone, password },
-    skipAuthRetry: true,
-  });
+export async function login(
+  phone: string,
+  password: string,
+  loginChallengeId?: string,
+  otp?: string,
+): Promise<AuthSession> {
+  let data: LoginApiResponse;
+  if (loginChallengeId && otp) {
+    data = await verifyLoginOtp(loginChallengeId, otp);
+  } else {
+    const flow = resolveLoginFlow(await startLogin(phone, password));
+    if (flow.step === 'ACTIVATION_REQUIRED') {
+      throw new Error(flow.message ?? 'Activate your account with the SMS code first.');
+    }
+    if (flow.step === 'OTP_REQUIRED') {
+      throw Object.assign(new Error('OTP_REQUIRED'), { loginChallengeId: flow.loginChallengeId });
+    }
+    if (!flow.auth) {
+      throw new Error('Login failed');
+    }
+    data = flow.auth;
+  }
 
   const roles = data.roles ?? [];
   if (!roles.includes('VENDOR')) {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { ShopServiceBanner } from '../config/shopServiceBanners';
 import {
   ServiceDiagnosticsIcon,
+  ServiceDriverHireIcon,
   ServiceGlamIcon,
   ServiceGroceryIcon,
   ServiceLaundryIcon,
@@ -43,12 +44,14 @@ function ServiceIcon({ id, accent }: { id: ShopServiceBanner['id']; accent: stri
   };
   return (
     <span style={wrap} aria-hidden>
-      {id === 'grocery' ? (
+      {id === 'grocery' || id === 'food' ? (
         <ServiceGroceryIcon />
       ) : id === 'glam' ? (
         <ServiceGlamIcon />
       ) : id === 'diagnostics' ? (
         <ServiceDiagnosticsIcon />
+      ) : id === 'driver-hire' ? (
+        <ServiceDriverHireIcon />
       ) : (
         <ServiceLaundryIcon />
       )}

@@ -16,17 +16,25 @@ public class PaymentOrderNotificationService {
     private final OrderNotifyProperties orderNotifyProperties;
     private final PaymentEventPublisher paymentEventPublisher;
     private final OrderClient orderClient;
+    private final com.hyperlocalmart.payment.client.HireDriverClient hireDriverClient;
 
     public void notifyPaymentSuccess(Payment payment) {
         if (tryKafkaSuccess(payment)) {
             return;
         }
-        orderClient.markPaymentSuccess(
-                payment.getOrderId(),
-                payment.getBuyerId(),
-                payment.getId(),
-                payment.getGateway(),
-                payment.getAmount());
+        try {
+            orderClient.markPaymentSuccess(
+                    payment.getOrderId(),
+                    payment.getBuyerId(),
+                    payment.getId(),
+                    payment.getGateway(),
+                    payment.getAmount());
+        } catch (RuntimeException ex) {
+            if (hireDriverClient.notifySubscriptionPaid(payment)) {
+                return;
+            }
+            throw ex;
+        }
     }
 
     public void notifyPaymentFailed(Payment payment, String reason) {

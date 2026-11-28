@@ -28,6 +28,7 @@ public class VendorOrderAlertService {
     private final VendorOrderAlertRepository vendorOrderAlertRepository;
     private final VendorSubOrderRepository vendorSubOrderRepository;
     private final DeliveryClient deliveryClient;
+    private final VendorStaffNotificationService vendorStaffNotificationService;
 
     @Transactional
     public VendorOrderAlertResponse createAlert(
@@ -73,6 +74,8 @@ public class VendorOrderAlertService {
                 .createdBy(actorUserId)
                 .build();
         alert = vendorOrderAlertRepository.save(alert);
+        String shopName = shopLabel(sub);
+        vendorStaffNotificationService.notifyVendorOrderAlert(sub, order, shopName, message);
         return toResponse(alert, order, sub);
     }
 
@@ -121,15 +124,19 @@ public class VendorOrderAlertService {
         }
     }
 
-    private static VendorOrderAlertResponse toResponse(
-            VendorOrderAlert alert, Order order, VendorSubOrder sub) {
-        String shopName = "Shop";
+    private static String shopLabel(VendorSubOrder sub) {
         if (sub != null && sub.getItems() != null && !sub.getItems().isEmpty()) {
             OrderItem first = sub.getItems().getFirst();
             if (first.getShopNameSnapshot() != null && !first.getShopNameSnapshot().isBlank()) {
-                shopName = first.getShopNameSnapshot();
+                return first.getShopNameSnapshot();
             }
         }
+        return "Shop";
+    }
+
+    private static VendorOrderAlertResponse toResponse(
+            VendorOrderAlert alert, Order order, VendorSubOrder sub) {
+        String shopName = shopLabel(sub);
         return VendorOrderAlertResponse.builder()
                 .alertId(alert.getId())
                 .orderId(alert.getOrderId())

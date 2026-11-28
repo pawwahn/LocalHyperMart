@@ -38,7 +38,6 @@ export function FoodHotelGallery({
     return () => window.clearInterval(timer);
   }, [photos.length, variant]);
 
-  const cover = photos[active] ?? photos[0];
   const hasPhotos = photos.length > 0;
 
   if (variant === 'card') {
@@ -96,22 +95,22 @@ export function FoodHotelGallery({
                 loading={i === 0 ? 'eager' : 'lazy'}
               />
             ))}
-            <motionOverlay />
+            <MotionOverlay />
             <div style={styles.heroCopy}>
               {offerLabel ? <span style={styles.offerHero}>{offerLabel}</span> : null}
               {hideTitleInHero ? null : <h1 style={styles.heroTitle}>{title}</h1>}
               {subtitle ? <p style={styles.heroSub}>{subtitle}</p> : null}
-              <motionRow>
+              <MotionRow>
                 {pureVeg ? <span style={styles.pureHero}>Pure veg</span> : null}
                 {photos.length > 0 ? (
                   <button type="button" style={styles.galleryBtn} onClick={() => setLightbox(true)}>
                     View gallery · {photos.length}
                   </button>
                 ) : null}
-              </motionRow>
+              </MotionRow>
             </div>
             {photos.length > 1 ? (
-              <motionDots>
+              <MotionDots>
                 {photos.map((p, i) => (
                   <button
                     key={p.mediaId}
@@ -121,7 +120,7 @@ export function FoodHotelGallery({
                     onClick={() => setActive(i)}
                   />
                 ))}
-              </motionDots>
+              </MotionDots>
             ) : null}
           </div>
         ) : (
@@ -160,7 +159,7 @@ export function FoodHotelGallery({
   );
 }
 
-function motionOverlay() {
+function MotionOverlay() {
   return (
     <div
       style={{
@@ -172,11 +171,11 @@ function motionOverlay() {
   );
 }
 
-function motionRow({ children }: { children: ReactNode }) {
+function MotionRow({ children }: { children: ReactNode }) {
   return <div style={styles.heroMetaRow}>{children}</div>;
 }
 
-function motionDots({ children }: { children: ReactNode }) {
+function MotionDots({ children }: { children: ReactNode }) {
   return <div style={styles.dotRow}>{children}</div>;
 }
 

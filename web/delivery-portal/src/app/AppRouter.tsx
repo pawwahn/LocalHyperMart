@@ -18,13 +18,20 @@ import { HubReportsPage } from '@/features/hub/pages/HubReportsPage';
 import { HubIncentivesPage } from '@/features/hub/pages/HubIncentivesPage';
 import { HubAccountPage } from '@/features/hub/pages/HubAccountPage';
 import { AgentHomePage } from '@/features/agent/pages/AgentHomePage';
+import { DriverRegisterPage } from '@/features/driver-hire/pages/DriverRegisterPage';
+import { DriverHomePage } from '@/features/driver-hire/pages/DriverHomePage';
+import { DriverConfigPage } from '@/features/driver-hire/pages/DriverConfigPage';
+import { DriverAvailabilityPage } from '@/features/driver-hire/pages/DriverAvailabilityPage';
+import { DriverTripPage } from '@/features/driver-hire/pages/DriverTripPage';
 import { AgentVendorPickupsPage } from '@/features/agent/pages/AgentVendorPickupsPage';
 import { AgentBuyerDeliveriesPage } from '@/features/agent/pages/AgentBuyerDeliveriesPage';
 import { AgentHistoryPage } from '@/features/agent/pages/AgentHistoryPage';
 import { AgentPayPage } from '@/features/agent/pages/AgentPayPage';
 import { AgentCodHandoverPage } from '@/features/agent/pages/AgentCodHandoverPage';
 import { AgentAssignmentAlertProvider } from '@/features/agent/context/AgentAssignmentAlertContext';
+import { HireDriverInviteAlertProvider } from '@/features/driver-hire/context/HireDriverInviteAlertContext';
 import { DeliveryNativeBridge } from '@/shared/native/DeliveryNativeBridge';
+import { DeliveryPushBridge } from '@/shared/native/DeliveryPushBridge';
 
 function HomeRedirect() {
   const { session, isAuthenticated } = useAuth();
@@ -38,11 +45,15 @@ function HomeRedirect() {
     return <Navigate to="/hub" replace />;
   }
   if (shell === 'agent') {
-    if (portalRole !== 'DELIVERY_AGENT') return <Navigate to="/wrong-app" replace />;
-    return <Navigate to="/agent" replace />;
+    if (portalRole !== 'DELIVERY_AGENT' && portalRole !== 'HIRE_DRIVER') {
+      return <Navigate to="/wrong-app" replace />;
+    }
+    return <Navigate to={portalRole === 'HIRE_DRIVER' ? '/hire-driver' : '/agent'} replace />;
   }
 
-  return <Navigate to={portalRole === 'HUB_ADMIN' ? '/hub' : '/agent'} replace />;
+  if (portalRole === 'HUB_ADMIN') return <Navigate to="/hub" replace />;
+  if (portalRole === 'HIRE_DRIVER') return <Navigate to="/hire-driver" replace />;
+  return <Navigate to="/agent" replace />;
 }
 
 export function AppRouter() {
@@ -56,8 +67,10 @@ export function AppRouter() {
         <AuthProvider>
           <BrowserRouter basename={routerBasename()}>
             <AgentAssignmentAlertProvider>
+              <HireDriverInviteAlertProvider>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/driver-register" element={<DriverRegisterPage />} />
                 <Route path="/wrong-app" element={<WrongAppShellPage />} />
                 <Route path="/legal/:doc" element={<LegalDocumentPage homeTo="/login" />} />
                 {showHub ? (
@@ -72,6 +85,12 @@ export function AppRouter() {
                     <Route path="/hub/incentives" element={<HubIncentivesPage />} />
                   </Route>
                 ) : null}
+                <Route element={<RequireAuth role="HIRE_DRIVER" />}>
+                  <Route path="/hire-driver" element={<DriverHomePage />} />
+                  <Route path="/hire-driver/config" element={<DriverConfigPage />} />
+                  <Route path="/hire-driver/calendar" element={<DriverAvailabilityPage />} />
+                  <Route path="/hire-driver/trip/:orderId" element={<DriverTripPage />} />
+                </Route>
                 {showAgent ? (
                   <Route element={<RequireAuth role="DELIVERY_AGENT" />}>
                     <Route path="/agent" element={<AgentHomePage />} />
@@ -85,6 +104,8 @@ export function AppRouter() {
                 <Route path="*" element={<HomeRedirect />} />
               </Routes>
               <DeliveryNativeBridge />
+              <DeliveryPushBridge />
+              </HireDriverInviteAlertProvider>
             </AgentAssignmentAlertProvider>
           </BrowserRouter>
         </AuthProvider>

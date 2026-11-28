@@ -12,6 +12,7 @@ import { fetchMyLaundryOrders, type LaundryOrder } from '@/features/laundry/api/
 import { beautyBookingTotal, beautyPaymentPlanView } from '@hlm-beauty';
 import { fetchMyBeautyOrders, type BeautyOrder } from '@/features/beauty/api/beautyApi';
 import { fetchMyDiagnosticsOrders, type DiagnosticsOrder } from '@/features/diagnostics/api/diagnosticsApi';
+import { fetchMyDriverHireOrders, type DriverHireOrder } from '@/features/driver-hire/api/driverHireApi';
 import { diagnosticsReportReady } from '@/features/diagnostics/lib/diagnosticsOrderProgress';
 import { useBuyerAlerts } from '../hooks/useBuyerAlerts';
 import { BUYER_ORDER_LAYOUT_CSS } from '@/shared/layout/buyerOrderLayout';
@@ -45,7 +46,8 @@ type HistoryItem =
   | { kind: 'grocery'; at: number; order: OrderSummaryDto }
   | { kind: 'laundry'; at: number; order: LaundryOrder }
   | { kind: 'beauty'; at: number; order: BeautyOrder }
-  | { kind: 'diagnostics'; at: number; order: DiagnosticsOrder };
+  | { kind: 'diagnostics'; at: number; order: DiagnosticsOrder }
+  | { kind: 'driver-hire'; at: number; order: DriverHireOrder };
 
 function placedMs(value?: string | null): number {
   if (!value) return 0;
@@ -150,6 +152,7 @@ export function OrdersPage() {
   const [laundryLoading, setLaundryLoading] = useState(false);
   const [beautyOrders, setBeautyOrders] = useState<BeautyOrder[]>([]);
   const [diagOrders, setDiagOrders] = useState<DiagnosticsOrder[]>([]);
+  const [driverHireOrders, setDriverHireOrders] = useState<DriverHireOrder[]>([]);
   const [auxiliaryError, setAuxiliaryError] = useState<string | null>(null);
   const authExpired = Boolean(error && /sign-in expired|invalid jwt|unauthorized/i.test(error));
   const [query, setQuery] = useState('');
@@ -161,6 +164,7 @@ export function OrdersPage() {
       setLaundryOrders([]);
       setBeautyOrders([]);
       setDiagOrders([]);
+      setDriverHireOrders([]);
       setAuxiliaryError(null);
       return;
     }
@@ -176,14 +180,16 @@ export function OrdersPage() {
       }
     };
     const token = session.accessToken;
-    const [laundry, beauty, diag] = await Promise.all([
+    const [laundry, beauty, diag, driverHire] = await Promise.all([
       guarded('laundry', () => fetchMyLaundryOrders(token, townId), [] as LaundryOrder[]),
       guarded('glam', () => fetchMyBeautyOrders(token, townId), [] as BeautyOrder[]),
       guarded('lab bookings', () => fetchMyDiagnosticsOrders(token, townId), [] as DiagnosticsOrder[]),
+      guarded('driver hire', () => fetchMyDriverHireOrders(token, townId), [] as DriverHireOrder[]),
     ]);
     setLaundryOrders(laundry);
     setBeautyOrders(beauty);
     setDiagOrders(diag);
+    setDriverHireOrders(driverHire);
     if (failures.length > 0) {
       setAuxiliaryError(`Couldn't load ${failures.join(', ')}. Tap refresh to try again.`);
     }
@@ -213,10 +219,15 @@ export function OrdersPage() {
       ...laundryOrders.map((order) => ({ kind: 'laundry' as const, at: placedMs(order.placedAt), order })),
       ...beautyOrders.map((order) => ({ kind: 'beauty' as const, at: placedMs(order.placedAt), order })),
       ...diagOrders.map((order) => ({ kind: 'diagnostics' as const, at: diagnosticsHistoryAt(order), order })),
+      ...driverHireOrders.map((order) => ({
+        kind: 'driver-hire' as const,
+        at: placedMs(order.placedAt),
+        order,
+      })),
     ];
     rows.sort((a, b) => b.at - a.at);
     return rows;
-  }, [laundryOrders, beautyOrders, diagOrders, orders]);
+  }, [laundryOrders, beautyOrders, diagOrders, driverHireOrders, orders]);
 
   const periodOptions = useMemo(() => buildPeriodOptions(history.map((row) => row.at)), [history]);
 
@@ -239,6 +250,11 @@ export function OrdersPage() {
       if (row.kind === 'diagnostics') {
         const order = row.order;
         const hay = `${order.orderNumber} ${order.statusLabel} diagnostics lab ${order.shopName} ${diagnosticsPayHint(order)}`.toLowerCase();
+        return hay.includes(q);
+      }
+      if (row.kind === 'driver-hire') {
+        const order = row.order;
+        const hay = `${order.orderNumber} ${order.statusLabel} driver hire chauffeur`.toLowerCase();
         return hay.includes(q);
       }
       const o = row.order;
@@ -352,6 +368,42 @@ export function OrdersPage() {
             <>
               <div className="hlm-buyer-orders-list" style={styles.list}>
                 {shown.map((row, index) => {
+                  if (row.kind === 'driver-hire') {
+                    const order = row.order;
+                    return (
+                      <button
+                        key={order.id}
+                        type="button"
+                        className="hlm-buyer-orders-row"
+                        style={{
+                          ...styles.row,
+                          borderTop: index === 0 ? 'none' : '1px solid var(--border)',
+                        }}
+                        onClick={() => navigate(`/driver-hire/orders/${order.id}`)}
+                      >
+                        <div style={styles.rowMain}>
+                          <div style={styles.metaRow}>
+                            <span className="hlm-buyer-orders-order-no" style={styles.orderNo}>
+                              {order.orderNumber}
+                            </span>
+                            <p className="hlm-buyer-orders-meta" style={styles.meta}>
+                              {formatWhen(order.placedAt)}
+                              {' · '}
+                              Hire a driver · booking fee paid
+                            </p>
+                            <Badge tone={statusTone(order.statusLabel)}>{order.statusLabel}</Badge>
+                          </div>
+                        </div>
+                        <div style={styles.rowSide}>
+                          <p className="hlm-buyer-orders-amount" style={styles.amount}>
+                            ₹{Number(order.platformFeeAmount).toFixed(0)}
+                          </p>
+                          <OrderUpdateDot show={hasUnreadOrder(order.id)} />
+                          <p style={styles.chevron}>›</p>
+                        </div>
+                      </button>
+                    );
+                  }
                   if (row.kind === 'diagnostics') {
                     const order = row.order;
                     const total = diagnosticsTotal(order);

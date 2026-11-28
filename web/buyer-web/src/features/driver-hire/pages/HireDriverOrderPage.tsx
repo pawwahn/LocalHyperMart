@@ -1,0 +1,670 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { PortalShell } from '@/shared/layout/PortalShell';
+import { useAuth } from '@/shared/auth/AuthContext';
+import { useTown } from '@/shared/town/TownContext';
+import {
+  fetchAvailableDrivers,
+  fetchDriverHireOrder,
+  inviteMoreDrivers,
+  refundDriverHireBooking,
+  retryDriverHirePayment,
+  syncDriverHirePayment,
+  type DriverCard,
+  type DriverHireOrder,
+} from '@/features/driver-hire/api/driverHireApi';
+import { formatDriverHireTripSchedule } from '@/features/driver-hire/lib/driverHireTripSections';
+import { fetchLatestTripOtpForOrder } from '@/features/driver-hire/lib/driverHireTripOtpFromAlerts';
+import { normalizeTripType, resolveRouteDisplay, tripTypeLabel } from '@/features/driver-hire/lib/driverHireTripType';
+import { confirmOnlinePaymentResilient } from '@/features/shop/api/shopApi';
+import { CheckoutDismissedError, openRazorpayCheckout } from '@/features/shop/lib/razorpayCheckout';
+
+export function HireDriverOrderPage() {
+  const { orderId = '' } = useParams();
+  const { session } = useAuth();
+  const { townId } = useTown();
+  const [order, setOrder] = useState<DriverHireOrder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [drivers, setDrivers] = useState<DriverCard[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [tripOtp, setTripOtp] = useState<string | null>(null);
+  const [tripEndOtp, setTripEndOtp] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!session?.accessToken || !orderId) return;
+    try {
+      const o = await fetchDriverHireOrder(session.accessToken, orderId);
+      setOrder(o);
+      if (o.canInviteMoreDrivers) setInviteOpen(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load booking');
+    }
+  }, [session?.accessToken, orderId]);
+
+  useEffect(() => {
+    void refresh();
+    const t = window.setInterval(() => void refresh(), 5000);
+    return () => window.clearInterval(t);
+  }, [refresh]);
+
+  useEffect(() => {
+    const token = session?.accessToken;
+    if (!token || !orderId || !order || order.status !== 'DRIVER_ASSIGNED') {
+      setTripOtp(null);
+      return;
+    }
+    const loadStartOtp = () => {
+      void fetchLatestTripOtpForOrder(token, orderId, 'DRIVER_HIRE_TRIP_OTP')
+        .then(setTripOtp)
+        .catch(() => setTripOtp(null));
+    };
+    loadStartOtp();
+    const t = window.setInterval(loadStartOtp, 5000);
+    return () => window.clearInterval(t);
+  }, [session?.accessToken, orderId, order?.status]);
+
+  useEffect(() => {
+    const token = session?.accessToken;
+    if (!token || !orderId || !order || order.status !== 'TRIP_IN_PROGRESS') {
+      setTripEndOtp(null);
+      return;
+    }
+    const loadEndOtp = () => {
+      void fetchLatestTripOtpForOrder(token, orderId, 'DRIVER_HIRE_TRIP_COMPLETE_OTP')
+        .then(setTripEndOtp)
+        .catch(() => setTripEndOtp(null));
+    };
+    loadEndOtp();
+    const t = window.setInterval(loadEndOtp, 5000);
+    return () => window.clearInterval(t);
+  }, [session?.accessToken, orderId, order?.status]);
+
+  const loadMoreDrivers = async () => {
+    if (!session?.accessToken || !townId || !order?.tripStartAt) return;
+    const list = await fetchAvailableDrivers(session.accessToken, townId, order.tripStartAt);
+    setDrivers(list);
+  };
+
+  useEffect(() => {
+    if (inviteOpen) void loadMoreDrivers();
+  }, [inviteOpen]);
+
+  const submitMore = async () => {
+    if (!session?.accessToken || !orderId || picked.size === 0) return;
+    setBusy(true);
+    try {
+      const o = await inviteMoreDrivers(session.accessToken, orderId, [...picked]);
+      setOrder(o);
+      setInviteOpen(false);
+      setPicked(new Set());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not invite more drivers');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refund = async () => {
+    if (!session?.accessToken || !orderId) return;
+    setBusy(true);
+    try {
+      const o = await refundDriverHireBooking(session.accessToken, orderId);
+      setOrder(o);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Refund failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const completePayment = async () => {
+    if (!session?.accessToken || !orderId || !order) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payInfo = await retryDriverHirePayment(session.accessToken, orderId);
+      const checkout = payInfo.checkout;
+      if (!checkout?.gatewayOrderId || !checkout.keyId) {
+        throw new Error('Online payment is not configured. Try again later.');
+      }
+      const paid = await openRazorpayCheckout(
+        {
+          keyId: checkout.keyId,
+          gatewayOrderId: checkout.gatewayOrderId,
+          amountPaise: checkout.amountPaise ?? Math.round(order.platformFeeAmount * 100),
+          currency: checkout.currency ?? 'INR',
+          name: checkout.name ?? 'KoyaKart',
+          description: checkout.description ?? `Driver hire ${order.orderNumber}`,
+        },
+        { contact: session.phone },
+      );
+      await confirmOnlinePaymentResilient(session.accessToken, {
+        gateway: 'RAZORPAY',
+        gatewayOrderId: checkout.gatewayOrderId,
+        razorpayOrderId: paid.razorpayOrderId,
+        razorpayPaymentId: paid.razorpayPaymentId,
+        razorpaySignature: paid.razorpaySignature,
+      });
+      let refreshed = await fetchDriverHireOrder(session.accessToken, orderId);
+      if (refreshed.status === 'AWAITING_PAYMENT') {
+        refreshed = await syncDriverHirePayment(session.accessToken, orderId);
+      }
+      setOrder(refreshed);
+    } catch (e) {
+      if (!(e instanceof CheckoutDismissedError)) {
+        setError(e instanceof Error ? e.message : 'Payment failed');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const syncPayment = async () => {
+    if (!session?.accessToken || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setOrder(await syncDriverHirePayment(session.accessToken, orderId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not confirm payment');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
+      {error ? <p style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{error}</p> : null}
+      {!order ? (
+        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Loading your booking…</p>
+      ) : (
+        <OrderStatusCard
+          order={order}
+          tripOtp={tripOtp}
+          tripEndOtp={tripEndOtp}
+          busy={busy}
+          onRefund={() => void refund()}
+          onCompletePayment={() => void completePayment()}
+          onSyncPayment={() => void syncPayment()}
+        />
+      )}
+
+      {inviteOpen && order ? (
+        <InviteMoreSheet
+          round={order.acceptanceRound}
+          limit={order.acceptanceRoundLimit}
+          drivers={drivers}
+          picked={picked}
+          onToggle={(id) =>
+            setPicked((prev) => {
+              const n = new Set(prev);
+              if (n.has(id)) n.delete(id);
+              else n.add(id);
+              return n;
+            })
+          }
+          onClose={() => setInviteOpen(false)}
+          onSubmit={() => void submitMore()}
+          busy={busy}
+        />
+      ) : null}
+    </PortalShell>
+  );
+}
+
+const YELLOW = '#FFD100';
+
+function formatRupee(amount?: number | null): string {
+  const n = Number(amount ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: n % 1 === 0 ? 0 : 2 })}`;
+}
+
+function OrderStatusCard({
+  order,
+  tripOtp,
+  tripEndOtp,
+  onRefund,
+  onCompletePayment,
+  onSyncPayment,
+  busy,
+}: {
+  order: DriverHireOrder;
+  tripOtp: string | null;
+  tripEndOtp: string | null;
+  onRefund: () => void;
+  onCompletePayment: () => void;
+  onSyncPayment: () => void;
+  busy: boolean;
+}) {
+  const needsPayment = order.status === 'AWAITING_PAYMENT' || order.paymentStatus === 'PENDING';
+  const canRefund =
+    !order.refundCredited &&
+    !order.assignedDriverUserId &&
+    order.paymentStatus === 'PAID' &&
+    (order.acceptanceExhausted || order.canInviteMoreDrivers);
+  const schedule = formatDriverHireTripSchedule(order);
+
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gap: '0.5rem',
+        padding: '0.65rem',
+        borderRadius: 18,
+        background: 'var(--bg-muted)',
+        border: '1px solid var(--border)',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'flex-start' }}>
+        <div>
+          <p style={{ margin: 0, fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+            Booking
+          </p>
+          <p style={{ margin: '0.15rem 0 0', fontSize: '1rem', fontWeight: 800, letterSpacing: '-0.02em' }}>{order.orderNumber}</p>
+          <p style={{ margin: '0.35rem 0 0', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text)' }}>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 800, textTransform: 'uppercase', fontSize: '0.58rem' }}>
+              Trip status:{' '}
+            </span>
+            {order.statusLabel}
+          </p>
+        </div>
+        <span
+          style={{
+            fontSize: '0.68rem',
+            fontWeight: 800,
+            padding: '0.28rem 0.5rem',
+            borderRadius: 999,
+            background: order.status === 'COMPLETED' ? 'color-mix(in srgb, #22c55e 22%, #fff)' : YELLOW,
+            color: order.status === 'COMPLETED' ? '#15803d' : '#111',
+          }}
+        >
+          {order.statusLabel}
+        </span>
+      </div>
+
+      {order.estimatedFareAmount != null && order.estimatedFareAmount > 0 ? (
+        <div
+          style={{
+            padding: '0.45rem 0.5rem',
+            borderRadius: 12,
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border)',
+            display: 'grid',
+            gap: '0.22rem',
+            fontSize: '0.76rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <span style={{ fontWeight: 700, color: 'var(--text-muted)' }}>Est. driver fare</span>
+            <span style={{ fontWeight: 900 }}>{formatRupee(order.estimatedFareAmount)}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <span style={{ fontWeight: 700, color: 'var(--text-muted)' }}>KoyaKart booking fee (paid)</span>
+            <span style={{ fontWeight: 800 }}>{formatRupee(order.platformFeeAmount)}</span>
+          </div>
+          <p style={{ margin: '0.15rem 0 0', fontSize: '0.68rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
+            Fare is indicative from the driver&apos;s rates and your schedule. Pay the driver directly as agreed.
+          </p>
+        </div>
+      ) : null}
+
+      <div
+        style={{
+          padding: '0.45rem 0.5rem',
+          borderRadius: 14,
+          background: 'var(--bg-elevated)',
+          fontSize: '0.82rem',
+          lineHeight: 1.4,
+          display: 'grid',
+          gap: 6,
+        }}
+      >
+        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)' }}>
+          {order.tripTypeLabel ?? tripTypeLabel(normalizeTripType(order.tripType))}
+        </span>
+        <span style={{ fontWeight: 700 }}>{resolveRouteDisplay(order)}</span>
+        <div style={{ display: 'grid', gap: 4, marginTop: 2 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'baseline' }}>
+            <span style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+              Start
+            </span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{schedule.start}</span>
+          </div>
+          {schedule.end ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'baseline' }}>
+              <span style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                End
+              </span>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{schedule.end}</span>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {order.status === 'TRIP_IN_PROGRESS' ? (
+        <article
+          style={{
+            padding: '0.55rem 0.6rem',
+            borderRadius: 14,
+            background: 'color-mix(in srgb, #f59e0b 12%, var(--bg-elevated))',
+            border: '1px solid color-mix(in srgb, #f59e0b 30%, var(--border))',
+            display: 'grid',
+            gap: '0.35rem',
+          }}
+        >
+          <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800 }}>End-trip OTP</p>
+          <p style={{ margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' }}>
+            When you reach your destination, share this code so the driver can close the trip.
+          </p>
+          {tripEndOtp ? (
+            <p
+              style={{
+                margin: 0,
+                fontSize: '1.35rem',
+                fontWeight: 900,
+                letterSpacing: '0.22em',
+                fontVariantNumeric: 'tabular-nums',
+                textAlign: 'center',
+                padding: '0.35rem',
+              }}
+            >
+              {tripEndOtp}
+            </p>
+          ) : (
+            <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center' }}>
+              Waiting for driver to request end OTP…
+            </p>
+          )}
+        </article>
+      ) : null}
+
+      {order.status === 'COMPLETED' ? (
+        <p
+          style={{
+            margin: 0,
+            padding: '0.5rem',
+            borderRadius: 12,
+            background: 'color-mix(in srgb, #22c55e 12%, var(--bg-elevated))',
+            border: '1px solid color-mix(in srgb, #22c55e 28%, transparent)',
+            fontSize: '0.8rem',
+            fontWeight: 800,
+            color: '#15803d',
+            textAlign: 'center',
+          }}
+        >
+          Trip status: Completed — thank you for riding with Koyakart
+        </p>
+      ) : null}
+
+      {order.status === 'DRIVER_ASSIGNED' ? (
+        <article
+          style={{
+            padding: '0.55rem 0.6rem',
+            borderRadius: 14,
+            background: 'color-mix(in srgb, var(--accent) 10%, var(--bg-elevated))',
+            border: '1px solid color-mix(in srgb, var(--accent) 28%, var(--border))',
+            display: 'grid',
+            gap: '0.35rem',
+          }}
+        >
+          <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800 }}>Trip start OTP</p>
+          <p style={{ margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' }}>
+            When your driver arrives, share this code with them. SMS will work after your DLT template is approved.
+          </p>
+          {tripOtp ? (
+            <p
+              style={{
+                margin: 0,
+                fontSize: '1.35rem',
+                fontWeight: 900,
+                letterSpacing: '0.22em',
+                fontVariantNumeric: 'tabular-nums',
+                textAlign: 'center',
+                padding: '0.35rem',
+              }}
+            >
+              {tripOtp}
+            </p>
+          ) : (
+            <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center' }}>
+              Driver has not requested OTP yet — ask them to tap &quot;Send trip OTP&quot; in the driver app.
+            </p>
+          )}
+        </article>
+      ) : null}
+
+      {needsPayment ? (
+        <article
+          style={{
+            padding: '0.55rem',
+            borderRadius: 14,
+            background: 'color-mix(in srgb, #FFD100 18%, var(--bg-elevated))',
+            border: '1px solid color-mix(in srgb, #FFD100 45%, var(--border))',
+            display: 'grid',
+            gap: '0.45rem',
+          }}
+        >
+          <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800 }}>Complete payment</p>
+          <p style={{ margin: 0, fontSize: '0.74rem', lineHeight: 1.45, color: 'var(--text-muted)' }}>
+            Pay the ₹{Number(order.platformFeeAmount || 0).toFixed(0)} booking fee so selected drivers get alerted.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCompletePayment}
+            style={{
+              padding: '0.65rem',
+              borderRadius: 14,
+              border: 'none',
+              fontWeight: 800,
+              background: YELLOW,
+              color: '#111',
+              cursor: 'pointer',
+            }}
+          >
+            {busy ? 'Opening payment…' : 'Pay booking fee'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onSyncPayment}
+            style={{
+              padding: '0.5rem',
+              borderRadius: 12,
+              border: '1px solid var(--border)',
+              fontWeight: 700,
+              fontSize: '0.74rem',
+              background: 'var(--bg-elevated)',
+              cursor: 'pointer',
+            }}
+          >
+            I already paid — alert drivers
+          </button>
+        </article>
+      ) : null}
+
+      {order.acceptanceSecondsRemaining > 0 ? (
+        <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 600, color: '#0369a1' }}>
+          Finding a driver… {order.acceptanceSecondsRemaining}s left (round {order.acceptanceRound}/{order.acceptanceRoundLimit})
+        </p>
+      ) : null}
+
+      {order.assignedDriver ? (
+        <div
+          style={{
+            padding: '0.5rem',
+            borderRadius: 14,
+            background: 'color-mix(in srgb, #22c55e 12%, var(--bg-elevated))',
+            border: '1px solid color-mix(in srgb, #22c55e 35%, transparent)',
+            display: 'grid',
+            gap: '0.35rem',
+          }}
+        >
+          <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-muted)' }}>Your driver</p>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: '0.92rem' }}>
+            {order.assignedDriver.displayName} · ★ {order.assignedDriver.displayRating.toFixed(1)}
+          </p>
+          <dl
+            style={{
+              margin: 0,
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '0.28rem 0.45rem',
+              fontSize: '0.72rem',
+            }}
+          >
+            <div>
+              <dt style={{ margin: 0, fontSize: '0.58rem', fontWeight: 750, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                Phone
+              </dt>
+              <dd style={{ margin: '0.06rem 0 0', fontWeight: 800 }}>
+                {order.assignedDriver.phone ? (
+                  <a href={`tel:${order.assignedDriver.phone}`} style={{ color: 'var(--accent)' }}>
+                    {order.assignedDriver.phone}
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt style={{ margin: 0, fontSize: '0.58rem', fontWeight: 750, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                Aadhaar (last 4)
+              </dt>
+              <dd style={{ margin: '0.06rem 0 0', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                {order.assignedDriver.aadhaarLast4 ? `···· ${order.assignedDriver.aadhaarLast4}` : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt style={{ margin: 0, fontSize: '0.58rem', fontWeight: 750, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                Driving licence (last 4)
+              </dt>
+              <dd style={{ margin: '0.06rem 0 0', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                {order.assignedDriver.drivingLicenseLast4 ? `···· ${order.assignedDriver.drivingLicenseLast4}` : '—'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ) : null}
+
+      {order.acceptanceExhausted && !order.assignedDriverUserId ? (
+        <p style={{ fontSize: '0.78rem', color: '#92400e', margin: 0, lineHeight: 1.45 }}>
+          No driver accepted after {order.acceptanceRoundLimit} rounds. Try again later or refund the booking fee to your wallet.
+        </p>
+      ) : null}
+
+      {canRefund ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onRefund}
+          style={{
+            padding: '0.65rem',
+            borderRadius: 14,
+            border: 'none',
+            fontWeight: 800,
+            background: YELLOW,
+            color: '#111',
+            cursor: 'pointer',
+          }}
+        >
+          Refund booking fee to wallet
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function InviteMoreSheet(props: {
+  round: number;
+  limit: number;
+  drivers: DriverCard[];
+  picked: Set<string>;
+  onToggle: (id: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+  busy: boolean;
+}) {
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(15,23,42,0.45)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+        padding: 16,
+        zIndex: 40,
+      }}
+    >
+      <div
+        style={{
+          background: 'var(--bg-elevated)',
+          borderRadius: 20,
+          padding: '0.85rem',
+          width: '100%',
+          maxWidth: 480,
+        }}
+      >
+        <h3 style={{ margin: '0 0 0.35rem', fontSize: '1rem', fontWeight: 800 }}>Ping more drivers</h3>
+        <p style={{ margin: '0 0 0.65rem', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Round {props.round}/{props.limit} ended. Pick more drivers to alert.
+        </p>
+        <div style={{ maxHeight: 220, overflow: 'auto', display: 'grid', gap: '0.35rem' }}>
+          {props.drivers.map((d) => {
+            const on = props.picked.has(d.userId);
+            return (
+              <button
+                key={d.userId}
+                type="button"
+                onClick={() => props.onToggle(d.userId)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '0.5rem 0.55rem',
+                  borderRadius: 12,
+                  border: on ? `1.5px solid ${YELLOW}` : '1px solid var(--border)',
+                  background: on ? `color-mix(in srgb, ${YELLOW} 12%, var(--bg-elevated))` : 'var(--bg-muted)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                  {d.displayName} · ★ {d.displayRating.toFixed(1)}
+                </span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 800 }}>{on ? '✓' : ''}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: '0.65rem' }}>
+          <button type="button" onClick={props.onClose} style={{ flex: 1, padding: '0.65rem', borderRadius: 12, border: '1px solid var(--border)' }}>
+            Later
+          </button>
+          <button
+            type="button"
+            disabled={props.busy || props.picked.size === 0}
+            onClick={props.onSubmit}
+            style={{
+              flex: 2,
+              padding: '0.65rem',
+              borderRadius: 12,
+              border: 'none',
+              fontWeight: 800,
+              background: YELLOW,
+              color: '#111',
+            }}
+          >
+            Alert selected
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

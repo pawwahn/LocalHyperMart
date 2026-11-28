@@ -13,6 +13,7 @@ import {
   fetchSettlementCandidates,
   markSettlementPaid,
   rejectVendorBillPayment,
+  sendDriverHireTripFeeBill,
   sendSubscriptionBill,
   sendVendorCollectionBill,
   type SettlementCandidate,
@@ -484,7 +485,7 @@ export function TownDuesPage() {
   function canSendBill(line: TownDueLine): boolean {
     if (line.action !== 'SEND_BILL') return false;
     if (!line.partyId || !line.periodStart || !line.periodEnd) return false;
-    return line.party === 'VENDOR' || line.party === 'HUB';
+    return line.party === 'VENDOR' || line.party === 'HUB' || line.party === 'DRIVER';
   }
 
   function canCollect(line: TownDueLine): boolean {
@@ -525,6 +526,7 @@ export function TownDuesPage() {
   function payerWord(party: DueParty): string {
     if (party === 'HUB') return 'hub';
     if (party === 'AGENT') return 'agent';
+    if (party === 'DRIVER') return 'driver';
     return 'vendor';
   }
 
@@ -578,6 +580,17 @@ export function TownDuesPage() {
           });
           setNotice(`COD bill ${created.documentRef ?? ''} sent to ${who} · ${money(line.amount)}`);
         }
+      } else if (line.party === 'DRIVER') {
+        const sent = await sendDriverHireTripFeeBill(token, {
+          townId: tid,
+          driverUserId: line.partyId!,
+          driverName: who,
+          periodStart: line.periodStart!.slice(0, 10),
+          periodEnd: line.periodEnd!.slice(0, 10),
+        });
+        setNotice(
+          `Driver trip fee bill ${sent.serviceInvoiceNumber ?? ''} sent to ${who} · ${money(sent.netAmount)}.`,
+        );
       } else if (isSubscription(line)) {
         const month = line.periodStart!.slice(0, 7);
         const sent = await sendSubscriptionBill(token, {

@@ -11,7 +11,9 @@ import com.hyperlocalmart.vendor.entity.Shop;
 import com.hyperlocalmart.vendor.entity.ShopStatus;
 import com.hyperlocalmart.vendor.entity.Vendor;
 import com.hyperlocalmart.vendor.entity.VendorStatus;
+import com.hyperlocalmart.vendor.dto.response.VendorNotifyContactResponse;
 import com.hyperlocalmart.vendor.repository.ShopRepository;
+import com.hyperlocalmart.vendor.repository.VendorRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,7 @@ public class ShopService {
     private static final String HUB_HOURS = "10:00 AM – 5:00 PM";
 
     private final ShopRepository shopRepository;
+    private final VendorRepository vendorRepository;
     private final DeliveryClient deliveryClient;
 
     @Transactional(readOnly = true)
@@ -157,6 +160,17 @@ public class ShopService {
                 .hubName(hubName)
                 .hubPhone(hubPhone)
                 .hubHours(HUB_HOURS)
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public VendorNotifyContactResponse getVendorNotifyContact(UUID vendorId) {
+        Vendor vendor = vendorRepository.findById(vendorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Vendor not found"));
+        return VendorNotifyContactResponse.builder()
+                .vendorId(vendor.getId())
+                .userId(vendor.getUserId())
+                .phone(vendor.getPhone())
                 .build();
     }
 

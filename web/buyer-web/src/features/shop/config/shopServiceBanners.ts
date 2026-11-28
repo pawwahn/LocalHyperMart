@@ -1,5 +1,5 @@
 export type ShopServiceBanner = {
-  id: 'grocery' | 'glam' | 'laundry' | 'diagnostics' | 'food';
+  id: 'grocery' | 'glam' | 'laundry' | 'diagnostics' | 'food' | 'driver-hire';
   to: string;
   title: string;
   hint: string;
@@ -14,6 +14,7 @@ export function buildShopServiceBanners(opts: {
   laundryEnabled: boolean;
   diagnosticsEnabled?: boolean;
   foodDeliveryEnabled?: boolean;
+  driverHireEnabled?: boolean;
 }): ShopServiceBanner[] {
   const banners: ShopServiceBanner[] = [];
   if (opts.beautyEnabled) {
@@ -58,6 +59,17 @@ export function buildShopServiceBanners(opts: {
       cta: 'Order',
       ariaLabel: 'Order food delivery from local hotels',
       accent: '#EA580C',
+    });
+  }
+  if (opts.driverHireEnabled) {
+    banners.push({
+      id: 'driver-hire',
+      to: '/driver-hire',
+      title: 'Hire a driver',
+      hint: 'Chauffeur on your schedule · compare driver rates',
+      cta: 'Book',
+      ariaLabel: 'Hire a driver',
+      accent: '#0284C7',
     });
   }
   const showGrocery = opts.groceryEnabled !== false;

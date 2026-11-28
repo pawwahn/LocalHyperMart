@@ -11,7 +11,7 @@ Do **not** use raw `<input type="date">` in buyer, vendor, delivery, or super-ad
 Use **`PickerDateField`** from `@hlm-dates` (`web/shared/dates/PickerDateField.tsx`):
 
 - Tap/click anywhere on the control opens the native calendar (`showPicker` when supported).
-- Input is **`readOnly`** — users must not type or edit the date inline.
+- By default, typing is blocked (calendar/clock via full-field tap). Pass **`allowTyping`** on `PickerDateField` / `PickerTimeField` when users should edit inline (e.g. driver hire schedule).
 - Super-admin **`TextField`** with `type="date"` already delegates to `PickerDateField`.
 
 Report date ranges should use **`DateRangePresetBar`** (also uses `PickerDateField` for From/To).

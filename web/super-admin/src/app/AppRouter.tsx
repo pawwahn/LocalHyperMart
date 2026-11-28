@@ -21,6 +21,9 @@ const MembershipsPage = lazy(() =>
 const TownsPage = lazy(() =>
   import('@/features/towns/pages/TownsPage').then((m) => ({ default: m.TownsPage })),
 );
+const TownSettingsPage = lazy(() =>
+  import('@/features/towns/pages/TownSettingsPage').then((m) => ({ default: m.TownSettingsPage })),
+);
 const ScratchGiftReportPage = lazy(() =>
   import('@/features/scratch/pages/ScratchGiftReportPage').then((m) => ({ default: m.ScratchGiftReportPage })),
 );
@@ -51,6 +54,9 @@ const LaundryAdminPage = lazy(() =>
 );
 const BeautyAdminPage = lazy(() =>
   import('@/features/beauty/pages/BeautyAdminPage').then((m) => ({ default: m.BeautyAdminPage })),
+);
+const HireDriversAdminPage = lazy(() =>
+  import('@/features/driver-hire/pages/HireDriversAdminPage').then((m) => ({ default: m.HireDriversAdminPage })),
 );
 const ServicesPage = lazy(() =>
   import('@/features/services/pages/ServicesPage').then((m) => ({ default: m.ServicesPage })),
@@ -119,6 +125,7 @@ export function AppRouter() {
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/memberships" element={<MembershipsPage />} />
                 <Route path="/towns" element={<TownsPage />} />
+                <Route path="/towns/:townId/settings" element={<TownSettingsPage />} />
                 <Route path="/scratch-cards" element={<ScratchGiftReportPage />} />
                 <Route path="/ads" element={<AdsPage />} />
                 <Route path="/orders" element={<OrdersPage />} />
@@ -133,6 +140,8 @@ export function AppRouter() {
                 <Route path="/beauty" element={<BeautyAdminPage />} />
                 <Route path="/diagnostics" element={<DiagnosticsAdminPage />} />
                 <Route path="/diagnostics/*" element={<DiagnosticsAdminPage />} />
+                <Route path="/driver-hire" element={<HireDriversAdminPage />} />
+                <Route path="/driver-hire/fees" element={<Navigate to="/driver-hire?tab=platform" replace />} />
                 <Route path="/vendor-billing" element={<VendorBillingPage />} />
                 <Route path="/catalog" element={<CatalogPage />} />
                 <Route path="/recipes" element={<RecipesPage />} />

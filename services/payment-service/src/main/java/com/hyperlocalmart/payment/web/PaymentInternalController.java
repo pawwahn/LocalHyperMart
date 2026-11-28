@@ -2,11 +2,13 @@ package com.hyperlocalmart.payment.web;
 
 import com.hyperlocalmart.payment.dto.request.InitiatePaymentRequest;
 import com.hyperlocalmart.payment.dto.request.InitiateRefundRequest;
+import com.hyperlocalmart.payment.dto.request.RecordDriverHirePerRideFeeRequest;
 import com.hyperlocalmart.payment.dto.request.OrderIdsBatchRequest;
 import com.hyperlocalmart.payment.dto.response.CollectedSuccessBatchItem;
 import com.hyperlocalmart.payment.dto.response.CollectedSuccessResponse;
 import com.hyperlocalmart.payment.dto.response.PaymentResponse;
 import com.hyperlocalmart.payment.dto.response.RefundResponse;
+import com.hyperlocalmart.payment.service.DriverHirePerRideFeeService;
 import com.hyperlocalmart.payment.service.PaymentService;
 import com.hyperlocalmart.common.api.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +29,7 @@ import java.util.UUID;
 public class PaymentInternalController {
 
     private final PaymentService paymentService;
+    private final DriverHirePerRideFeeService driverHirePerRideFeeService;
 
     @PostMapping("/api/v1/internal/payments/initiate")
     public ResponseEntity<ApiResponse<PaymentResponse>> initiateInternal(
@@ -72,5 +75,22 @@ public class PaymentInternalController {
                     .build());
         }
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, items));
+    }
+
+    @PostMapping("/api/v1/internal/payments/driver-hire/per-ride-fee")
+    public ResponseEntity<ApiResponse<Void>> recordDriverHirePerRideFee(
+            @Valid @RequestBody RecordDriverHirePerRideFeeRequest request,
+            HttpServletRequest httpRequest) {
+        driverHirePerRideFeeService.record(request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @PostMapping("/api/v1/internal/payments/orders/{orderId}/reconcile-gateway")
+    public ResponseEntity<ApiResponse<Boolean>> reconcileGateway(
+            @PathVariable UUID orderId,
+            @RequestParam UUID buyerId,
+            HttpServletRequest httpRequest) {
+        boolean reconciled = paymentService.reconcileOrderFromGateway(buyerId, orderId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, reconciled));
     }
 }

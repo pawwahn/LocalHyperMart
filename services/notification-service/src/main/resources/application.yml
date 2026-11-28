@@ -32,6 +32,18 @@ hyperlocalmart:
     enabled: ${FCM_ENABLED:false}
     project-id: ${FCM_PROJECT_ID:}
     credentials-path: ${FCM_CREDENTIALS_PATH:}
+  sms:
+    # Trip / transactional SMS from notification-service (login OTP uses user-service SMS_GATEWAY_*).
+    enabled: ${HLM_SMS_ENABLED:false}
+    smsgatewayhub:
+      api-key: ${SMS_GATEWAY_HUB_API_KEY:}
+      sender-id: ${SMS_SENDER_ID:}
+      entity-id: ${SMS_DLT_ENTITY_ID:}
+      channel: ${SMS_CHANNEL:2}
+      route: ${SMS_ROUTE:}
+      dlt-template-ids:
+        DRIVER_HIRE_TRIP_OTP: ${SMS_DLT_TEMPLATE_DRIVER_HIRE_TRIP_OTP:}
+        DRIVER_HIRE_TRIP_COMPLETE_OTP: ${SMS_DLT_TEMPLATE_DRIVER_HIRE_TRIP_END_OTP:}
 
 management:
   endpoints:

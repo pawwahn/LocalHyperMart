@@ -12,6 +12,7 @@ import {
   getTownConfig,
   patchTownServiceFlags,
   SCRATCH_SERVICE_KEYS,
+  townConfigToUpdateInput,
   updateTownConfig,
   updateTownName,
   type DeliverySlabVm,
@@ -82,6 +83,8 @@ type Props = {
   onTownUpdated?: (town: TownVm) => void;
   townStatusBusy?: boolean;
   readOnly?: boolean;
+  /** Full-width layout inside PortalShell (not a centered modal). */
+  embedded?: boolean;
 };
 
 function townNameFromVm(town: TownVm): string {
@@ -188,6 +191,7 @@ export function TownSettingsDialog({
   onTownUpdated,
   townStatusBusy,
   readOnly = false,
+  embedded = false,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -214,6 +218,9 @@ export function TownSettingsDialog({
   const [beautyEnabled, setBeautyEnabled] = useState(false);
   const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(false);
   const [foodDeliveryEnabled, setFoodDeliveryEnabled] = useState(false);
+  const [driverHireEnabled, setDriverHireEnabled] = useState(false);
+  const [driverHireBookingFee, setDriverHireBookingFee] = useState('0');
+  const [driverHireDriverBookingFee, setDriverHireDriverBookingFee] = useState('0');
   const [buyerCancelOrderEnabled, setBuyerCancelOrderEnabled] = useState(true);
   const [buyerCancelItemsEnabled, setBuyerCancelItemsEnabled] = useState(true);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -249,6 +256,9 @@ export function TownSettingsDialog({
     setBeautyEnabled(cfg.beautyEnabled === true);
     setDiagnosticsEnabled(cfg.diagnosticsEnabled === true);
     setFoodDeliveryEnabled(cfg.foodDeliveryEnabled === true);
+    setDriverHireEnabled(cfg.driverHireEnabled === true);
+    setDriverHireBookingFee(String(cfg.driverHireBookingFee ?? 0));
+    setDriverHireDriverBookingFee(String(cfg.driverHireDriverBookingFee ?? 0));
   }
 
   useEffect(() => {
@@ -292,6 +302,7 @@ export function TownSettingsDialog({
   }, [token, town.id]);
 
   useEffect(() => {
+    if (embedded) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape' && !busy) onClose();
     }
@@ -302,7 +313,7 @@ export function TownSettingsDialog({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [busy, onClose]);
+  }, [busy, onClose, embedded]);
 
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
@@ -369,7 +380,22 @@ export function TownSettingsDialog({
           beautyEnabled,
           diagnosticsEnabled,
           foodDeliveryEnabled,
+          driverHireEnabled,
         });
+        if (driverHireEnabled) {
+          const fee = Math.round(Number(driverHireBookingFee) * 100) / 100;
+          const driverFee = Math.round(Number(driverHireDriverBookingFee) * 100) / 100;
+          if (!Number.isFinite(fee) || fee < 0 || !Number.isFinite(driverFee) || driverFee < 0) {
+            setError('Driver hire booking fees must be ₹0 or more.');
+            setBusy(false);
+            return;
+          }
+          await updateTownConfig(token, town.id, {
+            ...townConfigToUpdateInput(saved),
+            driverHireBookingFee: fee,
+            driverHireDriverBookingFee: driverFee,
+          });
+        }
         applyServiceFlags(saved);
         setSavedNotice('Saved and logged.');
         setToast({ message: 'Saved successfully', tone: 'success' });
@@ -530,6 +556,9 @@ export function TownSettingsDialog({
         beautyEnabled,
         diagnosticsEnabled,
         foodDeliveryEnabled,
+        driverHireEnabled,
+        driverHireBookingFee: Math.max(0, Math.round(Number(driverHireBookingFee) * 100) / 100),
+        driverHireDriverBookingFee: Math.max(0, Math.round(Number(driverHireDriverBookingFee) * 100) / 100),
         groceryEnabled,
         buyerCancelOrderEnabled,
         buyerCancelItemsEnabled,
@@ -554,16 +583,20 @@ export function TownSettingsDialog({
   }
 
   const ink = contrastInk(themeColor);
+  const cardStyle = embedded ? styles.cardWide : styles.card;
+  const panelClass = [
+    'town-settings-panel',
+    section === 'hub-pay' ? 'town-settings-panel--hub-pay' : '',
+    embedded ? 'town-settings-panel--page' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  return (
-    <>
-      {createPortal(
-    <div style={styles.backdrop} role="presentation">
-      <style>{PANEL_CSS}</style>
+  const settingsPanel = (
       <div
-        className={`town-settings-panel${section === 'hub-pay' ? ' town-settings-panel--hub-pay' : ''}`}
-        role="dialog"
-        aria-modal="true"
+        className={panelClass}
+        role={embedded ? 'region' : 'dialog'}
+        aria-modal={embedded ? undefined : true}
         aria-labelledby="town-settings-title"
         onClick={(e) => e.stopPropagation()}
       >
@@ -574,9 +607,11 @@ export function TownSettingsDialog({
             </h2>
             <p style={styles.sub}>{headerDisplayName}</p>
           </div>
-          <button type="button" style={styles.close} onClick={onClose} aria-label="Close">
-            ✕
-          </button>
+          {embedded ? null : (
+            <button type="button" style={styles.close} onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          )}
         </div>
 
         {error ? <Banner tone="danger">{error}</Banner> : null}
@@ -643,7 +678,7 @@ export function TownSettingsDialog({
               className={`town-settings-scroll${section === 'hub-pay' ? ' town-settings-scroll--hub-pay' : ''}`}
             >
         {isConfigSection && !loading && section === 'shop' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
               <div style={styles.fieldRow}>
                 <div style={styles.fieldGrow}>
                   <p style={styles.label}>Theme color</p>
@@ -757,7 +792,7 @@ export function TownSettingsDialog({
         ) : null}
 
         {isConfigSection && !loading && section === 'buyer-cancel' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
             <p style={styles.hint}>
               Controls cancel buttons on the buyer order page for this town. Platform settings must also allow
               cancellation — both must be on.
@@ -798,7 +833,7 @@ export function TownSettingsDialog({
         ) : null}
 
         {isConfigSection && !loading && section === 'payments' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
               <div style={styles.toggleRow}>
                 <span>
                   <strong style={styles.toggleTitle}>Cash on delivery (COD)</strong>
@@ -875,7 +910,7 @@ export function TownSettingsDialog({
         ) : null}
 
         {isConfigSection && !loading && section === 'services' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
             <p style={styles.sectionLead}>
               Turn each vertical on for buyers in this town. The whole town must be enabled under Town → Enable /
               disable. Checkout rules for grocery live under Theme &amp; deals, Delivery fees, and Payments.
@@ -965,11 +1000,61 @@ export function TownSettingsDialog({
                 <span style={foodDeliveryEnabled ? styles.knobOn : styles.knobOff} />
               </button>
             </div>
+            <div style={styles.hireDriverCard}>
+              <div style={styles.toggleRow}>
+                <span>
+                  <strong style={styles.toggleTitle}>Hire a driver</strong>
+                  <span style={styles.toggleHint}>
+                    Marketplace for chauffeurs — approve drivers under{' '}
+                    <Link to="/driver-hire" style={styles.inlineLink}>
+                      Driver hire
+                    </Link>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={driverHireEnabled}
+                  style={driverHireEnabled ? styles.switchOn : styles.switchOff}
+                  onClick={() => setDriverHireEnabled((v) => !v)}
+                >
+                  <span style={driverHireEnabled ? styles.knobOn : styles.knobOff} />
+                </button>
+              </div>
+              {driverHireEnabled ? (
+                <div style={styles.hireFeeRow}>
+                  <label style={styles.hireFeeField}>
+                    <strong>Buyer booking fee (₹)</strong>
+                    <span style={styles.toggleHint}>Paid before driver alerts</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={driverHireBookingFee}
+                      onChange={(e) => setDriverHireBookingFee(e.target.value)}
+                      style={styles.hireFeeInput}
+                    />
+                  </label>
+                  <label style={styles.hireFeeField}>
+                    <strong>Driver booking fee (₹)</strong>
+                    <span style={styles.toggleHint}>Billed after OTP trip start</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={driverHireDriverBookingFee}
+                      onChange={(e) => setDriverHireDriverBookingFee(e.target.value)}
+                      style={styles.hireFeeInput}
+                    />
+                  </label>
+                </div>
+              ) : null}
+            </div>
           </section>
         ) : null}
 
         {isConfigSection && !loading && section === 'promotions' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
             <p style={styles.sectionLead}>
               Turn scratch cards on per service. Min / max set the real payout; UI rep is optional promo text (leave 0 to show max).
             </p>
@@ -1153,7 +1238,7 @@ export function TownSettingsDialog({
         ) : null}
 
         {isConfigSection && !loading && section === 'delivery' ? (
-            <section style={styles.card}>
+            <section style={cardStyle}>
               <div className="town-settings-delivery-row">
                 <TextField
                   label="Min order value (₹)"
@@ -1304,7 +1389,7 @@ export function TownSettingsDialog({
         ) : null}
 
         {section === 'profile' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
             <h3 style={styles.sectionTitle}>Display name</h3>
             <p style={styles.hint}>
               Shown to buyers, vendors, and in this admin. State stays{' '}
@@ -1324,7 +1409,7 @@ export function TownSettingsDialog({
         ) : null}
 
         {section === 'status' ? (
-          <section style={styles.card}>
+          <section style={cardStyle}>
             <h3 style={styles.sectionTitle}>Town on platform</h3>
             <p style={styles.hint}>
               {townDisabled
@@ -1425,15 +1510,30 @@ export function TownSettingsDialog({
                   disabled={busy || nameBusy || vendorDeliveryUi.busy || hubPayUi.busy}
                   onClick={onClose}
                 >
-                  Close
+                  {embedded ? 'Back to towns' : 'Close'}
                 </Button>
               </div>
             ) : null}
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+  );
+
+  return (
+    <>
+      {embedded ? (
+        <>
+          <style>{PANEL_CSS}</style>
+          {settingsPanel}
+        </>
+      ) : (
+        createPortal(
+          <div style={styles.backdrop} role="presentation">
+            <style>{PANEL_CSS}</style>
+            {settingsPanel}
+          </div>,
+          document.body,
+        )
       )}
       <Toast
         open={Boolean(toast)}
@@ -1464,6 +1564,27 @@ const PANEL_CSS = `
   .town-settings-panel--hub-pay {
     width: min(1080px, 100%);
     max-height: min(96vh, 940px);
+  }
+  .town-settings-panel--page {
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    min-height: calc(100dvh - 8.75rem);
+    height: auto;
+    border-radius: 12px;
+    padding: 0.65rem 0.9rem 0.85rem;
+    box-shadow: none;
+    border: 1px solid var(--border);
+  }
+  .town-settings-panel--page.town-settings-panel--hub-pay {
+    width: 100%;
+    max-height: none;
+  }
+  .town-settings-panel--page .town-settings-side {
+    width: 13.5rem;
+  }
+  .town-settings-panel--page .town-settings-layout {
+    min-height: min(72vh, 720px);
   }
   .town-settings-layout {
     display: flex;
@@ -1680,6 +1801,15 @@ const styles: Record<string, CSSProperties> = {
     minWidth: 0,
     maxWidth: 640,
   },
+  cardWide: {
+    display: 'grid',
+    gap: '0.5rem',
+    padding: '0.65rem 0.7rem',
+    border: '1px solid var(--border)',
+    borderRadius: 10,
+    background: 'var(--bg)',
+    minWidth: 0,
+  },
   sectionTitle: {
     margin: 0,
     fontSize: '0.78rem',
@@ -1741,16 +1871,39 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '0.78rem',
     fontWeight: 800,
   },
+  hireDriverCard: {
+    display: 'grid',
+    gap: '0.5rem',
+    padding: '0.5rem',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+  },
+  hireFeeRow: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: '0.55rem',
+    padding: '0 0.15rem 0.15rem',
+  },
+  hireFeeField: { display: 'grid', gap: '0.2rem', fontSize: 13, minWidth: 0 },
+  hireFeeInput: {
+    width: '100%',
+    maxWidth: '100%',
+    padding: '6px 8px',
+    borderRadius: 8,
+    border: '1px solid #cbd5e1',
+    boxSizing: 'border-box',
+  },
   toggleRow: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '0.7rem',
-    padding: '0.45rem 0.5rem',
-    borderRadius: 10,
-    border: '1px solid var(--border)',
-    background: 'var(--bg-elevated)',
-    cursor: 'pointer',
+    padding: '0.1rem 0.15rem',
+    borderRadius: 8,
+    background: 'transparent',
+    border: 'none',
+    cursor: 'default',
   },
   toggleTitle: { display: 'block', fontSize: '0.86rem' },
   toggleHint: { display: 'block', marginTop: 2, fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, lineHeight: 1.3 },

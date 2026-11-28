@@ -8,3 +8,4 @@ export {
   resetNativePushRegistration,
   type NativePushAppType,
 } from './registerNativePush';
+export { pushDeepLinkPath, type PushAppKind } from './pushDeepLink';

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.koyakart.agent',
-  appName: 'KoyaKart Agent',
+  appName: 'KoyaKart Agent & Driver',
   webDir: 'dist',
   android: {
     path: 'android-agent',

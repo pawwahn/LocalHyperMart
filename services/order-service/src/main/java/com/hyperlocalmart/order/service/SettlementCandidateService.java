@@ -381,8 +381,8 @@ public class SettlementCandidateService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    /** Buyer platform fee stored on the order — surfaced on Accounts/Payouts (UPI already with KoyaKart). */
+  /** UPI: fee already with KoyaKart; COD: bill platform fee back to lab. */
     private static BigDecimal diagnosticPlatformFeeOnCandidate(DiagnosticsOrder order) {
-        return money(order.getPlatformFeeAmount());
+        return DiagnosticsSettlementMoney.buyerPlatformFeeForSettlement(order);
     }
 }

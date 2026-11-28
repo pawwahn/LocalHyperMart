@@ -1,0 +1,3 @@
+ALTER TABLE hire_driver_profiles
+    ADD COLUMN IF NOT EXISTS rate_per_6_hours  NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS rate_per_12_hours NUMERIC(12, 2) NOT NULL DEFAULT 0;

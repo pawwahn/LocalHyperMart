@@ -231,7 +231,8 @@ class SettlementCandidateServiceTest {
         assertThat(item.getPaymentMethod()).isEqualTo(PaymentMethod.ONLINE);
         assertThat(item.isVendorAgentDelivery()).isFalse();
         assertThat(item.getSubtotal()).isEqualByComparingTo("1098.00");
-        assertThat(item.getPlatformFee()).isEqualByComparingTo("0.00");
+        // Full UPI pass-through fees stay on the KoyaKart pay row (see BeautySettlementItemsTest).
+        assertThat(item.getPlatformFee()).isEqualByComparingTo("2.00");
     }
 
     @Test

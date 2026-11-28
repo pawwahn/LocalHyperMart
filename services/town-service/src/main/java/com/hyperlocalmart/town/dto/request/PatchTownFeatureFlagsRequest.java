@@ -15,6 +15,8 @@ public class PatchTownFeatureFlagsRequest {
 
     private Boolean foodDeliveryEnabled;
 
+    private Boolean driverHireEnabled;
+
     /** Grocery catalog and cart in this town (default on for existing towns). */
     private Boolean groceryEnabled;
 

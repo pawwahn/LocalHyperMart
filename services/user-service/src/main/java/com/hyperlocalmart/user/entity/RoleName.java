@@ -5,6 +5,7 @@ public enum RoleName {
     VENDOR,
     HUB_ADMIN,
     DELIVERY_AGENT,
+    HIRE_DRIVER,
     SUPER_ADMIN,
     APP_ADMIN_WRITE,
     APP_ADMIN_READ

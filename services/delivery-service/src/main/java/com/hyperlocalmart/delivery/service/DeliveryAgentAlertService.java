@@ -2,6 +2,7 @@ package com.hyperlocalmart.delivery.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.delivery.client.NotificationClient;
 import com.hyperlocalmart.delivery.client.OrderClient;
 import com.hyperlocalmart.delivery.dto.response.DeliveryAgentAlertResponse;
 import com.hyperlocalmart.delivery.dto.response.SubOrderAgentAlertSummaryResponse;
@@ -28,6 +29,7 @@ public class DeliveryAgentAlertService {
     private final DeliveryAssignmentRepository deliveryAssignmentRepository;
     private final DeliveryAgentRepository deliveryAgentRepository;
     private final OrderClient orderClient;
+    private final NotificationClient notificationClient;
 
     @Transactional
     public DeliveryAgentAlertResponse createForVendorSubOrder(
@@ -81,6 +83,19 @@ public class DeliveryAgentAlertService {
                 .build();
         alert.setCreatedBy(actorUserId);
         deliveryAgentAlertRepository.save(alert);
+        DeliveryAgent agent = deliveryAgentRepository.findById(assignment.getAgentId()).orElse(null);
+        if (agent != null && agent.getUserId() != null) {
+            String shopName = sub.shopName() == null ? "Shop" : sub.shopName();
+            notificationClient.notifyAgentDeliveryAlert(
+                    sub.townId(),
+                    sub.orderId(),
+                    agent.getUserId(),
+                    agent.getPhone(),
+                    sub.orderNumber(),
+                    sub.subOrderNumber(),
+                    shopName,
+                    sub.subOrderId());
+        }
         return toResponse(alert, sub, assignment);
     }
 

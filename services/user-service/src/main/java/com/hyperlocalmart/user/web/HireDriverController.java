@@ -1,0 +1,150 @@
+package com.hyperlocalmart.user.web;
+
+import com.hyperlocalmart.common.api.ApiResponse;
+import com.hyperlocalmart.user.dto.request.HireDriverKycUpdateRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverRatesRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverRegisterOtpRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverRegisterRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverTownExpansionRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverTownRequestResponse;
+import com.hyperlocalmart.user.service.HireDriverTownRequestService;
+import com.hyperlocalmart.user.dto.request.HireDriverPerRideFeeAckRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPurchaseRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
+import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
+import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
+import com.hyperlocalmart.user.security.AuthUserPrincipal;
+import com.hyperlocalmart.user.security.HireDriverRoleAuth;
+import com.hyperlocalmart.user.service.HireDriverService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+public class HireDriverController {
+
+    private final HireDriverService hireDriverService;
+    private final HireDriverSubscriptionService subscriptionService;
+    private final HireDriverTownRequestService townRequestService;
+
+    @PostMapping("/api/v1/hire-drivers/town-requests")
+    public ResponseEntity<ApiResponse<HireDriverTownRequestResponse>> townRequest(
+            @Valid @RequestBody HireDriverTownExpansionRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponses.ok(httpRequest, townRequestService.submit(request)));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/register-otp/request")
+    public ResponseEntity<ApiResponse<Void>> requestRegisterOtp(
+            @Valid @RequestBody HireDriverRegisterOtpRequest request,
+            HttpServletRequest httpRequest) {
+        hireDriverService.requestRegisterOtp(request.getPhone());
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, "OTP sent", null));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/register")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> register(
+            @Valid @RequestBody HireDriverRegisterRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponses.ok(httpRequest, hireDriverService.register(request)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> me(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.me(principal.getUserId())));
+    }
+
+    @PutMapping("/api/v1/hire-drivers/me/kyc")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> kyc(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody HireDriverKycUpdateRequest request,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest,
+                hireDriverService.updateKyc(
+                        principal.getUserId(),
+                        request.getAadhaarMediaId(),
+                        request.getDrivingLicenseMediaId())));
+    }
+
+    @PutMapping("/api/v1/hire-drivers/me/rates")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> rates(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody HireDriverRatesRequest request,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.updateRates(principal.getUserId(), request)));
+    }
+
+    @PutMapping("/api/v1/hire-drivers/me/online")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> online(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam boolean online,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.setOnline(principal.getUserId(), online)));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/me/blocked-dates")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> blockDate(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.blockDate(principal.getUserId(), date)));
+    }
+
+    @DeleteMapping("/api/v1/hire-drivers/me/blocked-dates")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> unblockDate(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.unblockDate(principal.getUserId(), date)));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/me/per-ride-fee/acknowledge")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> acknowledgePerRideFee(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody HireDriverPerRideFeeAckRequest request,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, hireDriverService.acknowledgePerRideFee(principal.getUserId(), request.getPlan())));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/me/subscription/purchase")
+    public ResponseEntity<ApiResponse<HireDriverSubscriptionPurchaseResponse>> purchaseSubscription(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody HireDriverSubscriptionPurchaseRequest request,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(
+                httpRequest, subscriptionService.startPurchase(principal.getUserId(), request)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me/subscription/purchase/{purchaseId}")
+    public ResponseEntity<ApiResponse<HireDriverSubscriptionPurchaseResponse>> subscriptionPurchase(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID purchaseId,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, subscriptionService.getPurchase(principal.getUserId(), purchaseId)));
+    }
+}

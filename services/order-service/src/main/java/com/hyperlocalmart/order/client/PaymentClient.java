@@ -8,6 +8,7 @@ import com.hyperlocalmart.order.config.PaymentServiceProperties;
 import com.hyperlocalmart.order.dto.response.GatewayCheckoutResponse;
 import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PaymentClient implements SuccessfulOnlineTotalLookup {
@@ -191,6 +193,33 @@ public class PaymentClient implements SuccessfulOnlineTotalLookup {
         return response.getData().balance();
     }
 
+    public void recordDriverHirePerRideFee(
+            UUID orderId,
+            UUID townId,
+            UUID driverUserId,
+            String orderNumber,
+            BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            return;
+        }
+        RestClient client = restClients.forBaseUrl(paymentServiceProperties.getBaseUrl());
+        Map<String, Object> body = new HashMap<>();
+        body.put("orderId", orderId);
+        body.put("townId", townId);
+        body.put("driverUserId", driverUserId);
+        body.put("orderNumber", orderNumber);
+        body.put("amount", amount);
+        try {
+            client.post()
+                    .uri("/api/v1/internal/payments/driver-hire/per-ride-fee")
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RuntimeException ex) {
+            log.warn("Could not record driver hire per-ride fee for {}: {}", orderNumber, ex.getMessage());
+        }
+    }
+
     public BigDecimal debitWallet(UUID userId, BigDecimal amount, String referenceType, UUID referenceId,
                                   UUID orderId, String note) {
         RestClient client = restClients.forBaseUrl(paymentServiceProperties.getBaseUrl());
@@ -268,6 +297,25 @@ public class PaymentClient implements SuccessfulOnlineTotalLookup {
         }
         Map<UUID, BigDecimal> batch = sumSuccessfulPaymentsForOrders(List.of(orderId));
         return batch.get(orderId);
+    }
+
+    /** Pull captured amount from Razorpay/Cashfree when local row is still PENDING after buyer checkout. */
+    public void reconcileOrderFromGateway(UUID buyerId, UUID orderId) {
+        if (buyerId == null || orderId == null) {
+            return;
+        }
+        try {
+            RestClient client = restClients.forBaseUrl(paymentServiceProperties.getBaseUrl());
+            client.post()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/internal/payments/orders/{orderId}/reconcile-gateway")
+                            .queryParam("buyerId", buyerId)
+                            .build(orderId))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RuntimeException ex) {
+            log.warn("Gateway reconcile failed for orderId={}: {}", orderId, ex.getMessage());
+        }
     }
 
     public Map<UUID, BigDecimal> sumSuccessfulPaymentsForOrders(Collection<UUID> orderIds) {

@@ -35,8 +35,8 @@ hyperlocalmart:
       expiration-minutes: 5
       max-requests-per-hour: 5
       max-verify-attempts: 5
-      # Local/dev only — password reset always accepts 111111. Clear this in production.
-      fixed-code: ${PASSWORD_RESET_OTP_FIXED_CODE:111111}
+      # Optional: set PASSWORD_RESET_OTP_FIXED_CODE=111111 for local testing without SMS. Leave unset for real OTPs.
+      fixed-code: ${PASSWORD_RESET_OTP_FIXED_CODE:}
   invite:
     # Comma-separated. Empty = allow all (dev). Non-empty = only listed phones can register.
     buyer-phones: ${BUYER_INVITE_PHONES:}
@@ -47,6 +47,22 @@ hyperlocalmart:
     base-url: ${HLM_PAYMENT_SERVICE_URI:http://localhost:8087}
   order-service:
     base-url: ${HLM_ORDER_SERVICE_URI:http://localhost:8086}
+  notification-service:
+    base-url: ${HLM_NOTIFICATION_SERVICE_URI:http://localhost:8089}
+  sms:
+    gateway-hub:
+      enabled: ${SMS_GATEWAY_ENABLED:false}
+      require-login-otp: ${SMS_REQUIRE_LOGIN_OTP:false}
+      base-url: ${SMS_GATEWAY_BASE_URL:https://www.smsgatewayhub.com}
+      api-key: ${SMS_GATEWAY_HUB_API_KEY:}
+      sender-id: ${SMS_SENDER_ID:KOYAKT}
+      entity-id: ${SMS_DLT_ENTITY_ID:1701179532433282923}
+      route: ${SMS_ROUTE:1}
+      # KYKPWD (login, register, activate); KYKRPW (forgot/reset password)
+      dlt-template-id-login: ${SMS_DLT_TEMPLATE_LOGIN:1777179552057764577}
+      dlt-template-id-password-reset: ${SMS_DLT_TEMPLATE_PASSWORD_RESET:1777179552081966022}
+      message-template-login: ${SMS_MESSAGE_TEMPLATE_LOGIN:Your Koyakart login OTP is {{otp}}. Valid for 5 minutes. Please do not share this OTP with anyone. - Team Koyakart}
+      message-template-password-reset: ${SMS_MESSAGE_TEMPLATE_PASSWORD_RESET:Your OTP reset password for Koyakart app is {{otp}}. Do not share with others - Team Koyakart}
 
 management:
   endpoints:

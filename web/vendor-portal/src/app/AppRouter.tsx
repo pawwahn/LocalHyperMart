@@ -19,6 +19,7 @@ import { DiagnosticsDeskPage } from '@/features/diagnostics/pages/DiagnosticsDes
 import { FoodDeskPage } from '@/features/food/pages/FoodDeskPage';
 import { HotelImagesPage } from '@/features/food/pages/HotelImagesPage';
 import { NativeAppBridge } from '@hlm-native';
+import { VendorPushBridge } from '@/shared/native/VendorPushBridge';
 
 const VENDOR_TAB_ROOTS = [
   '/dashboard',
@@ -56,6 +57,7 @@ export function AppRouter() {
       <PlatformBrandProvider>
       <AuthBoundTheme>
         <BrowserRouter basename={routerBasename()}>
+          <VendorPushBridge />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/login" />} />

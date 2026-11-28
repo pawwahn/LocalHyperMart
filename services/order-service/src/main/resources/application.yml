@@ -36,6 +36,9 @@ hyperlocalmart:
   security:
     jwt:
       secret: ${JWT_SECRET:hyperlocalmart-dev-secret-change-in-production-min-32-chars!!}
+  driver-hire:
+    # Dev/QA only: same OTP every trip start until DLT SMS is live (never set in production).
+    fixed-otp: ${HLM_DRIVER_HIRE_FIXED_OTP:}
   order:
     payment-events-consumer-enabled: ${HLM_ORDER_PAYMENT_EVENTS_CONSUMER:false}
   cart-service:

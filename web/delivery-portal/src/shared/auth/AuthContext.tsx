@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { resetNativePushRegistration } from '@hlm-native';
 import { hydrateAgentSession } from '@/features/auth/api/authApi';
 import { clearSession, loadSession, saveSession, type AuthSession } from './session';
 
@@ -33,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    resetNativePushRegistration();
     clearSession();
     setSessionState(null);
   }, []);

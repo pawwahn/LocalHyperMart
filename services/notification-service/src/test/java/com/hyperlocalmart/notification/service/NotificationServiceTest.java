@@ -8,6 +8,8 @@ import com.hyperlocalmart.notification.entity.NotificationTemplate;
 import com.hyperlocalmart.notification.entity.TemplateStatus;
 import com.hyperlocalmart.notification.repository.NotificationLogRepository;
 import com.hyperlocalmart.notification.repository.NotificationTemplateRepository;
+import com.hyperlocalmart.notification.sms.SmsDeliveryResult;
+import com.hyperlocalmart.notification.sms.SmsDeliveryService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -35,6 +37,9 @@ class NotificationServiceTest {
     @Mock
     private PushDeliveryService pushDeliveryService;
 
+    @Mock
+    private SmsDeliveryService smsDeliveryService;
+
     @InjectMocks
     private NotificationService notificationService;
 
@@ -58,6 +63,7 @@ class NotificationServiceTest {
         when(notificationTemplateRepository.findByEventCodeAndChannelAndLanguageAndStatus(
                 eq("ORDER_PLACED"), eq(NotificationChannel.SMS), eq("en"), eq(TemplateStatus.ACTIVE)))
                 .thenReturn(Optional.of(template));
+        when(smsDeliveryService.deliver(any(), any())).thenReturn(SmsDeliveryResult.stub("dev-stub-test"));
         when(notificationLogRepository.save(any())).thenAnswer(invocation -> {
             com.hyperlocalmart.notification.entity.NotificationLog log = invocation.getArgument(0);
             log.setId(UUID.randomUUID());

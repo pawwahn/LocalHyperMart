@@ -1,6 +1,6 @@
 const SESSION_KEY = 'hlm.delivery.session';
 
-export type PortalRole = 'HUB_ADMIN' | 'DELIVERY_AGENT';
+export type PortalRole = 'HUB_ADMIN' | 'DELIVERY_AGENT' | 'HIRE_DRIVER';
 
 export type AuthSession = {
   accessToken: string;
@@ -22,11 +22,16 @@ export type AuthSession = {
 
 /** Infer portal role from stored session (handles older saves missing portalRole). */
 export function resolvePortalRole(session: AuthSession): PortalRole | null {
-  if (session.portalRole === 'HUB_ADMIN' || session.portalRole === 'DELIVERY_AGENT') {
+  if (
+    session.portalRole === 'HUB_ADMIN' ||
+    session.portalRole === 'DELIVERY_AGENT' ||
+    session.portalRole === 'HIRE_DRIVER'
+  ) {
     return session.portalRole;
   }
   const roles = session.roles ?? [];
   if (roles.includes('HUB_ADMIN')) return 'HUB_ADMIN';
+  if (roles.includes('HIRE_DRIVER')) return 'HIRE_DRIVER';
   if (roles.includes('DELIVERY_AGENT')) return 'DELIVERY_AGENT';
   return null;
 }

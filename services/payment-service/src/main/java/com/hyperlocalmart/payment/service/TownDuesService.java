@@ -358,6 +358,7 @@ public class TownDuesService {
                 case VENDOR -> "VENDOR";
                 case HUB -> "HUB";
                 case AGENT -> "AGENT";
+                case HIRE_DRIVER -> "DRIVER";
             };
             boolean collection = row.getDirection() == SettlementDirection.COLLECTION;
             BigDecimal shopCod = collection
@@ -374,22 +375,29 @@ public class TownDuesService {
                     case VENDOR -> "Vendor goods payout";
                     case HUB -> "Hub commission payout";
                     case AGENT -> "Delivery agent payout";
+                    case HIRE_DRIVER -> "Driver trip fee payout";
                 };
             } else if (row.getVendorPaidAt() != null) {
                 action = "CONFIRM";
                 what = row.getPayeeType() == SettlementPayeeType.VENDOR
                         ? "Vendor says this bill is paid — confirm it"
-                        : "Payment sent — confirm it";
+                        : row.getPayeeType() == SettlementPayeeType.HIRE_DRIVER
+                                ? "Driver says trip fee bill is paid — confirm it"
+                                : "Payment sent — confirm it";
             } else if (row.getBillSentAt() == null) {
                 action = "SEND_BILL";
                 what = row.getPayeeType() == SettlementPayeeType.VENDOR
                         ? "Vendor bill not sent"
-                        : "Bill not sent";
+                        : row.getPayeeType() == SettlementPayeeType.HIRE_DRIVER
+                                ? "Driver trip fee bill not sent"
+                                : "Bill not sent";
             } else {
                 action = "COLLECT";
                 what = row.getPayeeType() == SettlementPayeeType.VENDOR
                         ? "Vendor bill sent — collect it"
-                        : "Bill sent — collect it";
+                        : row.getPayeeType() == SettlementPayeeType.HIRE_DRIVER
+                                ? "Driver trip fee bill sent — collect it"
+                                : "Bill sent — collect it";
             }
             BigDecimal penalty = settlementPenalty(row);
             String detail = settlementPenaltyDetail(row);

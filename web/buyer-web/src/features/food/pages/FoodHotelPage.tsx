@@ -8,6 +8,8 @@ import { useShop } from '@/features/shop/hooks/useShop';
 import { fetchFoodHotel, fetchFoodMenu, type BuyerFoodMenu, type FoodHotelCard, type FoodMenuItem } from '../api/foodApi';
 import { FoodHotelGallery } from '../components/FoodHotelGallery';
 import { FoodMenuView } from '../components/FoodMenuView';
+import { FoodDesiThemeStyles } from '../components/FoodDesiMasthead';
+import { FOOD_DESI_SHELL_PROPS } from '../lib/foodDesiTheme';
 
 function menuSections(menu: BuyerFoodMenu | null) {
   if (!menu) return [];
@@ -100,11 +102,11 @@ export function FoodHotelPage() {
     <PortalShell
       title={shopTitle}
       subtitle={townLabel}
-      hideTitle
-      showDeliveryBanner={false}
       showStickyCart
+      {...FOOD_DESI_SHELL_PROPS}
     >
-      <motionHeader
+      <FoodDesiThemeStyles />
+      <MotionHeader
         title={shopTitle}
         townLabel={townLabel}
         rating={hotel?.ratingScore}
@@ -152,7 +154,7 @@ export function FoodHotelPage() {
   );
 }
 
-function motionHeader({
+function MotionHeader({
   title,
   townLabel,
   rating,

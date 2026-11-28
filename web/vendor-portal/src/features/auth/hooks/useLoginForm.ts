@@ -13,22 +13,47 @@ export function useLoginForm() {
   const navigate = useNavigate();
   const [phone, setPhone] = useState('9876500001');
   const [password, setPassword] = useState('password');
+  const [loginOtp, setLoginOtp] = useState('111111');
+  const [loginOtpStep, setLoginOtpStep] = useState(false);
+  const [loginChallengeId, setLoginChallengeId] = useState<string | null>(null);
+  const [suggestActivate, setSuggestActivate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
     setError(null);
+    setSuggestActivate(false);
     setSubmitting(true);
-    // Unlock during the Sign in click — browsers only allow autoplay after a gesture.
-    // Do this before any network await so the gesture is not lost.
     void unlockOrderAlertAudio();
     void ensureNotificationPermission();
     try {
-      const session = await login(phone.trim(), password);
-      setSession(session);
-      // Retry unlock after login in case the first attempt raced with audio load.
-      await unlockOrderAlertAudio();
-      navigate('/dashboard', { replace: true });
+      if (loginOtpStep && loginChallengeId) {
+        const session = await login(phone.trim(), password, loginChallengeId, loginOtp.trim());
+        setSession(session);
+        await unlockOrderAlertAudio();
+        navigate('/dashboard', { replace: true });
+        return;
+      }
+      try {
+        const session = await login(phone.trim(), password);
+        setSession(session);
+        await unlockOrderAlertAudio();
+        navigate('/dashboard', { replace: true });
+      } catch (err: unknown) {
+        if (err instanceof Error && err.message === 'OTP_REQUIRED') {
+          const challengeId = (err as Error & { loginChallengeId?: string }).loginChallengeId;
+          if (challengeId) {
+            setLoginChallengeId(challengeId);
+            setLoginOtpStep(true);
+            setError('Enter the SMS code sent to your phone.');
+            return;
+          }
+        }
+        if (err instanceof Error && /activate/i.test(err.message)) {
+          setSuggestActivate(true);
+        }
+        throw err;
+      }
     } catch (err) {
       const message = err instanceof ApiError || err instanceof Error ? err.message : 'Login failed';
       setError(message);
@@ -37,5 +62,17 @@ export function useLoginForm() {
     }
   }
 
-  return { phone, setPhone, password, setPassword, error, submitting, submit };
+  return {
+    phone,
+    setPhone,
+    password,
+    setPassword,
+    loginOtp,
+    setLoginOtp,
+    loginOtpStep,
+    suggestActivate,
+    error,
+    submitting,
+    submit,
+  };
 }

@@ -1,7 +1,7 @@
 import { apiRequest } from '@/shared/api/http';
 
 export type DueAction = 'SEND_BILL' | 'COLLECT' | 'PAY' | 'CONFIRM';
-export type DueParty = 'HUB' | 'VENDOR' | 'AGENT';
+export type DueParty = 'HUB' | 'VENDOR' | 'AGENT' | 'DRIVER';
 
 export type TownDueLine = {
   party: DueParty;

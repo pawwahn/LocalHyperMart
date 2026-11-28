@@ -19,5 +19,5 @@ public class OtpProperties {
      * When set (local/dev), password-reset OTP uses this fixed code instead of a random value.
      * Leave empty in production.
      */
-    private String fixedCode = "111111";
+    private String fixedCode;
 }

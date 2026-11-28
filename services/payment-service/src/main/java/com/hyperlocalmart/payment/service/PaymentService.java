@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hyperlocalmart.common.util.IndianMobilePhones;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.payment.client.HireDriverClient;
 import com.hyperlocalmart.payment.client.OrderClient;
 import com.hyperlocalmart.payment.config.PaymentProperties;
 import com.hyperlocalmart.payment.dto.request.ConfirmGatewayPaymentRequest;
@@ -57,6 +58,7 @@ public class PaymentService {
     private final PaymentWebhookLogRepository paymentWebhookLogRepository;
     private final RefundRepository refundRepository;
     private final OrderClient orderClient;
+    private final HireDriverClient hireDriverClient;
     private final PaymentOrderNotificationService paymentOrderNotificationService;
     private final PaymentProperties paymentProperties;
     private final RazorpayClient razorpayClient;
@@ -173,6 +175,69 @@ public class PaymentService {
         return toInitiateResponse(payment);
     }
 
+    /**
+     * Buyer paid at Razorpay but {@code /payments/confirm} or webhooks never updated our row — pull gateway state.
+     */
+    @Transactional
+    public boolean reconcileOrderFromGateway(UUID buyerId, UUID orderId) {
+        if (buyerId == null || orderId == null) {
+            return false;
+        }
+        BigDecimal captured = sumSuccessfulPaymentsForOrder(orderId);
+        if (captured != null && captured.signum() > 0) {
+            return true;
+        }
+        Payment payment = paymentRepository.findFirstByOrderIdAndStatusOrderByCreatedAtDesc(orderId, PaymentStatus.PENDING)
+                .orElse(null);
+        if (payment == null) {
+            return false;
+        }
+        if (!buyerId.equals(payment.getBuyerId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Payment does not belong to buyer");
+        }
+        PaymentGateway gateway = payment.getGateway() == null ? PaymentGateway.RAZORPAY : payment.getGateway();
+        if (gateway == PaymentGateway.CASHFREE) {
+            String orderIdGw = payment.getGatewayOrderId();
+            if (orderIdGw == null || orderIdGw.isBlank()) {
+                return false;
+            }
+            CashfreeClient.PaidOrder paid = cashfreeClient.requirePaid(orderIdGw);
+            markSuccess(payment, paid.paymentId());
+            return true;
+        }
+        if (gateway == PaymentGateway.PHONEPE) {
+            String orderIdGw = payment.getGatewayOrderId();
+            if (orderIdGw == null || orderIdGw.isBlank()) {
+                return false;
+            }
+            PhonePeClient.CompletedOrder paid = phonePeClient.requireCompleted(orderIdGw);
+            markSuccess(payment, paid.transactionId());
+            return true;
+        }
+        String gatewayOrderId = payment.getGatewayOrderId();
+        if (gatewayOrderId == null || gatewayOrderId.isBlank()) {
+            return false;
+        }
+        for (RazorpayPayment rp : razorpayClient.fetchPaymentsForOrder(gatewayOrderId)) {
+            if (!rp.isSuccessful()) {
+                continue;
+            }
+            if (membershipService.completeOnlineFromGateway(gatewayOrderId, rp.id())) {
+                Payment refreshed = paymentRepository.findByGatewayOrderId(gatewayOrderId).orElse(payment);
+                if (refreshed.getStatus() != PaymentStatus.SUCCESS) {
+                    markSuccess(refreshed, rp.id());
+                }
+                return true;
+            }
+            if (completeHireDriverSubscriptionFromGateway(gatewayOrderId, rp.id())) {
+                return true;
+            }
+            markSuccess(payment, rp.id());
+            return true;
+        }
+        return false;
+    }
+
     private PaymentResponse confirmCashfree(UUID buyerId, ConfirmGatewayPaymentRequest request) {
         String orderId = firstNonBlank(request.getGatewayOrderId(), request.getRazorpayOrderId());
         if (blank(orderId)) {
@@ -271,6 +336,9 @@ public class PaymentService {
                 if (membershipService.completeOnlineFromGateway(gatewayOrderId, gatewayPaymentId)) {
                     break;
                 }
+                if (completeHireDriverSubscriptionFromGateway(gatewayOrderId, gatewayPaymentId)) {
+                    break;
+                }
                 Payment payment = findPendingOrAny(gatewayOrderId);
                 if (payment != null) {
                     markSuccess(payment, gatewayPaymentId);
@@ -360,7 +428,8 @@ public class PaymentService {
                 RazorpayMaps.nestedString(payload, "data", "payment", "cfPaymentId"));
         String orderStatus = RazorpayMaps.nestedString(payload, "data", "order", "order_status");
         if (type.contains("SUCCESS") || "PAID".equalsIgnoreCase(orderStatus)) {
-            if (!membershipService.completeOnlineFromGateway(orderId, paymentId)) {
+            if (!membershipService.completeOnlineFromGateway(orderId, paymentId)
+                    && !completeHireDriverSubscriptionFromGateway(orderId, paymentId)) {
                 Payment payment = findPendingOrAny(orderId);
                 if (payment != null) {
                     markSuccess(payment, paymentId);
@@ -434,7 +503,8 @@ public class PaymentService {
                 payload.get("state") == null ? null : String.valueOf(payload.get("state")));
         String transactionId = RazorpayMaps.nestedString(payload, "payload", "paymentDetails", "0", "transactionId");
         if (event.contains("completed") || "COMPLETED".equalsIgnoreCase(state)) {
-            if (!membershipService.completeOnlineFromGateway(orderId, transactionId)) {
+            if (!membershipService.completeOnlineFromGateway(orderId, transactionId)
+                    && !completeHireDriverSubscriptionFromGateway(orderId, transactionId)) {
                 Payment payment = findPendingOrAny(orderId);
                 if (payment != null) {
                     markSuccess(payment, transactionId);
@@ -740,6 +810,17 @@ public class PaymentService {
                 .gatewayPaymentId(payment.getGatewayPaymentId())
                 .paidAt(payment.getPaidAt())
                 .build();
+    }
+
+    private boolean completeHireDriverSubscriptionFromGateway(String gatewayOrderId, String gatewayPaymentId) {
+        if (!hireDriverClient.completeSubscriptionFromGateway(gatewayOrderId, gatewayPaymentId)) {
+            return false;
+        }
+        Payment payment = findPendingOrAny(gatewayOrderId);
+        if (payment != null) {
+            markSuccess(payment, gatewayPaymentId);
+        }
+        return true;
     }
 
     private void markSuccess(Payment payment, String gatewayPaymentId) {

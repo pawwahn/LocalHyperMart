@@ -3,6 +3,7 @@ package com.hyperlocalmart.user.web;
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.user.dto.request.*;
 import com.hyperlocalmart.user.dto.response.AuthResponse;
+import com.hyperlocalmart.user.dto.response.LoginFlowResponse;
 import com.hyperlocalmart.user.dto.response.RegisterResponse;
 import com.hyperlocalmart.user.security.AuthUserPrincipal;
 import com.hyperlocalmart.user.service.AuthService;
@@ -29,11 +30,34 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest, "Registered successfully", response));
     }
 
+    @PostMapping("/phone-otp/request")
+    public ResponseEntity<ApiResponse<Void>> requestPhoneOtp(
+            @Valid @RequestBody PhoneOtpRequest request,
+            HttpServletRequest httpRequest) {
+        authService.requestPhoneOtp(request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, "OTP sent if eligible", null));
+    }
+
+    @PostMapping("/activate")
+    public ResponseEntity<ApiResponse<Void>> activateAccount(
+            @Valid @RequestBody ActivateAccountRequest request,
+            HttpServletRequest httpRequest) {
+        authService.activateAccount(request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Account activated", null));
+    }
+
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(
+    public ResponseEntity<ApiResponse<LoginFlowResponse>> login(
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, authService.login(request)));
+    }
+
+    @PostMapping("/login/verify-otp")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyLoginOtp(
+            @Valid @RequestBody VerifyLoginOtpRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, authService.verifyLoginOtp(request)));
     }
 
     @PostMapping("/refresh")

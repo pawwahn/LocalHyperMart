@@ -1,8 +1,11 @@
 import { apiRequest } from '@/shared/api/http';
 import type { AuthSession, PortalRole } from '@/shared/auth/session';
 import { resolveTownDisplayName } from '@/features/towns/api/townsApi';
+import { deliveryPortalRoles } from '../lib/portalRoles';
+import { resolveLoginFlow } from '../../../../../shared/auth/resolveLoginFlow';
+import { startLogin, verifyLoginOtp } from './loginOtpApi';
 
-type LoginApiResponse = {
+export type LoginApiResponse = {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
@@ -36,19 +39,41 @@ export const PILOT = {
   agentId: 'e1111111-1111-4111-8111-111111111111',
 } as const;
 
-export async function login(phone: string, password: string): Promise<AuthSession> {
-  const data = await apiRequest<LoginApiResponse>('/api/v1/auth/login', {
-    method: 'POST',
-    body: { phone, password },
-  });
+export async function loginWithPassword(
+  phone: string,
+  password: string,
+  loginChallengeId?: string,
+  otp?: string,
+): Promise<LoginApiResponse> {
+  if (loginChallengeId && otp) {
+    return verifyLoginOtp(loginChallengeId, otp);
+  }
+  const flow = resolveLoginFlow(await startLogin(phone, password));
+  if (flow.step === 'ACTIVATION_REQUIRED') {
+    throw new Error(flow.message ?? 'Activate your account with the SMS code first.');
+  }
+  if (flow.step === 'OTP_REQUIRED') {
+    throw Object.assign(new Error('OTP_REQUIRED'), { loginChallengeId: flow.loginChallengeId });
+  }
+  if (!flow.auth) {
+    throw new Error('Login failed');
+  }
+  return flow.auth;
+}
 
+/** Roles this delivery portal can open — used when the account has more than one hat. */
+export function portalRoleOptions(roles: string[]): PortalRole[] {
+  return deliveryPortalRoles(roles);
+}
+
+export async function buildDeliverySession(
+  data: LoginApiResponse,
+  phone: string,
+  portalRole: PortalRole,
+): Promise<AuthSession> {
   const roles = data.roles ?? [];
-  let portalRole: PortalRole | null = null;
-  if (roles.includes('HUB_ADMIN')) portalRole = 'HUB_ADMIN';
-  else if (roles.includes('DELIVERY_AGENT')) portalRole = 'DELIVERY_AGENT';
-
-  if (!portalRole) {
-    throw new Error('This portal is for hub admins and delivery agents only.');
+  if (!roles.includes(portalRole)) {
+    throw new Error('This account does not have the selected role.');
   }
 
   const session: AuthSession = {
@@ -68,7 +93,7 @@ export async function login(phone: string, password: string): Promise<AuthSessio
     session.hubId = me.hubId;
     session.townId = me.townId;
     if (me.hubName) session.hubName = me.hubName;
-  } else {
+  } else if (portalRole === 'DELIVERY_AGENT') {
     const me = await apiRequest<AgentMeDto>('/api/v1/delivery/agents/me', {
       token: data.accessToken,
     });
@@ -77,6 +102,12 @@ export async function login(phone: string, password: string): Promise<AuthSessio
     if (me.hubId) session.hubId = me.hubId;
     if (me.name?.trim()) session.agentName = me.name.trim();
     if (me.phone?.trim()) session.phone = me.phone.trim();
+  } else {
+    const me = await apiRequest<{ townId: string; displayName?: string }>('/api/v1/hire-drivers/me', {
+      token: data.accessToken,
+    });
+    session.townId = me.townId;
+    if (me.displayName?.trim()) session.agentName = me.displayName.trim();
   }
 
   if (session.townId) {
@@ -89,6 +120,40 @@ export async function login(phone: string, password: string): Promise<AuthSessio
   }
 
   return session;
+}
+
+export async function switchPortalRole(session: AuthSession, portalRole: PortalRole): Promise<AuthSession> {
+  const data: LoginApiResponse = {
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    expiresIn: session.expiresIn,
+    userId: session.userId,
+    roles: session.roles,
+  };
+  return buildDeliverySession(data, session.phone, portalRole);
+}
+
+/** Signs in; picks the only role automatically, or the preferred one when supplied. */
+export async function login(
+  phone: string,
+  password: string,
+  preferredPortalRole?: PortalRole,
+): Promise<AuthSession> {
+  const data = await loginWithPassword(phone, password);
+  const options = portalRoleOptions(data.roles ?? []);
+  if (options.length === 0) {
+    throw new Error('This portal is for hub admins, delivery agents, and hire drivers only.');
+  }
+  const portalRole =
+    preferredPortalRole && options.includes(preferredPortalRole)
+      ? preferredPortalRole
+      : options.length === 1
+        ? options[0]
+        : null;
+  if (!portalRole) {
+    throw new Error('MULTIPLE_PORTAL_ROLES');
+  }
+  return buildDeliverySession(data, phone, portalRole);
 }
 
 /** Backfill agent name for sessions saved before agentName was stored. */

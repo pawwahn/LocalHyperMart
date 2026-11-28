@@ -27,11 +27,14 @@ import { DiagnosticsPage } from '@/features/diagnostics/pages/DiagnosticsPage';
 import { FoodPage } from '@/features/food/pages/FoodPage';
 import { FoodHotelPage } from '@/features/food/pages/FoodHotelPage';
 import { DiagnosticsOrderPage } from '@/features/diagnostics/pages/DiagnosticsOrderPage';
+import { HireDriverPage } from '@/features/driver-hire/pages/HireDriverPage';
+import { HireDriverOrderPage } from '@/features/driver-hire/pages/HireDriverOrderPage';
 import { WalletProvider } from '@/features/shop/hooks/useWallet';
 import { ShopProvider } from '@/features/shop/hooks/useShop';
 import { BuyerAlertsProvider } from '@/features/shop/hooks/useBuyerAlerts';
 import { ScratchCardHost } from '@/features/shop/components/ScratchCardHost';
 import { NativeAppBridge } from '@hlm-native';
+import { BuyerPushBridge } from '@/shared/native/BuyerPushBridge';
 
 const BUYER_TAB_ROOTS = ['/shop', '/categories', '/cart', '/wallet', '/more'] as const;
 import { CookieNotice, LegalDocumentPage, OpenSourceNoticesPage } from '@hlm-legal';
@@ -64,6 +67,7 @@ export function AppRouter() {
               <BrowserRouter basename={routerBasename()}>
                 <ShopProvider>
                   <NativeAppBridge tabRoots={BUYER_TAB_ROOTS} />
+                  <BuyerPushBridge />
                   <Routes>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/shop" />} />
@@ -84,6 +88,8 @@ export function AppRouter() {
                     <Route path="/diagnostics" element={<DiagnosticsPage />} />
                     <Route path="/food" element={<FoodPage />} />
                     <Route path="/food/:vendorId" element={<FoodHotelPage />} />
+                    <Route path="/driver-hire/orders/:orderId" element={<HireDriverOrderPage />} />
+                    <Route path="/driver-hire" element={<HireDriverPage />} />
                     <Route path="/orders/:orderId" element={<OrderDetailPage />} />
                     <Route path="/alerts" element={<AlertsPage />} />
                     <Route path="/wallet" element={<WalletPage />} />

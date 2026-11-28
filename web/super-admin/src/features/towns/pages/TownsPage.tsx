@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
@@ -14,9 +15,7 @@ import {
   type GeoCountryVm,
   type TownVm,
 } from '../api/townsApi';
-import { getPlatformSettings } from '@/features/settings/api/settingsApi';
 import { TownAreaDialog } from '../components/TownAreaDialog';
-import { TownSettingsDialog } from '../components/TownSettingsDialog';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 
 type Filter = 'all' | 'enabled' | 'disabled';
@@ -30,6 +29,8 @@ function matchesQuery(haystack: string, query: string): boolean {
 }
 
 export function TownsPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { session } = useAuth();
   const { canWriteConfig } = usePlatformAdminAccess();
   const token = session?.accessToken ?? '';
@@ -53,13 +54,10 @@ export function TownsPage() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [areaTown, setAreaTown] = useState<TownVm | null>(null);
-  const [configTown, setConfigTown] = useState<TownVm | null>(null);
   const [pendingStatus, setPendingStatus] = useState<{ town: TownVm; next: 'ENABLED' | 'DISABLED' } | null>(null);
   const [historyTick, setHistoryTick] = useState(0);
   const [pageView, setPageView] = useState<'towns' | 'history'>('towns');
   const [historyTownId, setHistoryTownId] = useState('');
-  const [platformDeliveryFee, setPlatformDeliveryFee] = useState(40);
-
   const selectedCountry = useMemo(
     () => countries.find((c) => c.code === countryCode) ?? null,
     [countries, countryCode],
@@ -117,14 +115,9 @@ export function TownsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [townList, countryList, platform] = await Promise.all([
-        listTowns(token),
-        listCountries(token),
-        getPlatformSettings(token).catch(() => null),
-      ]);
+      const [townList, countryList] = await Promise.all([listTowns(token), listCountries(token)]);
       setTowns(townList);
       setCountries(countryList);
-      if (platform) setPlatformDeliveryFee(platform.deliveryFee);
       if (countryList.length > 0) {
         setCountryCode((prev) => (countryList.some((c) => c.code === prev) ? prev : countryList[0].code));
       }
@@ -140,11 +133,16 @@ export function TownsPage() {
   }, [reload]);
 
   useEffect(() => {
-    setConfigTown((prev) => {
-      if (!prev) return null;
-      return towns.find((t) => t.id === prev.id) ?? prev;
-    });
-  }, [towns]);
+    const fromSettings = (location.state as { notice?: string } | null)?.notice;
+    if (fromSettings) {
+      setNotice(fromSettings);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
+
+  function openTownSettings(town: TownVm) {
+    navigate(`/towns/${town.id}/settings`);
+  }
 
   useEffect(() => {
     if (!selectedCountry) return;
@@ -504,7 +502,7 @@ export function TownsPage() {
                           <button
                             type="button"
                             style={styles.townLink}
-                            onClick={() => setConfigTown(town)}
+                            onClick={() => openTownSettings(town)}
                           >
                             <strong style={styles.townName}>{town.displayName}</strong>
                           </button>
@@ -522,7 +520,7 @@ export function TownsPage() {
                             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAreaTown(town)}>
                               Area
                             </Button>
-                            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfigTown(town)}>
+                            <Button size="sm" variant="ghost" disabled={busy} onClick={() => openTownSettings(town)}>
                               Settings
                             </Button>
                           </div>
@@ -568,27 +566,6 @@ export function TownsPage() {
             setError(null);
             setHistoryTick((n) => n + 1);
           }}
-        />
-      ) : null}
-
-      {configTown ? (
-        <TownSettingsDialog
-          town={configTown}
-          token={token}
-          platformDeliveryFee={platformDeliveryFee}
-          readOnly={!canWriteConfig}
-          onClose={() => setConfigTown(null)}
-          onSaved={(message) => {
-            setNotice(message);
-            setError(null);
-            setHistoryTick((n) => n + 1);
-          }}
-          onRequestTownStatus={(next) => requestStatus(configTown, next)}
-          onTownUpdated={(updated) => {
-            setTowns((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-            setConfigTown(updated);
-          }}
-          townStatusBusy={busyId === configTown.id}
         />
       ) : null}
 

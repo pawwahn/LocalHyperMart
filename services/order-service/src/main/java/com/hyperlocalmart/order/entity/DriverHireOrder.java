@@ -1,0 +1,98 @@
+package com.hyperlocalmart.order.entity;
+
+import com.hyperlocalmart.common.domain.BaseAuditEntity;
+import com.hyperlocalmart.order.driverhire.DriverHireOrderStatus;
+import com.hyperlocalmart.order.driverhire.DriverHireTripType;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "driver_hire_orders")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class DriverHireOrder extends BaseAuditEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "order_number", nullable = false, unique = true, length = 24)
+    private String orderNumber;
+
+    @Column(name = "town_id", nullable = false)
+    private UUID townId;
+
+    @Column(name = "buyer_id", nullable = false)
+    private UUID buyerId;
+
+    @Column(name = "buyer_phone", nullable = false, length = 20)
+    private String buyerPhone;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 40)
+    private DriverHireOrderStatus status;
+
+    @Column(name = "payment_status", nullable = false, length = 24)
+    private String paymentStatus;
+
+    @Column(name = "platform_fee_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal platformFeeAmount;
+
+    @Column(name = "assigned_driver_user_id")
+    private UUID assignedDriverUserId;
+
+    @Column(name = "pickup_text", nullable = false, length = 500)
+    private String pickupText;
+
+    @Column(name = "drop_text", nullable = false, length = 500)
+    private String dropText;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "trip_type", nullable = false, length = 20)
+    @Builder.Default
+    private DriverHireTripType tripType = DriverHireTripType.ROUND_TRIP;
+
+    @Column(name = "trip_start_at", nullable = false)
+    private Instant tripStartAt;
+
+    @Column(name = "trip_end_at")
+    private Instant tripEndAt;
+
+    @Column(name = "return_at")
+    private Instant returnAt;
+
+    @Column(name = "acceptance_round", nullable = false)
+    @Builder.Default
+    private int acceptanceRound = 0;
+
+    @Column(name = "acceptance_round_limit", nullable = false)
+    @Builder.Default
+    private int acceptanceRoundLimit = 5;
+
+    @Column(name = "acceptance_deadline_at")
+    private Instant acceptanceDeadlineAt;
+
+    @Column(name = "acceptance_exhausted", nullable = false)
+    @Builder.Default
+    private boolean acceptanceExhausted = false;
+
+    @Column(name = "refund_credited", nullable = false)
+    @Builder.Default
+    private boolean refundCredited = false;
+
+    @Column(name = "placed_at", nullable = false)
+    private Instant placedAt;
+
+    @Column(name = "trip_started_at")
+    private Instant tripStartedAt;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
+}

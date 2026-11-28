@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -81,5 +82,80 @@ public class TownPlatformClient {
             return new BigDecimal(s.trim());
         }
         return BigDecimal.ZERO;
+    }
+
+    @Value
+    @Builder
+    public static class DriverHirePlatformConfig {
+        BigDecimal monthlySubscriptionAmount;
+        BigDecimal yearlySubscriptionAmount;
+        BigDecimal perRidePlatformFee;
+    }
+
+    public DriverHirePlatformConfig getDriverHirePlatform() {
+        try {
+            RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/platform/driver-hire")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return DriverHirePlatformConfig.builder()
+                        .monthlySubscriptionAmount(BigDecimal.ZERO)
+                        .yearlySubscriptionAmount(BigDecimal.ZERO)
+                        .perRidePlatformFee(BigDecimal.ZERO)
+                        .build();
+            }
+            Map<String, Object> data = response.getData();
+            return DriverHirePlatformConfig.builder()
+                    .monthlySubscriptionAmount(money(data.get("monthlySubscriptionAmount")))
+                    .yearlySubscriptionAmount(money(data.get("yearlySubscriptionAmount")))
+                    .perRidePlatformFee(money(data.get("perRidePlatformFee")))
+                    .build();
+        } catch (Exception ex) {
+            return DriverHirePlatformConfig.builder()
+                    .monthlySubscriptionAmount(BigDecimal.ZERO)
+                    .yearlySubscriptionAmount(BigDecimal.ZERO)
+                    .perRidePlatformFee(BigDecimal.ZERO)
+                    .build();
+        }
+    }
+
+    /** Town-configured driver subscription, with platform defaults when town leaves amount at zero. */
+    public DriverHirePlatformConfig resolveDriverSubscription(UUID townId) {
+        BigDecimal monthly = BigDecimal.ZERO;
+        BigDecimal yearly = BigDecimal.ZERO;
+        if (townId != null) {
+            try {
+                RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+                ApiResponse<Map<String, Object>> response = client.get()
+                        .uri("/api/v1/internal/towns/{townId}/driver-hire-subscription", townId)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+                if (response != null && response.getData() != null) {
+                    Map<String, Object> data = response.getData();
+                    monthly = money(data.get("monthlySubscriptionAmount"));
+                    yearly = money(data.get("yearlySubscriptionAmount"));
+                }
+            } catch (Exception ignored) {
+                // fall through to platform defaults
+            }
+        }
+        DriverHirePlatformConfig platform = getDriverHirePlatform();
+        if (monthly.compareTo(BigDecimal.ZERO) <= 0) {
+            monthly = platform.getMonthlySubscriptionAmount() != null
+                    ? platform.getMonthlySubscriptionAmount()
+                    : BigDecimal.ZERO;
+        }
+        if (yearly.compareTo(BigDecimal.ZERO) <= 0) {
+            yearly = platform.getYearlySubscriptionAmount() != null
+                    ? platform.getYearlySubscriptionAmount()
+                    : BigDecimal.ZERO;
+        }
+        return DriverHirePlatformConfig.builder()
+                .monthlySubscriptionAmount(monthly)
+                .yearlySubscriptionAmount(yearly)
+                .perRidePlatformFee(platform.getPerRidePlatformFee())
+                .build();
     }
 }

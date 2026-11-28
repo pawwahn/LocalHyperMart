@@ -11,6 +11,7 @@ import com.hyperlocalmart.user.dto.response.StaffUserResponse;
 import com.hyperlocalmart.user.dto.response.UserProfileResponse;
 import com.hyperlocalmart.user.entity.Role;
 import com.hyperlocalmart.user.entity.RoleName;
+import com.hyperlocalmart.user.entity.PhoneOtpPurpose;
 import com.hyperlocalmart.user.entity.User;
 import com.hyperlocalmart.user.entity.UserRole;
 import com.hyperlocalmart.user.entity.UserStatus;
@@ -36,6 +37,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PhoneOtpService phoneOtpService;
 
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
@@ -72,7 +74,7 @@ public class UserService {
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName().trim())
                 .lastName(blankToNull(request.getLastName()))
-                .status(UserStatus.ACTIVE)
+                .status(UserStatus.PENDING_PHONE)
                 .build();
 
         UserRole userRole = UserRole.builder()
@@ -82,6 +84,7 @@ public class UserService {
                 .build();
         user.getUserRoles().add(userRole);
         userRepository.save(user);
+        phoneOtpService.issueAndSend(user.getPhone(), PhoneOtpPurpose.ACTIVATE, null);
 
         return StaffUserResponse.builder()
                 .userId(user.getId())

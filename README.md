@@ -466,7 +466,7 @@ Install the above, then run `.\scripts\start-dev.ps1` — Flyway migrations run 
 | Item | Status |
 |---|---|
 | Real payment gateway (Razorpay/PhonePe) | Razorpay Standard Checkout + webhook HMAC; PhonePe still stub |
-| Real SMS (MSG91) | Logs to `notification_logs` only |
+| Real SMS | SMSGatewayHub + DLT when `HLM_SMS_ENABLED=true` (driver-hire trip OTP first); else logs to `notification_logs` only |
 | Push notifications (FCM) | Not started |
 | Kafka domain events | Config present, not wired |
 | Redis (gateway rate limit, optional catalog browse cache) | Opt-in: `HLM_GATEWAY_RATE_LIMIT=true`; catalog `spring.profiles.include=redis-cache` |
