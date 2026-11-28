@@ -27,6 +27,18 @@ function shortPlace(place: string | null | undefined): string | null {
   return cleaned || place;
 }
 
+/** All-caps legal names from KYC → title case for the header. */
+function formatPersonName(raw: string): string {
+  const t = raw.trim();
+  if (!t) return t;
+  if (t === t.toUpperCase() && /[A-Z]/.test(t)) {
+    return t
+      .toLowerCase()
+      .replace(/(^|[\s'-])(\w)/g, (_, sep, ch: string) => `${sep}${ch.toUpperCase()}`);
+  }
+  return t;
+}
+
 export function PortalShell({ title, subtitle, children, onRefresh, footerNav, dense = false }: Props) {
   const { session, setSession, logout } = useAuth();
   const navigate = useNavigate();
@@ -66,11 +78,16 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
   const placeShort = shortPlace(placeLabel);
   const phone = session?.phone ?? '—';
   const agentName = session?.agentName?.trim();
+  const personName = agentName ? formatPersonName(agentName) : null;
   const isAgent = session?.portalRole === 'DELIVERY_AGENT';
   const isHireDriver = session?.portalRole === 'HIRE_DRIVER';
 
-  const identityHighlight = (isAgent || isHireDriver) && agentName ? agentName : roleLabel;
-  const identityParts = [identityHighlight, placeLabel, phone].filter(Boolean);
+  const titleNorm = title.trim().toLowerCase();
+  const nameAlreadyInTitle =
+    Boolean(personName) && titleNorm === personName!.toLowerCase();
+
+  const showPersonInMeta = (isAgent || isHireDriver) && personName && !nameAlreadyInTitle;
+  const identityParts = [showPersonInMeta ? personName : null, placeLabel, phone].filter(Boolean);
   const identityTitle = identityParts.join(' · ');
 
   const identityText = identityTitle.toLowerCase();
@@ -118,7 +135,7 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
           <div style={styles.appBarTop}>
             <div style={styles.appBarTitleBlock}>
               <BrandMark variant="compact" fallbackName="KoyaKart" />
-              <h1 style={styles.appBarTitle}>{title}</h1>
+              <h1 style={styles.appBarTitle}>{nameAlreadyInTitle && personName ? personName : title}</h1>
             </div>
             <div style={styles.appBarActions}>
               {roleSwitch}
@@ -134,7 +151,11 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
             </div>
           </div>
           <p style={styles.appBarMeta} title={identityTitle}>
-            <span style={styles.identityRoleMobile}>{identityHighlight}</span>
+            {showPersonInMeta ? (
+              <span style={styles.identityRoleMobile}>{personName}</span>
+            ) : (
+              <span style={styles.identityRoleMobile}>{roleLabel}</span>
+            )}
             {placeShort ? <span> · {placeShort}</span> : null}
             <span> · {phone}</span>
           </p>
@@ -148,11 +169,19 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
         <header style={dense ? styles.headerDense : styles.header}>
           <div style={styles.headerText}>
             <BrandMark variant="compact" subtitle="Delivery" fallbackName="KoyaKart" />
-            <h1 style={dense ? styles.titleDense : styles.title}>{title}</h1>
-            <p style={dense ? styles.subDense : styles.sub} title={identityTitle}>
-              <span style={dense ? styles.identityRoleDense : styles.identityRole}>{identityHighlight}</span>
-              {placeLabel ? <span> · {placeLabel}</span> : null}
-              <span> · {phone}</span>
+            <h1 style={dense ? styles.titleDense : styles.title}>
+              {nameAlreadyInTitle && personName ? personName : title}
+            </h1>
+            <p style={dense ? styles.identityMeta : styles.sub} title={identityTitle}>
+              {showPersonInMeta ? (
+                <span style={dense ? styles.identityRoleDense : styles.identityRole}>{personName}</span>
+              ) : (
+                <span style={dense ? styles.identityRoleDense : styles.identityRole}>{roleLabel}</span>
+              )}
+              {placeLabel ? <span style={styles.identitySep}>·</span> : null}
+              {placeLabel ? <span>{placeShort || placeLabel}</span> : null}
+              <span style={styles.identitySep}>·</span>
+              <span style={styles.identityPhone}>{phone}</span>
             </p>
             {showSubtitle ? (
               <p style={dense ? styles.flowChip : styles.context} title={subtitleTrimmed}>
@@ -391,6 +420,19 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 600,
     lineHeight: 1.25,
   },
+  identityMeta: {
+    margin: '0.28rem 0 0',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '0.2rem 0.35rem',
+    color: 'var(--text-muted)',
+    fontSize: '0.78rem',
+    fontWeight: 600,
+    lineHeight: 1.3,
+  },
+  identitySep: { color: 'var(--border)', fontWeight: 500, userSelect: 'none' },
+  identityPhone: { fontVariantNumeric: 'tabular-nums', letterSpacing: '0.02em' },
   identityRole: {
     color: 'var(--accent)',
     fontWeight: 800,

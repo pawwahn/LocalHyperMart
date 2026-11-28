@@ -231,12 +231,13 @@ export function DriverConfigPage() {
               <span style={styles.previewRating}>{stars(me?.displayRating)}</span>
             </div>
           </div>
+          {rates.experienceNotes.trim() ? (
+            <p style={styles.previewNotes}>{rates.experienceNotes.trim().slice(0, 120)}</p>
+          ) : null}
           <div style={styles.previewTableWrap}>
             <table style={styles.previewTable}>
               <thead>
                 <tr>
-                  <th style={styles.th}>Driver</th>
-                  <th style={styles.th}>Rating</th>
                   <th style={styles.th}>24h</th>
                   <th style={styles.th}>12h</th>
                   <th style={styles.th}>6h</th>
@@ -250,13 +251,6 @@ export function DriverConfigPage() {
               </thead>
               <tbody>
                 <tr>
-                  <td style={styles.td}>
-                    <strong>{displayName}</strong>
-                    {rates.experienceNotes.trim() ? (
-                      <div style={styles.notePreview}>{rates.experienceNotes.trim().slice(0, 48)}</div>
-                    ) : null}
-                  </td>
-                  <td style={styles.td}>{stars(me?.displayRating)}</td>
                   <td style={styles.tdMoney}>{moneyDisplay(rates.ratePerDay)}</td>
                   <td style={styles.tdMoney}>{moneyDisplay(rates.ratePer12Hours)}</td>
                   <td style={styles.tdMoney}>{moneyDisplay(rates.ratePer6Hours)}</td>
@@ -270,7 +264,9 @@ export function DriverConfigPage() {
               </tbody>
             </table>
           </div>
-          <p style={styles.previewMeta}>Updates here as you type — table layout matches the buyer hire screen.</p>
+          <p style={styles.previewMeta}>
+            Rates below — name and rating are in the card above, like buyers see in the list header.
+          </p>
         </section>
         </div>
 
@@ -488,6 +484,12 @@ const styles: Record<string, CSSProperties> = {
   previewHeroText: { display: 'grid', gap: '0.05rem', minWidth: 0 },
   previewName: { fontSize: '0.88rem', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   previewRating: { fontSize: '0.78rem', fontWeight: 700, color: '#b45309' },
+  previewNotes: {
+    margin: '0.35rem 0 0',
+    fontSize: '0.74rem',
+    color: 'var(--text-muted)',
+    lineHeight: 1.35,
+  },
   previewMeta: { margin: 0, fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.35 },
   previewTableWrap: {
     overflowX: 'auto',
@@ -522,7 +524,6 @@ const styles: Record<string, CSSProperties> = {
     color: 'var(--accent-hover)',
     whiteSpace: 'nowrap',
   },
-  notePreview: { fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.1rem', lineHeight: 1.3 },
   form: { display: 'grid', gap: '0.5rem' },
   sectionTitle: { margin: 0, fontSize: '0.9rem', fontWeight: 800, letterSpacing: '-0.01em' },
   moneyGrid: {

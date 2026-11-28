@@ -249,9 +249,6 @@ export function LoginPage() {
                   <button type="button" style={styles.linkBtn} onClick={() => setMode('activate')}>
                     New login from hub? Activate phone
                   </button>
-                  <p style={styles.hint}>
-                    Hire drivers can register below; admin approves KYC before going online.
-                  </p>
                 </>
               )}
             </>
@@ -415,7 +412,6 @@ const styles: Record<string, CSSProperties> = {
   },
   title: { margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.55rem', fontWeight: 800 },
   sub: { margin: 0, color: 'var(--text-muted)' },
-  hint: { margin: 0, color: 'var(--text-muted)', fontSize: '0.8rem' },
   otpRow: {
     display: 'grid',
     gridTemplateColumns: 'minmax(0, 1fr) auto',

@@ -237,7 +237,15 @@ export function DriverHomePage() {
   }
 
   return (
-    <DriverShell title={me?.displayName ?? 'Driver'} subtitle="Trip invites & going online" onRefresh={() => void reload()}>
+    <DriverShell
+      title="Home"
+      subtitle={
+        me?.displayName?.trim()
+          ? `Welcome back — trip invites & going online`
+          : 'Trip invites & going online'
+      }
+      onRefresh={() => void reload()}
+    >
       <style>{TRIP_CARD_CSS}</style>
       <div style={styles.page}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
