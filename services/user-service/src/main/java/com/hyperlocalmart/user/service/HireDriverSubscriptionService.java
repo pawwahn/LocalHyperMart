@@ -8,6 +8,7 @@ import com.hyperlocalmart.user.client.TownPlatformClient;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPaidRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPurchaseRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionLedgerRow;
+import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionHistoryItem;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
 import com.hyperlocalmart.user.entity.HireDriverProfile;
 import com.hyperlocalmart.user.entity.HireDriverSubscriptionPurchase;
@@ -99,6 +100,23 @@ public class HireDriverSubscriptionService {
                 .createdAt(purchase.getCreatedAt())
                 .payment(payment)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<HireDriverSubscriptionHistoryItem> listHistory(UUID userId, int limit) {
+        int cap = Math.min(Math.max(limit, 1), 50);
+        return purchaseRepository
+                .findByUserIdOrderByCreatedAtDesc(userId, org.springframework.data.domain.PageRequest.of(0, cap))
+                .stream()
+                .map(p -> HireDriverSubscriptionHistoryItem.builder()
+                        .purchaseId(p.getId())
+                        .plan(p.getPlan())
+                        .amount(p.getAmount())
+                        .status(p.getStatus())
+                        .createdAt(p.getCreatedAt())
+                        .paidAt(p.getPaidAt())
+                        .build())
+                .toList();
     }
 
     @Transactional(readOnly = true)

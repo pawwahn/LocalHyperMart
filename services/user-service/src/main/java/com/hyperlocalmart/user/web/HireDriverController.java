@@ -11,6 +11,7 @@ import com.hyperlocalmart.user.service.HireDriverTownRequestService;
 import com.hyperlocalmart.user.dto.request.HireDriverPerRideFeeAckRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPurchaseRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
+import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionHistoryItem;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
 import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
 import com.hyperlocalmart.user.security.AuthUserPrincipal;
@@ -26,6 +27,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -146,5 +148,15 @@ public class HireDriverController {
         HireDriverRoleAuth.requireHireDriver(principal);
         return ResponseEntity.ok(ApiResponses.ok(
                 httpRequest, subscriptionService.getPurchase(principal.getUserId(), purchaseId)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me/subscription/history")
+    public ResponseEntity<ApiResponse<List<HireDriverSubscriptionHistoryItem>>> subscriptionHistory(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam(defaultValue = "20") int limit,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, subscriptionService.listHistory(principal.getUserId(), limit)));
     }
 }

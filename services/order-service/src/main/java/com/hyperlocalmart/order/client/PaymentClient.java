@@ -16,10 +16,12 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -191,6 +193,38 @@ public class PaymentClient implements SuccessfulOnlineTotalLookup {
             throw new IllegalStateException("Wallet credit failed");
         }
         return response.getData().balance();
+    }
+
+    public record DriverHirePerRideFeeSnapshot(BigDecimal amount, Instant recordedAt, boolean billed) {}
+
+    public Optional<DriverHirePerRideFeeSnapshot> findDriverHirePerRideFee(UUID orderId) {
+        if (orderId == null) {
+            return Optional.empty();
+        }
+        RestClient client = restClients.forBaseUrl(paymentServiceProperties.getBaseUrl());
+        try {
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/payments/driver-hire/per-ride-fee/order/{orderId}", orderId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return Optional.empty();
+            }
+            Map<String, Object> data = response.getData();
+            Object amount = data.get("amount");
+            Object recordedAt = data.get("recordedAt");
+            Object billed = data.get("billedToDriver");
+            if (amount == null) {
+                return Optional.empty();
+            }
+            BigDecimal fee = amount instanceof BigDecimal b ? b : new BigDecimal(amount.toString());
+            Instant at = recordedAt instanceof Instant i ? i : (recordedAt != null ? Instant.parse(recordedAt.toString()) : null);
+            boolean billedFlag = billed instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(billed));
+            return Optional.of(new DriverHirePerRideFeeSnapshot(fee, at, billedFlag));
+        } catch (RuntimeException ex) {
+            log.debug("Driver hire per-ride fee lookup failed for {}: {}", orderId, ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     public void recordDriverHirePerRideFee(

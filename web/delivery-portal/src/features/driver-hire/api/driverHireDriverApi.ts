@@ -50,6 +50,26 @@ export type DriverHireTrip = {
   platformFeeAmount: number;
   estimatedFareAmount?: number | null;
   completedAt?: string | null;
+  driverPerRidePlatformFee?: number | null;
+  driverPerRidePlatformFeeAt?: string | null;
+  driverPerRidePlatformFeeBilled?: boolean | null;
+};
+
+export type DriverTripPlatformFeeRow = {
+  orderId: string;
+  orderNumber: string;
+  amount: number;
+  recordedAt: string;
+  billedToDriver: boolean;
+};
+
+export type DriverSubscriptionPaymentRow = {
+  purchaseId: string;
+  plan: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  paidAt?: string | null;
 };
 
 export async function requestDriverRegisterOtp(phone: string): Promise<void> {
@@ -181,6 +201,59 @@ export async function fetchTrips(token: string) {
 export async function fetchTripHistory(token: string, limit = 30) {
   const q = new URLSearchParams({ limit: String(limit) });
   return apiRequest<DriverHireTrip[]>(`/api/v1/orders/driver-hire/driver/trips/history?${q}`, { token });
+}
+
+export async function fetchDriverTripPlatformFees(token: string, limit = 50) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  return apiRequest<DriverTripPlatformFeeRow[]>(`/api/v1/payments/driver-hire/me/trip-fees?${q}`, { token });
+}
+
+export type DriverTripFeeBillLine = {
+  id: string;
+  orderId?: string | null;
+  orderNumber?: string | null;
+  lineType: string;
+  amount: number;
+  description?: string | null;
+};
+
+export type DriverTripFeeBill = {
+  id: string;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  netAmount: number;
+  status: string;
+  serviceInvoiceNumber?: string | null;
+  billSentAt?: string | null;
+  vendorPaidAt?: string | null;
+  vendorPaymentMethod?: string | null;
+  vendorPaymentReference?: string | null;
+  vendorPaymentNotes?: string | null;
+  vendorPaymentRejectedAt?: string | null;
+  vendorPaymentRejectReason?: string | null;
+  lines?: DriverTripFeeBillLine[] | null;
+};
+
+export async function fetchDriverTripFeeBills(token: string): Promise<DriverTripFeeBill[]> {
+  const data = await apiRequest<{ items?: DriverTripFeeBill[] }>('/api/v1/payments/driver-hire/me/bills', { token });
+  return data?.items ?? [];
+}
+
+export async function payDriverTripFeeBill(
+  token: string,
+  settlementId: string,
+  input: { payoutMethod: string; transactionReference: string; transactionNotes?: string },
+): Promise<DriverTripFeeBill> {
+  return apiRequest<DriverTripFeeBill>(`/api/v1/payments/driver-hire/me/bills/${settlementId}/pay`, {
+    method: 'POST',
+    token,
+    body: input,
+  });
+}
+
+export async function fetchDriverSubscriptionHistory(token: string, limit = 20) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  return apiRequest<DriverSubscriptionPaymentRow[]>(`/api/v1/hire-drivers/me/subscription/history?${q}`, { token });
 }
 
 export async function fetchDriverTrip(token: string, orderId: string) {

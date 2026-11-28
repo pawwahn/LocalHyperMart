@@ -400,6 +400,10 @@ export function LoginPage() {
               accepted={f.acceptedTerms}
               onAcceptedChange={f.setAcceptedTerms}
               onVersion={f.setLegalVersion}
+              legalBackTo="/login"
+              onLegalLinkClick={f.stampRegisterFlow}
+              termsRead={f.termsRead}
+              onTermsReadChange={f.setTermsRead}
             />
           ) : null}
 
@@ -477,11 +481,7 @@ export function LoginPage() {
                 Have an account? Sign in
               </button>
             )}
-            {register ? (
-              <button type="button" style={styles.linkBtn} onClick={() => f.setMode('login')}>
-                Have an account? Sign in
-              </button>
-            ) : login ? (
+            {login ? (
               <button
                 type="button"
                 style={styles.linkBtn}

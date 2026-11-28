@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -176,6 +176,10 @@ export function HireDriverOrderPage() {
 
   return (
     <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
+      <div style={customerRoleStrip} role="status">
+        <span style={customerRolePill}>Customer app</span>
+        <span style={customerRoleHint}>You booked the driver — show OTP codes from this screen only.</span>
+      </div>
       {error ? <p style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{error}</p> : null}
       {!order ? (
         <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Loading your booking…</p>
@@ -215,6 +219,39 @@ export function HireDriverOrderPage() {
 }
 
 const YELLOW = '#FFD100';
+
+const customerRoleStrip: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '0.35rem 0.5rem',
+  marginBottom: '0.5rem',
+  padding: '0.38rem 0.5rem',
+  borderRadius: 12,
+  background: 'color-mix(in srgb, #2563eb 10%, var(--bg-elevated))',
+  border: '1px solid color-mix(in srgb, #2563eb 28%, var(--border))',
+};
+
+const customerRolePill: CSSProperties = {
+  fontSize: '0.58rem',
+  fontWeight: 900,
+  letterSpacing: '0.06em',
+  textTransform: 'uppercase',
+  padding: '0.2rem 0.42rem',
+  borderRadius: 999,
+  background: 'color-mix(in srgb, #2563eb 18%, var(--bg-elevated))',
+  color: '#1d4ed8',
+  border: '1px solid color-mix(in srgb, #2563eb 35%, transparent)',
+  flexShrink: 0,
+};
+
+const customerRoleHint: CSSProperties = {
+  fontSize: '0.68rem',
+  fontWeight: 650,
+  color: '#1e40af',
+  lineHeight: 1.35,
+  minWidth: 0,
+};
 
 function formatRupee(amount?: number | null): string {
   const n = Number(amount ?? 0);
@@ -285,7 +322,9 @@ function OrderStatusCard({
         </span>
       </div>
 
-      {order.estimatedFareAmount != null && order.estimatedFareAmount > 0 ? (
+      {order.status === 'COMPLETED' &&
+      order.estimatedFareAmount != null &&
+      order.estimatedFareAmount > 0 ? (
         <div
           style={{
             padding: '0.45rem 0.5rem',
@@ -355,9 +394,9 @@ function OrderStatusCard({
             gap: '0.35rem',
           }}
         >
-          <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800 }}>End-trip OTP</p>
+          <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800 }}>Your end-trip OTP (give to driver)</p>
           <p style={{ margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' }}>
-            When you reach your destination, share this code so the driver can close the trip.
+            Same as start: you show this code; the driver enters it in the driver app.
           </p>
           {tripEndOtp ? (
             <p
@@ -410,9 +449,9 @@ function OrderStatusCard({
             gap: '0.35rem',
           }}
         >
-          <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800 }}>Trip start OTP</p>
+          <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 800 }}>Your trip start OTP (give to driver)</p>
           <p style={{ margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' }}>
-            When your driver arrives, share this code with them. SMS will work after your DLT template is approved.
+            Read this code aloud — the driver types it in their driver app, not here.
           </p>
           {tripOtp ? (
             <p

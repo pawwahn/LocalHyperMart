@@ -204,10 +204,34 @@ function actionLabel(line: TownDueLine): string {
 
 function sendBillButtonLabel(line: TownDueLine): string {
   if (line.action !== 'SEND_BILL') return actionLabel(line);
+  if (line.party === 'DRIVER') return 'Send bill';
   if (isSubscription(line)) return 'Send bill';
   if (line.party === 'VENDOR' && line.commission != null) return 'Send bill';
   if (line.party === 'HUB') return 'Send bill';
   return 'Send bill';
+}
+
+function isDriverTripFeeLine(line: TownDueLine): boolean {
+  return line.party === 'DRIVER';
+}
+
+function canRecordDriverTripFee(line: TownDueLine): boolean {
+  return isDriverTripFeeLine(line) && line.action === 'COLLECT' && Boolean(line.settlementId);
+}
+
+/** Vendor portal bills + driver trip fees: one primary control (Send → Sent/Record → Confirm). */
+function usesSingleSettlementBillButton(line: TownDueLine, canSend: boolean): boolean {
+  if (line.party === 'DRIVER') {
+    return line.action === 'SEND_BILL' || line.action === 'COLLECT' || line.action === 'CONFIRM';
+  }
+  if (line.party !== 'VENDOR' || line.action === 'PAY') return false;
+  if (isSubscription(line)) {
+    return line.action === 'SEND_BILL' || line.action === 'COLLECT' || line.action === 'CONFIRM';
+  }
+  if (line.settlementId && (line.action === 'SEND_BILL' || line.action === 'COLLECT' || line.action === 'CONFIRM')) {
+    return true;
+  }
+  return line.action === 'SEND_BILL' && canSend;
 }
 
 function isHubFranchiseSend(line: TownDueLine): boolean {
@@ -526,6 +550,10 @@ export function TownDuesPage() {
     setPay({ line, who, townId: townIdForLine });
   }
 
+  function openRecordDriverTripFee(line: TownDueLine, who: string, townIdForLine: string) {
+    openPay(line, who, townIdForLine);
+  }
+
   function payerWord(party: DueParty): string {
     if (party === 'HUB') return 'hub';
     if (party === 'AGENT') return 'agent';
@@ -669,6 +697,16 @@ export function TownDuesPage() {
           transactionReference: reference,
           transactionNotes: notes,
         });
+        if (isDriverTripFeeLine(line) && line.action === 'COLLECT') {
+          setNotice(
+            `Recorded ${money(saved.netAmount)} trip fee from ${pay.who} · ${saved.payoutMethod || payMethod} · ref ${
+              saved.transactionReference || reference
+            }`,
+          );
+          setPay(null);
+          await loadDues();
+          return;
+        }
       } else if (line.party === 'VENDOR') {
         const candidates = await fetchSettlementCandidates(token, {
           townId: pay.townId,
@@ -1039,7 +1077,70 @@ export function TownDuesPage() {
                     </td>
                     <td className="dues-td dues-col-do">
                       <div className="dues-do-stack">
-                        {canConfirm(line) ? (
+                        {usesSingleSettlementBillButton(line, canSendBill(line)) ? (
+                          line.action === 'CONFIRM' && canConfirm(line) ? (
+                            <button
+                              type="button"
+                              className="dues-action CONFIRM"
+                              disabled={saving || !canMoveMoney}
+                              title={canMoveMoney ? 'They reported payment — confirm or reject' : 'Super admin only'}
+                              onClick={() => {
+                                setComment('');
+                                setConfirmBankPaidOn(defaultBankPaidOn({}));
+                                setAsk({ line, who: partyName(line) });
+                              }}
+                            >
+                              Paid — confirm?
+                            </button>
+                          ) : line.action === 'SEND_BILL' && canSendBill(line) ? (
+                            <button
+                              type="button"
+                              className="dues-action SEND_BILL"
+                              disabled={saving || !canIssueBills}
+                              onClick={() => {
+                                setError(null);
+                                setBillSend({ line, who: partyName(line), townId: town.townId });
+                              }}
+                            >
+                              Send bill
+                            </button>
+                          ) : line.action === 'COLLECT' && canRecordDriverTripFee(line) ? (
+                            <button
+                              type="button"
+                              className="dues-action COLLECT"
+                              disabled={saving || !canMoveMoney}
+                              title={
+                                canMoveMoney
+                                  ? 'Driver has not reported payment in the app — use this if they paid you offline (cash/UPI to you)'
+                                  : 'Super admin only'
+                              }
+                              onClick={() => openRecordDriverTripFee(line, partyName(line), town.townId)}
+                            >
+                              Record paid
+                            </button>
+                          ) : line.action === 'COLLECT' ? (
+                            <>
+                              <span
+                                className="dues-action-static dues-status-bill-sent"
+                                title="Bill already sent — waiting for them to pay in their portal"
+                              >
+                                Sent
+                              </span>
+                              {canCollect(line) ? (
+                                <button
+                                  type="button"
+                                  className="dues-action-link"
+                                  disabled={saving || !canMoveMoney}
+                                  onClick={() => openCollectWorkspace(line, town.townId)}
+                                >
+                                  Open payouts
+                                </button>
+                              ) : null}
+                            </>
+                          ) : (
+                            <span className={`dues-action ${line.action}`}>{actionLabel(line)}</span>
+                          )
+                        ) : canConfirm(line) ? (
                           <button
                             type="button"
                             className="dues-action CONFIRM"
@@ -1207,7 +1308,7 @@ export function TownDuesPage() {
       />
       <ConfirmDialog
         open={billSend != null}
-        title="Send bill to shop?"
+        title={billSend?.line.party === 'DRIVER' ? 'Send trip fee bill to driver?' : 'Send bill to shop?'}
         description={
           billSend ? (
             <div style={styles.dlgBody}>
@@ -1220,7 +1321,14 @@ export function TownDuesPage() {
                 <span>Period</span>
                 <strong>{period(billSend.line)}</strong>
               </div>
-              {billSend.line.itemCount > 0 ? (
+              {billSend.line.party === 'DRIVER' ? (
+                <div style={styles.dlgRow}>
+                  <span>Trips</span>
+                  <strong>
+                    {billSend.line.itemCount} trip{billSend.line.itemCount === 1 ? '' : 's'}
+                  </strong>
+                </div>
+              ) : billSend.line.itemCount > 0 ? (
                 <div style={styles.dlgRow}>
                   <span>Items</span>
                   <strong>
@@ -1229,7 +1337,9 @@ export function TownDuesPage() {
                 </div>
               ) : null}
               <p style={styles.dlgNote}>
-                Same as Payouts: the shop gets the bill in their portal, pays KoyaKart, and you confirm payment under Confirm when they submit the UTR.
+                {billSend.line.party === 'DRIVER'
+                  ? 'Creates the driver trip fee bill. After you send it, this row shows Bill sent and Record payment when the driver pays you.'
+                  : 'Same as Payouts: the shop gets the bill in their portal, pays KoyaKart, and you confirm payment under Confirm when they submit the UTR.'}
               </p>
             </div>
           ) : (
@@ -1280,7 +1390,11 @@ export function TownDuesPage() {
       />
       <ConfirmDialog
         open={pay != null}
-        title="Pay from KoyaKart?"
+        title={
+          pay?.line.party === 'DRIVER' && pay.line.action === 'COLLECT'
+            ? 'Record trip fee from driver?'
+            : 'Pay from KoyaKart?'
+        }
         description={
           pay ? (
             <div style={styles.dlgBody}>
@@ -1327,14 +1441,20 @@ export function TownDuesPage() {
                 />
               </label>
               <p style={styles.dlgNote}>
-                This records the payout in accounts, the audit log, and money transactions.
+                {pay.line.party === 'DRIVER' && pay.line.action === 'COLLECT'
+                  ? 'Records that KoyaKart received this trip fee from the driver (UTR / reference for your books).'
+                  : 'This records the payout in accounts, the audit log, and money transactions.'}
               </p>
             </div>
           ) : (
             ''
           )
         }
-        confirmLabel={`Pay ${pay ? money(pay.line.amount) : ''}`}
+        confirmLabel={
+          pay?.line.party === 'DRIVER' && pay.line.action === 'COLLECT'
+            ? `Record · ${pay ? money(pay.line.amount) : ''}`
+            : `Pay ${pay ? money(pay.line.amount) : ''}`
+        }
         cancelLabel="Cancel"
         danger={false}
         busy={saving}
@@ -1564,6 +1684,40 @@ button.dues-action.CONFIRM:disabled, button.dues-action.PAY:disabled, button.due
 .dues-action.REMOVE { color: #991b1b; border-color: #fecaca; background: linear-gradient(180deg, #fff, #fef2f2); }
 .dues-action.SEND_BILL { color: #c2410c; border-color: #fdba74; background: linear-gradient(180deg, #fff, #fff7ed); }
 .dues-action.COLLECT { color: #15803d; border-color: #86efac; background: linear-gradient(180deg, #fff, #f0fdf4); }
+.dues-action-static {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0.22rem 0.45rem;
+  border-radius: 8px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: default;
+  user-select: none;
+  white-space: nowrap;
+}
+.dues-status-bill-sent {
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  background: linear-gradient(180deg, #fff, #f1f5f9);
+}
+.dues-action-link {
+  border: none;
+  background: none;
+  padding: 0.12rem 0;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  text-align: left;
+}
+.dues-action-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .dues-action.PAY { color: #b91c1c; border-color: #fecaca; background: linear-gradient(180deg, #fff, #fef2f2); }
 .dues-action.CONFIRM { color: #1d4ed8; border-color: #bfdbfe; background: linear-gradient(180deg, #fff, #eff6ff); }
 

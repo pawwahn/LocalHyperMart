@@ -16,7 +16,7 @@ import {
   type CategoryView,
 } from '../api/shopApi';
 import { CategoryTile } from '../components/CategoryTile';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { getPublicPlatformSettings } from '@/features/auth/api/platformSettingsApi';
 import { DeliveryHero } from '../components/DeliveryHero';
@@ -102,6 +102,7 @@ function sortParams(sort: ItemSort): { sort: string; dir: string } {
 
 export function ShopPage({ browseOnly = false }: Props) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { isAuthenticated, session } = useAuth();
   const {
     townId,
@@ -546,9 +547,18 @@ export function ShopPage({ browseOnly = false }: Props) {
     setCategoryName('');
     setQuery('');
     setDebouncedQuery('');
+    setOffersOnly(false);
     setCatalogLoading(false);
     setProducts([]);
   }
+
+  useEffect(() => {
+    const reset = (location.state as { shopHomeReset?: boolean } | null)?.shopHomeReset;
+    if (!reset) return;
+    goHome();
+    navigate(location.pathname, { replace: true, state: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when Home tab stamps state
+  }, [location.state, location.pathname, navigate]);
 
   function openCategory(cat: CategoryView) {
     fetchGenRef.current += 1;

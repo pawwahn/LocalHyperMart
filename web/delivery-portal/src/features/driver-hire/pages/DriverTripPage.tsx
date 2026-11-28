@@ -263,12 +263,107 @@ const PAGE_CSS = `
   }
 
   .hlm-dtrip-flow-title {
-    margin: 0 0 0.35rem;
+    margin: 0;
     font-size: 0.68rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--text-muted);
+  }
+
+  .hlm-dtrip-flow-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    margin-bottom: 0.45rem;
+  }
+
+  .hlm-dtrip-milestones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.28rem;
+    width: 100%;
+    margin-bottom: 0.15rem;
+  }
+
+  .hlm-dtrip-pill {
+    font-size: 0.58rem;
+    font-weight: 800;
+    padding: 0.22rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-muted);
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .hlm-dtrip-pill--done {
+    background: color-mix(in srgb, #22c55e 12%, var(--bg-elevated));
+    color: #15803d;
+    border-color: color-mix(in srgb, #22c55e 30%, var(--border));
+  }
+
+  .hlm-dtrip-pill--current {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+    color: var(--accent-hover);
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  .hlm-dtrip-flow--focus {
+    padding: 0.65rem 0.7rem 0.7rem;
+    background: linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--accent) 8%, var(--bg-elevated)),
+      var(--bg-elevated) 45%
+    );
+    border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+  }
+
+  .hlm-dtrip-focus-card {
+    display: grid;
+    gap: 0.55rem;
+    padding: 0.15rem 0 0;
+  }
+
+  .hlm-dtrip-focus-title {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .hlm-dtrip-focus-hint {
+    margin: 0.15rem 0 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+
+  .hlm-dtrip-complete-hero {
+    text-align: center;
+    padding: 0.35rem 0.25rem 0.15rem;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .hlm-dtrip-complete-icon {
+    width: 3rem;
+    height: 3rem;
+    margin: 0 auto;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: 1.35rem;
+    background: color-mix(in srgb, #22c55e 18%, var(--bg-elevated));
+    border: 1px solid color-mix(in srgb, #22c55e 35%, var(--border));
+    box-shadow: 0 8px 24px color-mix(in srgb, #22c55e 22%, transparent);
   }
 
   .hlm-dtrip-flow-step {
@@ -559,10 +654,8 @@ export function DriverTripPage() {
     return 12;
   }, [stage]);
 
-  const step1Done = stage === 'in_progress' || stage === 'completed';
-  const step2Done = stage === 'in_progress' || stage === 'completed';
-  const step3Done = stage === 'completed';
-  const step3Locked = stage === 'assigned';
+  const flowTitle =
+    stage === 'in_progress' ? 'Finish trip' : stage === 'completed' ? 'Trip closed' : 'Your checklist';
 
   const sendOtp = async () => {
     if (!token || !orderId) return;
@@ -645,7 +738,7 @@ export function DriverTripPage() {
             <article className="hlm-dtrip-hero" aria-label="Trip summary">
               <div className="hlm-dtrip-hero-top">
                 <div style={{ minWidth: 0 }}>
-                  <p className="hlm-dtrip-kicker">Booking</p>
+                  <p className="hlm-dtrip-kicker">Driver · assigned booking</p>
                   <div className="hlm-dtrip-id-row">
                     <p className="hlm-dtrip-num">{trip.orderNumber}</p>
                     <span
@@ -677,21 +770,43 @@ export function DriverTripPage() {
                 </div>
               </div>
 
-              {trip.estimatedFareAmount != null && trip.estimatedFareAmount > 0 ? (
+              {stage === 'completed' && trip.estimatedFareAmount != null && trip.estimatedFareAmount > 0 ? (
                 <div
                   className="hlm-dtrip-schedule"
                   style={{ gridTemplateColumns: '1fr 1fr', marginTop: '0.1rem' }}
                 >
                   <div className="hlm-dtrip-schedule-cell">
-                    <span className="hlm-dtrip-schedule-k">Est. fare</span>
+                    <span className="hlm-dtrip-schedule-k">Customer fare (est.)</span>
                     <span className="hlm-dtrip-schedule-v">
                       ₹{Number(trip.estimatedFareAmount).toLocaleString('en-IN')}
                     </span>
                   </div>
                   <div className="hlm-dtrip-schedule-cell">
-                    <span className="hlm-dtrip-schedule-k">Booking fee</span>
+                    <span className="hlm-dtrip-schedule-k">Buyer booking fee</span>
                     <span className="hlm-dtrip-schedule-v">
                       ₹{Number(trip.platformFeeAmount).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
+              {stage === 'completed' &&
+              trip.driverPerRidePlatformFee != null &&
+              trip.driverPerRidePlatformFee > 0 ? (
+                <div
+                  className="hlm-dtrip-schedule"
+                  style={{ gridTemplateColumns: '1fr 1fr', marginTop: '0.1rem' }}
+                >
+                  <div className="hlm-dtrip-schedule-cell">
+                    <span className="hlm-dtrip-schedule-k">Koyakart trip fee (you)</span>
+                    <span className="hlm-dtrip-schedule-v">
+                      ₹{Number(trip.driverPerRidePlatformFee).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="hlm-dtrip-schedule-cell">
+                    <span className="hlm-dtrip-schedule-k">Fee bill</span>
+                    <span className="hlm-dtrip-schedule-v">
+                      {trip.driverPerRidePlatformFeeBilled ? 'Sent' : 'Pending'}
                     </span>
                   </div>
                 </div>
@@ -725,135 +840,158 @@ export function DriverTripPage() {
               </p>
             ) : null}
 
-            <section className="hlm-dtrip-flow" aria-label="Trip checklist">
-              <p className="hlm-dtrip-flow-title">Your checklist</p>
-
-              <div
-                className={flowStepClass(stage === 'assigned', step1Done, false)}
-                aria-labelledby="dtrip-step-1"
-              >
-                <span className="hlm-dtrip-marker" aria-hidden>
-                  {step1Done ? '✓' : '1'}
-                </span>
-                <div className="hlm-dtrip-step-body">
-                  <div>
-                    <p id="dtrip-step-1" className="hlm-dtrip-step-title">
-                      Send OTP to customer
-                    </p>
-                    <p className="hlm-dtrip-step-hint">SMS code so they know you are starting.</p>
-                  </div>
-                  {step1Done ? (
-                    <p className="hlm-dtrip-done-chip">OTP step completed</p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="hlm-dtrip-btn hlm-dtrip-btn--primary"
-                      disabled={!canSendOtp}
-                      onClick={() => void sendOtp()}
-                    >
-                      {busy === 'otp' ? 'Sending…' : 'Send trip OTP'}
-                    </button>
-                  )}
-                </div>
+            <section
+              className={
+                stage === 'in_progress' ? 'hlm-dtrip-flow hlm-dtrip-flow--focus' : 'hlm-dtrip-flow'
+              }
+              aria-label="Trip actions"
+            >
+              <div className="hlm-dtrip-flow-head">
+                <p className="hlm-dtrip-flow-title">{flowTitle}</p>
               </div>
 
-              <div
-                className={flowStepClass(stage === 'assigned' && !step2Done, step2Done, false)}
-                aria-labelledby="dtrip-step-2"
-              >
-                <span className="hlm-dtrip-marker" aria-hidden>
-                  {step2Done ? '✓' : '2'}
-                </span>
-                <div className="hlm-dtrip-step-body">
-                  <div>
-                    <p id="dtrip-step-2" className="hlm-dtrip-step-title">
-                      Start trip with OTP
-                    </p>
-                    <p className="hlm-dtrip-step-hint">Enter the code they share when you arrive.</p>
-                  </div>
-                  {step2Done ? (
-                    <p className="hlm-dtrip-done-chip">Trip in progress</p>
-                  ) : (
-                    <div className="hlm-dtrip-otp-row">
-                      <label className="hlm-dtrip-field">
-                        <span className="hlm-dtrip-field-label">Customer OTP</span>
-                        <input
-                          className="hlm-dtrip-input"
-                          value={otp}
-                          onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          placeholder="····"
-                          disabled={stage !== 'assigned' || busy != null}
-                        />
-                      </label>
+              {stage === 'in_progress' || stage === 'completed' ? (
+                <div className="hlm-dtrip-milestones" aria-label="Progress">
+                  <span className="hlm-dtrip-pill hlm-dtrip-pill--done">OTP sent</span>
+                  <span className="hlm-dtrip-pill hlm-dtrip-pill--done">Trip live</span>
+                  <span
+                    className={
+                      stage === 'completed'
+                        ? 'hlm-dtrip-pill hlm-dtrip-pill--done'
+                        : 'hlm-dtrip-pill hlm-dtrip-pill--current'
+                    }
+                  >
+                    {stage === 'completed' ? 'Completed' : 'End trip'}
+                  </span>
+                </div>
+              ) : null}
+
+              {stage === 'assigned' ? (
+                <>
+                  <div
+                    className={flowStepClass(true, false, false)}
+                    aria-labelledby="dtrip-step-1"
+                  >
+                    <span className="hlm-dtrip-marker" aria-hidden>
+                      1
+                    </span>
+                    <div className="hlm-dtrip-step-body">
+                      <div>
+                        <p id="dtrip-step-1" className="hlm-dtrip-step-title">
+                          Send OTP to customer
+                        </p>
+                        <p className="hlm-dtrip-step-hint">
+                          You tap send — customer sees the code in the buyer app and tells you.
+                        </p>
+                      </div>
                       <button
                         type="button"
                         className="hlm-dtrip-btn hlm-dtrip-btn--primary"
-                        style={{ minWidth: '6.75rem' }}
-                        disabled={!canStart}
-                        onClick={() => void verifyAndStart()}
+                        disabled={!canSendOtp}
+                        onClick={() => void sendOtp()}
                       >
-                        {busy === 'start' ? 'Checking…' : 'Start'}
+                        {busy === 'otp' ? 'Sending…' : 'Send trip OTP'}
                       </button>
                     </div>
-                  )}
-                </div>
-              </div>
-
-              <div
-                className={flowStepClass(stage === 'in_progress', step3Done, step3Locked)}
-                aria-labelledby="dtrip-step-3"
-              >
-                <span className="hlm-dtrip-marker" aria-hidden>
-                  {step3Done ? '✓' : '3'}
-                </span>
-                <div className="hlm-dtrip-step-body">
-                  <div>
-                    <p id="dtrip-step-3" className="hlm-dtrip-step-title">
-                      Complete trip
-                    </p>
-                    <p className="hlm-dtrip-step-hint">Send end OTP, then enter the code the customer shares.</p>
                   </div>
-                  {step3Done ? (
-                    <p className="hlm-dtrip-done-chip">Thank you — trip closed</p>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="hlm-dtrip-btn hlm-dtrip-btn--primary"
-                        disabled={!canSendEndOtp}
-                        onClick={() => void sendEndOtp()}
-                      >
-                        {busy === 'complete-otp' ? 'Sending…' : 'Send end OTP'}
-                      </button>
+
+                  <div
+                    className={flowStepClass(true, false, false)}
+                    aria-labelledby="dtrip-step-2"
+                  >
+                    <span className="hlm-dtrip-marker" aria-hidden>
+                      2
+                    </span>
+                    <div className="hlm-dtrip-step-body">
+                      <div>
+                        <p id="dtrip-step-2" className="hlm-dtrip-step-title">
+                          Start trip with OTP
+                        </p>
+                        <p className="hlm-dtrip-step-hint">Type the code the customer reads from their screen.</p>
+                      </div>
                       <div className="hlm-dtrip-otp-row">
                         <label className="hlm-dtrip-field">
-                          <span className="hlm-dtrip-field-label">Customer end OTP</span>
+                          <span className="hlm-dtrip-field-label">Customer OTP</span>
                           <input
                             className="hlm-dtrip-input"
-                            value={endOtp}
-                            onChange={(e) => setEndOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            value={otp}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                             inputMode="numeric"
                             autoComplete="one-time-code"
                             placeholder="····"
-                            disabled={stage !== 'in_progress' || busy != null}
+                            disabled={busy != null}
                           />
                         </label>
                         <button
                           type="button"
-                          className="hlm-dtrip-btn hlm-dtrip-btn--success"
+                          className="hlm-dtrip-btn hlm-dtrip-btn--primary"
                           style={{ minWidth: '6.75rem' }}
-                          disabled={!canComplete}
-                          onClick={() => void finishTrip()}
+                          disabled={!canStart}
+                          onClick={() => void verifyAndStart()}
                         >
-                          {busy === 'complete' ? 'Saving…' : 'Complete'}
+                          {busy === 'start' ? 'Checking…' : 'Start'}
                         </button>
                       </div>
-                    </>
-                  )}
+                    </div>
+                  </div>
+                </>
+              ) : null}
+
+              {stage === 'in_progress' ? (
+                <div className="hlm-dtrip-focus-card" aria-labelledby="dtrip-step-3">
+                  <div>
+                    <p id="dtrip-step-3" className="hlm-dtrip-focus-title">
+                      Close this ride
+                    </p>
+                    <p className="hlm-dtrip-focus-hint">
+                      You send end OTP → customer app shows the code → you type it here to finish.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="hlm-dtrip-btn hlm-dtrip-btn--primary"
+                    disabled={!canSendEndOtp}
+                    onClick={() => void sendEndOtp()}
+                  >
+                    {busy === 'complete-otp' ? 'Sending…' : 'Send end OTP'}
+                  </button>
+                  <div className="hlm-dtrip-otp-row">
+                    <label className="hlm-dtrip-field">
+                      <span className="hlm-dtrip-field-label">Customer end OTP</span>
+                      <input
+                        className="hlm-dtrip-input"
+                        value={endOtp}
+                        onChange={(e) => setEndOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="····"
+                        disabled={busy != null}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="hlm-dtrip-btn hlm-dtrip-btn--success"
+                      style={{ minWidth: '6.75rem' }}
+                      disabled={!canComplete}
+                      onClick={() => void finishTrip()}
+                    >
+                      {busy === 'complete' ? 'Saving…' : 'Complete'}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : null}
+
+              {stage === 'completed' ? (
+                <div className="hlm-dtrip-complete-hero">
+                  <div className="hlm-dtrip-complete-icon" aria-hidden>
+                    ✓
+                  </div>
+                  <p className="hlm-dtrip-focus-title">Thank you — trip closed</p>
+                  <p className="hlm-dtrip-focus-hint">
+                    This booking is complete. History &amp; pay → Trips for earnings; Bills if Koyakart sent a fee invoice.
+                  </p>
+                </div>
+              ) : null}
             </section>
           </>
         )}

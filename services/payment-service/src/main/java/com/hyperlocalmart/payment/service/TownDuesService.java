@@ -396,7 +396,7 @@ public class TownDuesService {
                 what = row.getPayeeType() == SettlementPayeeType.VENDOR
                         ? "Vendor bill sent — collect it"
                         : row.getPayeeType() == SettlementPayeeType.HIRE_DRIVER
-                                ? "Driver trip fee bill sent — collect it"
+                                ? "Driver trip fee bill sent — not paid yet (driver pays in app, or you record offline)"
                                 : "Bill sent — collect it";
             }
             BigDecimal penalty = settlementPenalty(row);

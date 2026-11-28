@@ -552,7 +552,7 @@ public class DriverHireOrderService {
         String routeDisplay = DriverHireRouteUtil.formatRoute(order.getPickupText(), order.getDropText(), tripType);
         BigDecimal estimatedFare = assigned != null ? DriverHireFareEstimator.estimate(assigned, order) : null;
 
-        return DriverHireOrderResponse.builder()
+        DriverHireOrderResponse.DriverHireOrderResponseBuilder builder = DriverHireOrderResponse.builder()
                 .id(order.getId())
                 .orderNumber(order.getOrderNumber())
                 .townId(order.getTownId())
@@ -581,8 +581,18 @@ public class DriverHireOrderService {
                 .tripStartedAt(order.getTripStartedAt())
                 .completedAt(order.getCompletedAt())
                 .estimatedFareAmount(estimatedFare)
-                .invitedDriverUserIds(invited)
-                .build();
+                .invitedDriverUserIds(invited);
+
+        if (order.getStatus() == DriverHireOrderStatus.TRIP_IN_PROGRESS
+                || order.getStatus() == DriverHireOrderStatus.COMPLETED) {
+            paymentClient.findDriverHirePerRideFee(order.getId()).ifPresent(fee -> {
+                builder.driverPerRidePlatformFee(fee.amount())
+                        .driverPerRidePlatformFeeAt(fee.recordedAt())
+                        .driverPerRidePlatformFeeBilled(fee.billed());
+            });
+        }
+
+        return builder.build();
     }
 
     private String nextNumber(LocalDate day) {

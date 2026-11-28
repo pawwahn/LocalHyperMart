@@ -1167,6 +1167,24 @@ public class SettlementService {
         return toResponse(submitPayment(loadVendorBill(settlementId), actorId, vendorId, request));
     }
 
+    @Transactional(readOnly = true)
+    public List<SettlementResponse> pendingDriverBills(UUID driverUserId) {
+        return settlementRepository.findDriverTripFeeBills(driverUserId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    /** Hire driver reports payment for a Koyakart trip-fee bill. */
+    @Transactional
+    public SettlementResponse submitDriverBillPayment(
+            UUID actorId, UUID driverUserId, UUID settlementId, SubscriptionPaymentRequest request) {
+        Settlement bill = loadVendorBill(settlementId);
+        if (bill.getPayeeType() != SettlementPayeeType.HIRE_DRIVER) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Not a driver trip fee bill");
+        }
+        return toResponse(submitPayment(bill, actorId, driverUserId, request));
+    }
+
     @Transactional
     public SettlementResponse rejectVendorBillPayment(
             UUID actorId, UUID settlementId, RejectSubscriptionPaymentRequest request) {
@@ -1181,7 +1199,7 @@ public class SettlementService {
 
     private Settlement submitPayment(Settlement bill, UUID actorId, UUID vendorId, SubscriptionPaymentRequest request) {
         if (!bill.getPayeeId().equals(vendorId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Bill does not belong to vendor");
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Bill does not belong to you");
         }
         if (bill.getStatus() == SettlementStatus.PAID) {
             throw new BusinessException(ErrorCode.CONFLICT, "This bill is already confirmed as paid");
@@ -1285,7 +1303,8 @@ public class SettlementService {
         if (bill.getDirection() != SettlementDirection.COLLECTION
                 || (bill.getPayeeType() != SettlementPayeeType.VENDOR
                 && bill.getPayeeType() != SettlementPayeeType.HUB
-                && bill.getPayeeType() != SettlementPayeeType.AGENT)) {
+                && bill.getPayeeType() != SettlementPayeeType.AGENT
+                && bill.getPayeeType() != SettlementPayeeType.HIRE_DRIVER)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Not a payment to KoyaKart");
         }
         return bill;

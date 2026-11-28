@@ -6,6 +6,7 @@ import com.hyperlocalmart.payment.dto.request.RecordDriverHirePerRideFeeRequest;
 import com.hyperlocalmart.payment.dto.request.OrderIdsBatchRequest;
 import com.hyperlocalmart.payment.dto.response.CollectedSuccessBatchItem;
 import com.hyperlocalmart.payment.dto.response.CollectedSuccessResponse;
+import com.hyperlocalmart.payment.dto.response.DriverHirePerRideFeeResponse;
 import com.hyperlocalmart.payment.dto.response.PaymentResponse;
 import com.hyperlocalmart.payment.dto.response.RefundResponse;
 import com.hyperlocalmart.payment.service.DriverHirePerRideFeeService;
@@ -83,6 +84,14 @@ public class PaymentInternalController {
             HttpServletRequest httpRequest) {
         driverHirePerRideFeeService.record(request);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @GetMapping("/api/v1/internal/payments/driver-hire/per-ride-fee/order/{orderId}")
+    public ResponseEntity<ApiResponse<DriverHirePerRideFeeResponse>> driverHirePerRideFeeForOrder(
+            @PathVariable UUID orderId,
+            HttpServletRequest httpRequest) {
+        DriverHirePerRideFeeResponse row = driverHirePerRideFeeService.findByOrderId(orderId).orElse(null);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, row));
     }
 
     @PostMapping("/api/v1/internal/payments/orders/{orderId}/reconcile-gateway")

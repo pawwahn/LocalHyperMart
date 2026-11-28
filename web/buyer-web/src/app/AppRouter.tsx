@@ -72,8 +72,8 @@ export function AppRouter() {
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/shop" />} />
                   <Route path="/legal/:doc" element={<LegalDocumentPage homeTo="/login" />} />
-                  <Route path="/shop" element={<ShopPage />} />
-                  <Route path="/categories" element={<ShopPage browseOnly />} />
+                  <Route path="/shop" element={<ShopPage key="shop-home" />} />
+                  <Route path="/categories" element={<ShopPage key="shop-categories" browseOnly />} />
                   <Route path="/more" element={<MorePage />} />
                   <Route element={<RequireAuth />}>
                     <Route path="/welcome" element={<LocalWelcomePage />} />

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft } from '../registerDraft';
 import { loginBuyer, loginBuyerWithSmsOtp, registerBuyer } from '../api/authApi';
 import { getAuthLoginConfig, requestLoginOtp, requestRegisterOtp } from '../api/loginOtpApi';
 import {
@@ -10,6 +11,32 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 
 const OTP_RESEND_COOLDOWN_MS = 30_000;
+
+export const BUYER_REGISTER_FLOW_KEY = 'hlm.buyer.registerFlow';
+
+function readRegisterFlow(): boolean {
+  try {
+    return sessionStorage.getItem(BUYER_REGISTER_FLOW_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeRegisterFlow(on: boolean) {
+  try {
+    if (on) sessionStorage.setItem(BUYER_REGISTER_FLOW_KEY, '1');
+    else sessionStorage.removeItem(BUYER_REGISTER_FLOW_KEY);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+function initialAuthMode(searchParams: URLSearchParams): 'login' | 'register' {
+  if (searchParams.get('ref')?.trim()) return 'register';
+  if (searchParams.get('mode') === 'register') return 'register';
+  if (readRegisterFlow()) return 'register';
+  return 'login';
+}
 
 function useOtpResendCooldown() {
   const [untilMs, setUntilMs] = useState(0);
@@ -42,21 +69,26 @@ export function useAuthForms() {
   const { setSession } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [referralCode, setReferralCode] = useState(() => searchParams.get('ref')?.trim() ?? '');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const registerOnMount = initialAuthMode(searchParams) === 'register';
+  const savedDraft = registerOnMount ? readRegisterDraft() : null;
+  const [mode, setModeState] = useState<'login' | 'register'>(() => initialAuthMode(searchParams));
+  const [referralCode, setReferralCode] = useState(
+    () => searchParams.get('ref')?.trim() || savedDraft?.referralCode || '',
+  );
+  const [phone, setPhone] = useState(() => savedDraft?.phone ?? '');
+  const [password, setPassword] = useState(() => savedDraft?.password ?? '');
+  const [firstName, setFirstName] = useState(() => savedDraft?.firstName ?? '');
+  const [lastName, setLastName] = useState(() => savedDraft?.lastName ?? '');
+  const [acceptedTerms, setAcceptedTerms] = useState(() => savedDraft?.acceptedTerms ?? false);
+  const [termsRead, setTermsRead] = useState(() => savedDraft?.termsRead ?? false);
   const [legalVersion, setLegalVersion] = useState(1);
   const [publicSettings, setPublicSettings] = useState<PublicPlatformSettingsVm | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [otp, setOtp] = useState('');
+  const [otp, setOtp] = useState(() => savedDraft?.otp ?? '');
   const [otpStep, setOtpStep] = useState(false);
   const [loginChallengeId, setLoginChallengeId] = useState<string | null>(null);
-  const [registerOtpSent, setRegisterOtpSent] = useState(false);
+  const [registerOtpSent, setRegisterOtpSent] = useState(() => savedDraft?.registerOtpSent ?? false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [passwordlessLogin, setPasswordlessLogin] = useState(false);
   const [loginOtpSent, setLoginOtpSent] = useState(false);
@@ -72,25 +104,118 @@ export function useAuthForms() {
       .catch(() => setPasswordlessLogin(false));
   }, []);
 
+  const applyRegisterDraft = useCallback(() => {
+    const d = readRegisterDraft();
+    if (!d) return;
+    setFirstName(d.firstName);
+    setLastName(d.lastName);
+    setPhone(d.phone);
+    setPassword(d.password);
+    setReferralCode((prev) => prev || d.referralCode);
+    setOtp(d.otp);
+    setAcceptedTerms(d.acceptedTerms);
+    setTermsRead(d.termsRead);
+    setRegisterOtpSent(d.registerOtpSent);
+  }, []);
+
+  const setMode = useCallback(
+    (next: 'login' | 'register') => {
+      writeRegisterFlow(next === 'register');
+      setModeState(next);
+      if (next === 'register') {
+        applyRegisterDraft();
+      }
+      if (searchParams.has('mode')) {
+        navigate('/login', { replace: true });
+      }
+    },
+    [applyRegisterDraft, navigate, searchParams],
+  );
+
+  const draftRef = useRef({
+    firstName: '',
+    lastName: '',
+    phone: '',
+    password: '',
+    referralCode: '',
+    otp: '',
+    acceptedTerms: false,
+    termsRead: false,
+    registerOtpSent: false,
+  });
+
+  draftRef.current = {
+    firstName,
+    lastName,
+    phone,
+    password,
+    referralCode,
+    otp,
+    acceptedTerms,
+    termsRead,
+    registerOtpSent,
+  };
+
+  const persistRegisterDraft = useCallback(() => {
+    writeRegisterDraft(draftRef.current);
+  }, []);
+
+  const stampRegisterFlow = useCallback(() => {
+    writeRegisterFlow(true);
+    writeRegisterDraft({ ...draftRef.current, termsRead: true });
+  }, []);
+
+  useEffect(() => {
+    if (mode !== 'register') return;
+    persistRegisterDraft();
+  }, [
+    mode,
+    firstName,
+    lastName,
+    phone,
+    password,
+    referralCode,
+    otp,
+    acceptedTerms,
+    termsRead,
+    registerOtpSent,
+    persistRegisterDraft,
+  ]);
+
   useEffect(() => {
     const ref = searchParams.get('ref')?.trim();
     if (ref) {
       setReferralCode(ref);
-      setMode('register');
+      setModeState('register');
+      writeRegisterFlow(true);
+      return;
     }
-  }, [searchParams]);
+    if (searchParams.get('mode') === 'register') {
+      writeRegisterFlow(true);
+      setModeState('register');
+      navigate('/login', { replace: true });
+      return;
+    }
+    if (readRegisterFlow()) {
+      setModeState('register');
+    }
+  }, [searchParams, navigate]);
 
+  const prevPhone = useRef<string | null>(null);
   useEffect(() => {
+    if (prevPhone.current === null) {
+      prevPhone.current = phone;
+      return;
+    }
+    if (prevPhone.current === phone) return;
+    prevPhone.current = phone;
     registerOtpCooldown.reset();
     setRegisterOtpSent(false);
-  }, [phone]);
-
-  useEffect(() => {
     loginOtpCooldown.reset();
     setLoginOtpSent(false);
     setLoginChallengeId(null);
     setOtpStep(false);
-  }, [phone]);
+  }, [phone, registerOtpCooldown, loginOtpCooldown]);
 
   async function sendLoginOtp() {
     if (loginOtpCooldown.onCooldown) return;
@@ -156,9 +281,13 @@ export function useAuthForms() {
           referralCode: referralCode.trim() || undefined,
           otp: otp.trim(),
         });
-        setMode('login');
+        writeRegisterFlow(false);
+        clearRegisterDraft();
+        setModeState('login');
         setRegisterOtpSent(false);
         setOtp('');
+        setTermsRead(false);
+        setAcceptedTerms(false);
         setError('Account created. Sign in with your phone and password.');
         return;
       }
@@ -211,6 +340,7 @@ export function useAuthForms() {
   return {
     mode,
     setMode,
+    stampRegisterFlow,
     phone,
     setPhone,
     password,
@@ -221,6 +351,8 @@ export function useAuthForms() {
     setLastName,
     acceptedTerms,
     setAcceptedTerms,
+    termsRead,
+    setTermsRead,
     setLegalVersion,
     publicSettings,
     referralCode,

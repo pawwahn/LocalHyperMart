@@ -8,20 +8,42 @@ import {
   type LegalDocKey,
   type PublicLegal,
 } from './legalApi';
+import { legalDocPath } from './legalDocPath';
 
 type Props = {
   accepted: boolean;
   onAcceptedChange: (next: boolean) => void;
   onVersion: (version: number) => void;
+  /** App path for legal “← Back” (e.g. `/login`). */
+  legalBackTo?: string;
+  /** Call before navigating to a policy page (e.g. stamp register flow in session). */
+  onLegalLinkClick?: () => void;
+  /** When set, controls whether policy links were opened (enables accept checkbox). */
+  termsRead?: boolean;
+  onTermsReadChange?: (next: boolean) => void;
 };
 
 const KEYS: LegalDocKey[] = ['terms', 'privacy', 'refund'];
 
-export function TermsAcceptBlock({ accepted, onAcceptedChange, onVersion }: Props) {
+export function TermsAcceptBlock({
+  accepted,
+  onAcceptedChange,
+  onVersion,
+  legalBackTo,
+  onLegalLinkClick,
+  termsRead: termsReadProp,
+  onTermsReadChange,
+}: Props) {
   const [legal, setLegal] = useState<PublicLegal | null>(null);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<LegalDocKey>('terms');
-  const [read, setRead] = useState(false);
+  const [readLocal, setReadLocal] = useState(false);
+  const read = termsReadProp ?? readLocal;
+
+  function markTermsRead() {
+    onTermsReadChange?.(true);
+    if (termsReadProp === undefined) setReadLocal(true);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -41,22 +63,14 @@ export function TermsAcceptBlock({ accepted, onAcceptedChange, onVersion }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function openReader() {
-    setTab('terms');
-    setOpen(true);
-  }
-
   function agreeFromReader() {
-    setRead(true);
+    markTermsRead();
     onAcceptedChange(true);
     setOpen(false);
   }
 
   return (
     <div style={styles.wrap}>
-      <button type="button" style={styles.readBtn} onClick={openReader}>
-        Read Terms, Privacy & Refund
-      </button>
       <label style={styles.check}>
         <input
           type="checkbox"
@@ -66,15 +80,36 @@ export function TermsAcceptBlock({ accepted, onAcceptedChange, onVersion }: Prop
         />
         <span>
           I have read and agree to the{' '}
-          <Link to="/legal/terms" style={styles.inline} onClick={() => setRead(true)}>
+          <Link
+            to={legalDocPath('terms', legalBackTo)}
+            style={styles.inline}
+            onClick={() => {
+              markTermsRead();
+              onLegalLinkClick?.();
+            }}
+          >
             Terms
           </Link>
           ,{' '}
-          <Link to="/legal/privacy" style={styles.inline} onClick={() => setRead(true)}>
+          <Link
+            to={legalDocPath('privacy', legalBackTo)}
+            style={styles.inline}
+            onClick={() => {
+              markTermsRead();
+              onLegalLinkClick?.();
+            }}
+          >
             Privacy
           </Link>
           {' & '}
-          <Link to="/legal/refund" style={styles.inline} onClick={() => setRead(true)}>
+          <Link
+            to={legalDocPath('refund', legalBackTo)}
+            style={styles.inline}
+            onClick={() => {
+              markTermsRead();
+              onLegalLinkClick?.();
+            }}
+          >
             Refund
           </Link>
           {legal ? ` (${formatLegalStamp(legal)})` : ''}
@@ -121,18 +156,6 @@ export function TermsAcceptBlock({ accepted, onAcceptedChange, onVersion }: Prop
 
 const styles: Record<string, CSSProperties> = {
   wrap: { display: 'grid', gap: '0.35rem' },
-  readBtn: {
-    justifySelf: 'start',
-    border: '1px solid var(--accent)',
-    background: 'var(--accent-soft, #E7F6EC)',
-    color: 'var(--accent-hover, var(--accent))',
-    fontWeight: 800,
-    fontSize: '0.82rem',
-    borderRadius: 999,
-    padding: '0.35rem 0.75rem',
-    minHeight: 36,
-    cursor: 'pointer',
-  },
   check: {
     display: 'flex',
     gap: '0.45rem',

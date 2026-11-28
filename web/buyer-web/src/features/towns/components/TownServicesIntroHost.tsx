@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useTown } from '@/shared/town/TownContext';
@@ -12,6 +12,48 @@ import {
 } from '@/features/shop/components/JumpCardIcons';
 import type { ShopServiceBanner } from '@/features/shop/config/shopServiceBanners';
 import { Button } from '@/shared/ui';
+
+const LAUNCH_INTRO_DAY_KEY = 'hlm.buyer.townLaunchIntroDay';
+
+function localCalendarDay(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+type LaunchIntroRecord = { townId: string; day: string };
+
+function readLaunchIntroRecord(): LaunchIntroRecord | null {
+  try {
+    const raw =
+      localStorage.getItem(LAUNCH_INTRO_DAY_KEY) ?? sessionStorage.getItem(LAUNCH_INTRO_DAY_KEY);
+    if (!raw) return null;
+    const row = JSON.parse(raw) as LaunchIntroRecord;
+    if (!row?.townId || !row?.day) return null;
+    return row;
+  } catch {
+    return null;
+  }
+}
+
+function launchIntroShownToday(townId: string): boolean {
+  const row = readLaunchIntroRecord();
+  if (!row) return false;
+  return row.townId === townId && row.day === localCalendarDay();
+}
+
+function markLaunchIntroShownToday(townId: string) {
+  if (!townId) return;
+  const payload: LaunchIntroRecord = { townId, day: localCalendarDay() };
+  const raw = JSON.stringify(payload);
+  try {
+    localStorage.setItem(LAUNCH_INTRO_DAY_KEY, raw);
+    sessionStorage.setItem(LAUNCH_INTRO_DAY_KEY, raw);
+  } catch {
+    /* storage blocked */
+  }
+}
 
 const LAUNCH_CSS = `
   .hlm-town-launch-backdrop {
@@ -284,10 +326,24 @@ export function TownServicesIntroHost() {
   /** Bumps when the buyer signs in so we re-run the open effect even if town + flags are unchanged. */
   const [introArmKey, setIntroArmKey] = useState(0);
 
+  const dismissIntro = useCallback(() => {
+    if (townId) markLaunchIntroShownToday(townId);
+    setOpen(false);
+  }, [townId]);
+
+  useEffect(() => {
+    if (!open || !townId) return;
+    markLaunchIntroShownToday(townId);
+  }, [open, townId]);
+
   useEffect(() => {
     if (!townId) {
       armedTownRef.current = null;
       setOpen(false);
+      return;
+    }
+    if (launchIntroShownToday(townId)) {
+      armedTownRef.current = null;
       return;
     }
     armedTownRef.current = townId;
@@ -296,14 +352,20 @@ export function TownServicesIntroHost() {
   useEffect(() => {
     const authed = Boolean(session);
     if (authed && !hadSessionRef.current && townId) {
-      armedTownRef.current = townId;
-      setIntroArmKey((k) => k + 1);
+      if (!launchIntroShownToday(townId)) {
+        armedTownRef.current = townId;
+        setIntroArmKey((k) => k + 1);
+      }
     }
     hadSessionRef.current = authed;
   }, [session, townId]);
 
   useEffect(() => {
     if (!hasTown || !townId || pickerOpen || onServiceBookingPage) return;
+    if (launchIntroShownToday(townId)) {
+      armedTownRef.current = null;
+      return;
+    }
     if (armedTownRef.current !== townId) return;
     if (!townServicesReady) return;
     if (services.length === 0) {
@@ -326,11 +388,11 @@ export function TownServicesIntroHost() {
     }
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') dismissIntro();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, dismissIntro]);
 
   useEffect(() => {
     return () => document.body.classList.remove('hlm-scroll-lock');
@@ -343,7 +405,7 @@ export function TownServicesIntroHost() {
   const heroAccent = themeColor?.trim() || '#0C831F';
 
   function goTo(banner: ShopServiceBanner) {
-    setOpen(false);
+    dismissIntro();
     navigate(banner.to);
   }
 
@@ -352,7 +414,7 @@ export function TownServicesIntroHost() {
       className="hlm-town-launch-backdrop"
       style={styles.backdrop}
       role="presentation"
-      onClick={() => setOpen(false)}
+      onClick={() => dismissIntro()}
     >
       <style>{LAUNCH_CSS}</style>
       <div
@@ -395,7 +457,7 @@ export function TownServicesIntroHost() {
               type="button"
               style={styles.closeBtn}
               aria-label="Close"
-              onClick={() => setOpen(false)}
+              onClick={() => dismissIntro()}
             >
               ×
             </button>
@@ -463,7 +525,7 @@ export function TownServicesIntroHost() {
             <span className="hlm-town-launch-chip">Town name — switch anytime</span>
           </div>
 
-          <Button type="button" fullWidth onClick={() => setOpen(false)} style={styles.ctaBtn}>
+          <Button type="button" fullWidth onClick={() => dismissIntro()} style={styles.ctaBtn}>
             Got it — explore home
           </Button>
         </div>

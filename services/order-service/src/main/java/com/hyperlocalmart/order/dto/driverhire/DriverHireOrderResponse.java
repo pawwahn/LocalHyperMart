@@ -42,6 +42,11 @@ public class DriverHireOrderResponse {
     private Instant completedAt;
     /** Indicative driver fare from assigned rates and schedule (not platform booking fee). */
     private BigDecimal estimatedFareAmount;
+    /** Koyakart per-ride platform fee charged to driver when trip starts. */
+    private BigDecimal driverPerRidePlatformFee;
+    private Instant driverPerRidePlatformFeeAt;
+    /** True when this fee was included in a settlement bill to the driver. */
+    private Boolean driverPerRidePlatformFeeBilled;
     private List<UUID> invitedDriverUserIds;
     private PaymentInfoResponse payment;
 }

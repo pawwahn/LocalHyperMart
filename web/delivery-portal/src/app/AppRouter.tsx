@@ -22,6 +22,7 @@ import { DriverRegisterPage } from '@/features/driver-hire/pages/DriverRegisterP
 import { DriverHomePage } from '@/features/driver-hire/pages/DriverHomePage';
 import { DriverConfigPage } from '@/features/driver-hire/pages/DriverConfigPage';
 import { DriverAvailabilityPage } from '@/features/driver-hire/pages/DriverAvailabilityPage';
+import { DriverHistoryPage } from '@/features/driver-hire/pages/DriverHistoryPage';
 import { DriverTripPage } from '@/features/driver-hire/pages/DriverTripPage';
 import { AgentVendorPickupsPage } from '@/features/agent/pages/AgentVendorPickupsPage';
 import { AgentBuyerDeliveriesPage } from '@/features/agent/pages/AgentBuyerDeliveriesPage';
@@ -88,6 +89,7 @@ export function AppRouter() {
                 <Route element={<RequireAuth role="HIRE_DRIVER" />}>
                   <Route path="/hire-driver" element={<DriverHomePage />} />
                   <Route path="/hire-driver/config" element={<DriverConfigPage />} />
+                  <Route path="/hire-driver/history" element={<DriverHistoryPage />} />
                   <Route path="/hire-driver/calendar" element={<DriverAvailabilityPage />} />
                   <Route path="/hire-driver/trip/:orderId" element={<DriverTripPage />} />
                 </Route>

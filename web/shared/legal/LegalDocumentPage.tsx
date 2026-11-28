@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   fetchPublicLegal,
   formatLegalStamp,
@@ -8,6 +8,8 @@ import {
   type LegalDocKey,
   type PublicLegal,
 } from './legalApi';
+import { appPathToRouterTo } from './appPathToRouterTo';
+import { legalDocPath } from './legalDocPath';
 
 const KEYS: LegalDocKey[] = ['terms', 'privacy', 'refund'];
 
@@ -22,6 +24,9 @@ type Props = {
 
 export function LegalDocumentPage({ homeTo = '/' }: Props) {
   const { doc } = useParams();
+  const [searchParams] = useSearchParams();
+  const backParam = searchParams.get('back');
+  const backTo = backParam?.trim() || homeTo;
   const key = asKey(doc);
   const [legal, setLegal] = useState<PublicLegal | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +51,14 @@ export function LegalDocumentPage({ homeTo = '/' }: Props) {
     <div style={styles.shell}>
       <div style={styles.card}>
         <div style={styles.top}>
-          <Link to={homeTo} style={styles.back}>
+          <Link to={appPathToRouterTo(backTo)} style={styles.back}>
             ← Back
           </Link>
           <span style={styles.stamp}>{legal ? formatLegalStamp(legal) : '…'}</span>
         </div>
         <div style={styles.tabs}>
           {KEYS.map((k) => (
-            <Link key={k} to={`/legal/${k}`} style={k === key ? styles.tabOn : styles.tab}>
+            <Link key={k} to={legalDocPath(k, backParam)} style={k === key ? styles.tabOn : styles.tab}>
               {k === 'terms' ? 'Terms' : k === 'privacy' ? 'Privacy' : 'Refund'}
             </Link>
           ))}

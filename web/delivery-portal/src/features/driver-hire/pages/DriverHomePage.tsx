@@ -9,7 +9,6 @@ import {
   fetchTownDriverHireSubscription,
   fetchInvites,
   fetchTrips,
-  fetchTripHistory,
   rejectInvite,
   setOnline,
   acknowledgePerRideFee,
@@ -56,7 +55,6 @@ export function DriverHomePage() {
   const [me, setMe] = useState<DriverProfile | null>(null);
   const [invites, setInvites] = useState<DriverHireTrip[]>([]);
   const [trips, setTrips] = useState<DriverHireTrip[]>([]);
-  const [history, setHistory] = useState<DriverHireTrip[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [kycBusy, setKycBusy] = useState(false);
@@ -67,7 +65,7 @@ export function DriverHomePage() {
   const [perRideAcked, setPerRideAcked] = useState(false);
   const [showPerRideAlert, setShowPerRideAlert] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
-  const [tripTab, setTripTab] = useState<'invites' | 'trips' | 'history'>('invites');
+  const [tripTab, setTripTab] = useState<'invites' | 'trips'>('invites');
   const navigate = useNavigate();
 
   const reload = useCallback(async () => {
@@ -78,12 +76,6 @@ export function DriverHomePage() {
         fetchInvites(token),
         fetchTrips(token),
       ]);
-      let hist: DriverHireTrip[] = [];
-      try {
-        hist = await fetchTripHistory(token);
-      } catch {
-        // Stale order-service may route /trips/history to {orderId} and return 500 — keep home usable.
-      }
       let monthly = profile.subscriptionMonthlyAmount ?? 0;
       let yearly = profile.subscriptionYearlyAmount ?? 0;
       if (profile.townId) {
@@ -99,7 +91,6 @@ export function DriverHomePage() {
       setMe({ ...profile, subscriptionMonthlyAmount: monthly, subscriptionYearlyAmount: yearly });
       setInvites(inv);
       setTrips(tr);
-      setHistory(hist);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Load failed');
     }
@@ -424,16 +415,6 @@ export function DriverHomePage() {
             Upcoming & active
             {trips.length > 0 ? <span style={styles.tabCount}>{trips.length}</span> : null}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tripTab === 'history'}
-            style={{ ...styles.tabBtn, ...(tripTab === 'history' ? styles.tabBtnOn : null) }}
-            onClick={() => setTripTab('history')}
-          >
-            Past trips
-            {history.length > 0 ? <span style={styles.tabCount}>{history.length}</span> : null}
-          </button>
         </div>
 
         {tripTab === 'invites' ? (
@@ -449,7 +430,7 @@ export function DriverHomePage() {
               <TripInviteCard key={row.id} row={row} onAccept={() => void accept(row.id)} onReject={() => void reject(row.id)} />
             ))}
           </QueueCard>
-        ) : tripTab === 'trips' ? (
+        ) : (
           <QueueCard
             icon="🛣️"
             title="Upcoming & active"
@@ -481,46 +462,10 @@ export function DriverHomePage() {
               </Link>
             ))}
             {trips.length > 0 ? (
-              <button type="button" style={styles.calendarLink} onClick={() => navigate('/hire-driver/availability')}>
+              <button type="button" style={styles.calendarLink} onClick={() => navigate('/hire-driver/calendar')}>
                 Open calendar — trip days show in red
               </button>
             ) : null}
-          </QueueCard>
-        ) : (
-          <QueueCard
-            icon="📋"
-            title="Past trips"
-            count={history.length}
-            emptyTitle="No completed trips yet"
-            emptyHint="Finished rides show here with fare estimate."
-            embedded
-          >
-            {history.map((row) => (
-              <Link
-                key={row.id}
-                to={`/hire-driver/trip/${row.id}`}
-                className="hlm-dh-trip-link"
-                style={{
-                  ...styles.recordBlock,
-                  ...styles.tripLink,
-                  borderLeft: '4px solid var(--border)',
-                }}
-              >
-                <div style={styles.tripLinkTop}>
-                  <div style={styles.tripIdRow}>
-                    <span style={styles.tripOrderNum}>{row.orderNumber}</span>
-                    <TripTypeBadge row={row} />
-                  </div>
-                  <span style={tripStatusPillStyle(row.status)}>{row.statusLabel}</span>
-                </div>
-                <DriverTripCardBody row={row} />
-                {row.estimatedFareAmount != null && row.estimatedFareAmount > 0 ? (
-                  <p style={{ margin: '0.35rem 0 0', fontSize: '0.72rem', fontWeight: 800, color: 'var(--accent-hover)' }}>
-                    Est. fare {rupee(row.estimatedFareAmount)}
-                  </p>
-                ) : null}
-              </Link>
-            ))}
           </QueueCard>
         )}
       </section>

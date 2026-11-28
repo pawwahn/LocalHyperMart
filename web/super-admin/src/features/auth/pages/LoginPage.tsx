@@ -133,7 +133,9 @@ export function LoginPage() {
                 Invited app admin? Activate phone
               </button>
 
-              <p style={styles.hint}>Pilot: 9876500900 / password (dev may skip SMS OTP).</p>
+              {import.meta.env.DEV ? (
+                <p style={styles.hint}>Pilot: 9876500900 / password (dev may skip SMS OTP).</p>
+              ) : null}
             </>
           ) : (
             <>

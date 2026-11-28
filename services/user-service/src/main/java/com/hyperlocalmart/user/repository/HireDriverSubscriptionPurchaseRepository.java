@@ -14,6 +14,9 @@ public interface HireDriverSubscriptionPurchaseRepository extends JpaRepository<
 
     Optional<HireDriverSubscriptionPurchase> findByGatewayOrderId(String gatewayOrderId);
 
+    java.util.List<HireDriverSubscriptionPurchase> findByUserIdOrderByCreatedAtDesc(
+            UUID userId, org.springframework.data.domain.Pageable pageable);
+
     List<HireDriverSubscriptionPurchase> findByStatusAndPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAtAsc(
             String status, Instant start, Instant endExclusive);
 }

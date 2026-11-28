@@ -12,6 +12,7 @@ type Props = {
 const NAV = [
   { to: '/hire-driver', label: 'Home', icon: '⌂', end: true },
   { to: '/hire-driver/config', label: 'Rates', icon: '₹', end: false },
+  { to: '/hire-driver/history', label: 'History & pay', icon: '📋', end: false },
   { to: '/hire-driver/calendar', label: 'Calendar', icon: '📅', end: false },
 ] as const;
 
@@ -44,6 +45,10 @@ export function DriverShell({ title, subtitle, onRefresh, children }: Props) {
         </nav>
       }
     >
+      <div style={styles.roleStrip} role="status">
+        <span style={styles.rolePill}>Koyakart hire driver</span>
+        <span style={styles.roleHint}>You are signed in as Koyakart hire driver.</span>
+      </div>
       {children}
       <div
         aria-hidden
@@ -54,6 +59,36 @@ export function DriverShell({ title, subtitle, onRefresh, children }: Props) {
 }
 
 const styles: Record<string, CSSProperties> = {
+  roleStrip: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '0.35rem 0.5rem',
+    margin: '-0.15rem 0 0.45rem',
+    padding: '0.38rem 0.5rem',
+    borderRadius: 12,
+    background: 'color-mix(in srgb, #059669 10%, var(--bg-elevated))',
+    border: '1px solid color-mix(in srgb, #059669 28%, var(--border))',
+  },
+  rolePill: {
+    fontSize: '0.58rem',
+    fontWeight: 900,
+    letterSpacing: '0.06em',
+    textTransform: 'uppercase',
+    padding: '0.2rem 0.42rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, #059669 22%, var(--bg-elevated))',
+    color: '#047857',
+    border: '1px solid color-mix(in srgb, #059669 35%, transparent)',
+    flexShrink: 0,
+  },
+  roleHint: {
+    fontSize: '0.68rem',
+    fontWeight: 650,
+    color: '#065f46',
+    lineHeight: 1.35,
+    minWidth: 0,
+  },
   tabbar: {
     position: 'fixed',
     left: '50%',
@@ -105,7 +140,7 @@ const styles: Record<string, CSSProperties> = {
     gap: '0.08rem',
     padding: '0.28rem 0.55rem',
     borderRadius: 12,
-    minWidth: '4.25rem',
+    minWidth: '3.5rem',
     transition: 'background 0.15s ease, box-shadow 0.15s ease',
   },
   tabInnerActive: {
@@ -117,9 +152,14 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1,
   },
   tabLabel: {
-    fontSize: '0.68rem',
+    fontSize: '0.58rem',
     fontWeight: 800,
     letterSpacing: '0.01em',
     whiteSpace: 'nowrap',
+    textAlign: 'center',
+    lineHeight: 1.15,
+    maxWidth: '4.5rem',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
 };

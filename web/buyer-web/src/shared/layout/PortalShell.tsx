@@ -322,7 +322,13 @@ export function PortalShell({
         }}
         aria-label="Primary"
       >
-        <Tab to={homeTabTo} current={location.pathname} label="Home" icon={(active) => <IconHome active={active} />} />
+        <Tab
+          to={homeTabTo}
+          current={location.pathname}
+          label="Home"
+          icon={(active) => <IconHome active={active} />}
+          onSameRouteClick={() => navigate(homeTabTo, { replace: true, state: { shopHomeReset: true } })}
+        />
         <Tab
           to={categoriesTabTo}
           current={location.pathname}
@@ -381,12 +387,14 @@ function Tab({
   icon,
   label,
   badge = 0,
+  onSameRouteClick,
 }: {
   to: string;
   current: string;
   icon: (active: boolean) => ReactNode;
   label: string;
   badge?: number;
+  onSameRouteClick?: () => void;
 }) {
   const active =
     to === '/shop'
@@ -397,6 +405,12 @@ function Tab({
       to={to}
       className={active ? 'hlm-buyer-tab hlm-buyer-tab--active' : 'hlm-buyer-tab'}
       style={active ? styles.tabActive : styles.tab}
+      onClick={(e) => {
+        if (active && onSameRouteClick) {
+          e.preventDefault();
+          onSameRouteClick();
+        }
+      }}
     >
       <span style={styles.tabIcon} aria-hidden>
         {icon(active)}
