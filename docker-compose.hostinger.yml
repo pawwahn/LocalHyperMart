@@ -3,5 +3,6 @@
 
 services:
   web:
-    ports:
+    # Replace qa.yml "80:80" — host nginx uses :80/:443; app nginx only on loopback.
+    ports: !override
       - "127.0.0.1:8080:80"
