@@ -242,6 +242,9 @@ services:
     environment:
       <<: *java-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hyperlocalmart_media
+      MEDIA_STORAGE_DIR: /data/media
+    volumes:
+      - /opt/koyakart/media:/data/media
 
   reporting-service:
     <<: *java-svc
