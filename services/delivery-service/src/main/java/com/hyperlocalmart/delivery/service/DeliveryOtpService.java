@@ -13,6 +13,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -26,12 +27,31 @@ public class DeliveryOtpService {
     private final DeliveryOtpRepository deliveryOtpRepository;
     private final DeliveryOtpProperties otpProperties;
 
+    /** Active delivery code for the buyer order screen (and optional dev fixed-code override). */
+    @Transactional(readOnly = true)
+    public Optional<String> buyerDisplayCode(UUID orderId) {
+        DeliveryOtp record = deliveryOtpRepository.findFirstByOrderIdAndVerifiedAtIsNullOrderByCreatedAtDesc(orderId)
+                .orElse(null);
+        if (record == null || record.getExpiresAt().isBefore(Instant.now())) {
+            return Optional.empty();
+        }
+        if (StringUtils.hasText(record.getBuyerDisplayCode())) {
+            return Optional.of(record.getBuyerDisplayCode().trim());
+        }
+        String fixed = otpProperties.getFixedCode();
+        if (StringUtils.hasText(fixed)) {
+            return Optional.of(fixed.trim());
+        }
+        return Optional.empty();
+    }
+
     @Transactional
     public String issueOtp(UUID orderId) {
         String otp = resolveOtpCode();
         DeliveryOtp record = DeliveryOtp.builder()
                 .orderId(orderId)
                 .otpHash(HashUtils.sha256(otp))
+                .buyerDisplayCode(otp)
                 .expiresAt(Instant.now().plus(OTP_VALID_HOURS, ChronoUnit.HOURS))
                 .build();
         deliveryOtpRepository.save(record);

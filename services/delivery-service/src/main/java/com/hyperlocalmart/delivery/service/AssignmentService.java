@@ -14,6 +14,7 @@ import com.hyperlocalmart.delivery.dto.request.DeliverRequest;
 import com.hyperlocalmart.delivery.dto.request.AssignLaundryTripRequest;
 import com.hyperlocalmart.delivery.dto.request.PickedFromVendorRequest;
 import com.hyperlocalmart.delivery.dto.response.AdminAgentAssignmentPage;
+import com.hyperlocalmart.delivery.dto.response.BuyerDeliveryOtpResponse;
 import com.hyperlocalmart.delivery.dto.response.AssignmentResponse;
 import com.hyperlocalmart.delivery.dto.response.DeliveryEventResponse;
 import com.hyperlocalmart.delivery.dto.response.DeliveryManifestLineResponse;
@@ -30,7 +31,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,7 +63,6 @@ public class AssignmentService {
     private final VendorClient vendorClient;
     private final DeliveryOtpService deliveryOtpService;
     private final NotificationClient notificationClient;
-    private final StaleAssignmentCleanup staleAssignmentCleanup;
 
     @Transactional
     public AssignmentResponse assignPickup(UUID hubAdminUserId, AssignPickupRequest request) {
@@ -448,7 +450,7 @@ public class AssignmentService {
 
         List<DeliveryAssignment> visible = assignments.getContent();
         if (!"completed".equals(normalizedScope) && !"all".equals(normalizedScope)) {
-            visible = staleAssignmentCleanup.filterOpenTripsForLiveOrders(visible);
+            visible = filterOpenTripsForLiveOrders(visible);
         }
 
         List<AssignmentResponse> items = toResponseList(visible);
@@ -769,7 +771,7 @@ public class AssignmentService {
         if (assignment.getLegType() != AssignmentLegType.LAUNDRY_TRIP) {
             OrderClient.DeliveryOrderSnapshot order = orderClient.getDeliveryOrder(assignment.getOrderId());
             if (order.status() != null && "CANCELLED".equalsIgnoreCase(order.status())) {
-                staleAssignmentCleanup.closeOpenTripsIfOrderCancelled(assignment.getOrderId(), order.status());
+                cancelActiveAssignmentsForOrder(assignment.getOrderId(), "Order cancelled");
                 throw new BusinessException(ErrorCode.CONFLICT, "This order was cancelled — no delivery needed");
             }
             if ("PAYMENT_PENDING".equals(order.status()) && "ONLINE".equalsIgnoreCase(order.paymentMethod())) {
@@ -862,6 +864,16 @@ public class AssignmentService {
         return toResponse(assignment);
     }
 
+    @Transactional(readOnly = true)
+    public BuyerDeliveryOtpResponse getBuyerDeliveryOtp(UUID buyerUserId, UUID orderId) {
+        OrderClient.DeliveryOrderSnapshot order = orderClient.getDeliveryOrder(orderId);
+        if (order.buyerId() == null || !order.buyerId().equals(buyerUserId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Not your order");
+        }
+        String otp = deliveryOtpService.buyerDisplayCode(orderId).orElse(null);
+        return BuyerDeliveryOtpResponse.builder().otp(otp).build();
+    }
+
     @Transactional
     public String overrideOtp(UUID hubAdminUserId, UUID orderId, String reason) {
         resolveActiveHubAdmin(hubAdminUserId);
@@ -935,6 +947,45 @@ public class AssignmentService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Agent is not linked to hub");
         }
         return agent;
+    }
+
+    List<DeliveryAssignment> filterOpenTripsForLiveOrders(List<DeliveryAssignment> assignments) {
+        if (assignments == null || assignments.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> cancelledOrders = new HashSet<>();
+        for (DeliveryAssignment row : assignments) {
+            UUID orderId = row.getOrderId();
+            if (orderId == null || cancelledOrders.contains(orderId)) {
+                continue;
+            }
+            if (orderIsCancelled(orderId)) {
+                cancelledOrders.add(orderId);
+            }
+        }
+        if (cancelledOrders.isEmpty()) {
+            return assignments;
+        }
+        List<DeliveryAssignment> kept = new ArrayList<>();
+        for (DeliveryAssignment row : assignments) {
+            if (row.getOrderId() != null && cancelledOrders.contains(row.getOrderId())) {
+                continue;
+            }
+            kept.add(row);
+        }
+        return kept;
+    }
+
+    private boolean orderIsCancelled(UUID orderId) {
+        if (orderId == null) {
+            return false;
+        }
+        try {
+            OrderClient.DeliveryOrderSnapshot snap = orderClient.getDeliveryOrder(orderId);
+            return snap != null && snap.status() != null && "CANCELLED".equalsIgnoreCase(snap.status());
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     private void logEvent(UUID assignmentId, String eventType, UUID createdBy, Map<String, Object> metadata) {

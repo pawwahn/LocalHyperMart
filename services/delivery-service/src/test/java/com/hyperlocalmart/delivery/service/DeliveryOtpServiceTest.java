@@ -89,6 +89,36 @@ class DeliveryOtpServiceTest {
     }
 
     @Test
+    void buyerDisplayCode_returnsFixedWhenPendingAndConfigured() {
+        otpProperties.setFixedCode("111111");
+        UUID orderId = UUID.randomUUID();
+        DeliveryOtp record = DeliveryOtp.builder()
+                .orderId(orderId)
+                .otpHash(HashUtils.sha256("111111"))
+                .expiresAt(Instant.now().plus(1, ChronoUnit.HOURS))
+                .build();
+        when(deliveryOtpRepository.findFirstByOrderIdAndVerifiedAtIsNullOrderByCreatedAtDesc(orderId))
+                .thenReturn(Optional.of(record));
+
+        assertThat(deliveryOtpService.buyerDisplayCode(orderId)).contains("111111");
+    }
+
+    @Test
+    void buyerDisplayCode_returnsStoredCodeForBuyer() {
+        UUID orderId = UUID.randomUUID();
+        DeliveryOtp record = DeliveryOtp.builder()
+                .orderId(orderId)
+                .otpHash(HashUtils.sha256("482910"))
+                .buyerDisplayCode("482910")
+                .expiresAt(Instant.now().plus(1, ChronoUnit.HOURS))
+                .build();
+        when(deliveryOtpRepository.findFirstByOrderIdAndVerifiedAtIsNullOrderByCreatedAtDesc(orderId))
+                .thenReturn(Optional.of(record));
+
+        assertThat(deliveryOtpService.buyerDisplayCode(orderId)).contains("482910");
+    }
+
+    @Test
     void verifyOtp_rejectsInvalidOtp() {
         UUID orderId = UUID.randomUUID();
         DeliveryOtp record = DeliveryOtp.builder()

@@ -211,7 +211,7 @@ services:
     environment:
       <<: *java-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hyperlocalmart_delivery
-      DELIVERY_OTP_FIXED_CODE: ${DELIVERY_OTP_FIXED_CODE:-111111}
+      DELIVERY_OTP_FIXED_CODE: ${DELIVERY_OTP_FIXED_CODE:-}
 
   notification-service:
     <<: *java-svc

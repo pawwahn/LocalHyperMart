@@ -34,7 +34,7 @@ Requires gateway on `http://localhost:8080`.
 - Picked from vendor / from hub
 - Deliver + OTP prompt
 
-Shop/home delivery OTP is created when the agent taps **Enter OTP & finish**; the buyer sees the code on their order detail screen (push/alerts too). Dev may still accept **`111111`** when `DELIVERY_OTP_FIXED_CODE` is set.
+Shop/home delivery OTP is created when the agent taps **Enter OTP & finish**; the buyer sees the real code on order detail (API) and in push/alerts. Set **`DELIVERY_OTP_FIXED_CODE=111111`** only when you want a fixed test code.
 
 Optional log check:
 

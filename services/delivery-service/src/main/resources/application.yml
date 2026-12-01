@@ -38,8 +38,8 @@ hyperlocalmart:
     base-url: ${HLM_NOTIFICATION_SERVICE_URI:http://localhost:8089}
   delivery:
     otp:
-      # Local/dev only — agent can always enter 111111. Clear this in production.
-      fixed-code: ${DELIVERY_OTP_FIXED_CODE:111111}
+      # Optional: set DELIVERY_OTP_FIXED_CODE=111111 for gate testing only. Empty = random OTP.
+      fixed-code: ${DELIVERY_OTP_FIXED_CODE:}
 
 management:
   endpoints:

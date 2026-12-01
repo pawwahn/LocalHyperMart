@@ -150,6 +150,13 @@ export function OrderDetailPage() {
   );
   const [deliveryOtp, setDeliveryOtp] = useState<string | null>(null);
   const showDeliveryOtpPanel = Boolean(order && orderAwaitingDeliveryOtp(order));
+  const multiShopOrder =
+    order &&
+    new Set(
+      (order.items ?? [])
+        .map((i) => (i.shopName ?? '').trim())
+        .filter((name) => name.length > 0),
+    ).size > 1;
 
   useEffect(() => {
     if (orderId) markOrderSeen(orderId);
@@ -425,6 +432,9 @@ export function OrderDetailPage() {
               <p style={styles.deliveryOtpHint}>
                 When the agent taps finish at your door, this code appears — read it aloud; they type it in
                 their app.
+                {multiShopOrder
+                  ? ' This order has more than one shop — pay only what their app shows for this trip; other bags may arrive separately.'
+                  : null}
               </p>
               {deliveryOtp ? (
                 <p style={styles.deliveryOtpDigits}>{deliveryOtp}</p>

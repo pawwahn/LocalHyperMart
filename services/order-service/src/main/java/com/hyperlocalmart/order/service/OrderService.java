@@ -1177,7 +1177,7 @@ public class OrderService {
             return steps;
         }
 
-        if (order.isVendorAgentDelivery()) {
+        if (usesShopAgentDeliveryLane(order, assignments)) {
             return buildVendorAgentTimeline(
                     order, activeSubs, assignments, status, placedAt, deliveredAt, deliveredEventAt);
         }
@@ -1419,12 +1419,35 @@ public class OrderService {
                         && "IN_PROGRESS".equalsIgnoreCase(a.status()));
     }
 
+    /**
+     * Shop-rider lane when the parent flag is set, any bag chose shop agent, or a shop-direct leg exists.
+     * Mixed multi-shop orders keep vendor_agent_delivery false until every bag commits — buyer UI must
+     * still reflect an active shop-direct trip.
+     */
+    private static boolean usesShopAgentDeliveryLane(
+            Order order, List<DeliveryClient.OrderAssignment> assignments) {
+        if (order.isVendorAgentDelivery()) {
+            return true;
+        }
+        if (order.getVendorSubOrders() != null) {
+            boolean anyShopAgentBag = order.getVendorSubOrders().stream()
+                    .anyMatch(s -> s.getStatus() == VendorSubOrderStatus.DELIVERY_BY_VENDOR_AGENT);
+            if (anyShopAgentBag) {
+                return true;
+            }
+        }
+        if (assignments != null) {
+            return assignments.stream().anyMatch(a -> "VENDOR_DIRECT".equalsIgnoreCase(a.legType()));
+        }
+        return false;
+    }
+
     private String buyerDisplayStatus(Order order, List<DeliveryClient.OrderAssignment> assignments) {
         OrderStatus status = order.getStatus();
         if (status == OrderStatus.PAYMENT_PENDING) return "Awaiting Payment";
         if (status == OrderStatus.PAYMENT_FAILED) return "Payment Failed";
         if (status == OrderStatus.CANCELLED) return "Cancelled";
-        if (order.isVendorAgentDelivery()) {
+        if (usesShopAgentDeliveryLane(order, assignments)) {
             if (status == OrderStatus.DELIVERED) {
                 return "Delivered";
             }

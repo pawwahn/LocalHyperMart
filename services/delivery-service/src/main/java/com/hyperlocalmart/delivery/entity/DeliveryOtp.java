@@ -25,6 +25,10 @@ public class DeliveryOtp {
     @Column(name = "otp_hash", nullable = false)
     private String otpHash;
 
+    /** Shown to buyer in-app until verified; not used for agent verification (hash only). */
+    @Column(name = "buyer_display_code", length = 6)
+    private String buyerDisplayCode;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

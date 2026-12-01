@@ -517,6 +517,11 @@ export function BuyerDeliveryCard({
           defaultOpen={false}
           paymentMethod={cod ? 'COD' : task.paymentMethod ?? manifest?.paymentMethod}
           collectCashAmount={cod?.amount ?? task.collectCashAmount ?? manifest?.collectCashAmount}
+          legend={
+            vendorDirect && step === 'en_route' && cod
+              ? "This trip is one shop's bag — items and COD are your share of the order, not the buyer's full total."
+              : undefined
+          }
         />
       ) : null}
 
