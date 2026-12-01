@@ -27,6 +27,8 @@ type Props = {
   /** Shown in the open menu, e.g. “categories”. */
   noun?: string;
   compact?: boolean;
+  /** When false, the list opens only via chevron or keyboard — not on focus (avoids popovers after browser “back”). */
+  openOnFocus?: boolean;
 };
 
 type MenuPos = { top: number; left: number; width: number };
@@ -62,6 +64,7 @@ export function SearchSelect({
   emptyMessage = 'No matches',
   noun = 'options',
   compact,
+  openOnFocus = true,
 }: Props) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -257,7 +260,7 @@ export function SearchSelect({
           role="combobox"
           autoComplete="off"
           onFocus={() => {
-            if (!open) openList();
+            if (openOnFocus && !open) openList();
           }}
           onClick={() => {
             if (!open) openList();

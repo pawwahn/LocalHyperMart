@@ -96,7 +96,7 @@ export function VendorsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !savedAddDraft?.showAdd);
   const [businessName, setBusinessName] = useState(() => savedAddDraft?.businessName ?? '');
   const [ownerName, setOwnerName] = useState(() => savedAddDraft?.ownerName ?? '');
   const [phone, setPhone] = useState(() => savedAddDraft?.phone ?? '');
@@ -251,59 +251,62 @@ export function VendorsPage() {
     );
   }, [vendors, listQuery]);
 
-  const reload = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    const problems: string[] = [];
+  const reload = useCallback(
+    async (soft = false) => {
+      if (!token) return;
+      if (!soft) setLoading(true);
+      setError(null);
+      const problems: string[] = [];
 
-    let townList: TownVm[] = [];
-    try {
-      townList = await listTowns(token);
-      setTowns(townList);
-    } catch (err) {
-      problems.push(err instanceof Error ? err.message : 'Could not load towns');
-      setTowns([]);
-    }
+      const [townsRes, requestsRes, servicesRes] = await Promise.all([
+        listTowns(token).catch((err: unknown) => {
+          problems.push(err instanceof Error ? err.message : 'Could not load towns');
+          return [] as TownVm[];
+        }),
+        listRegistrationRequests(token, 'PENDING').catch((err: unknown) => {
+          problems.push(err instanceof Error ? err.message : 'Could not load registration requests');
+          return [] as VendorRegistrationVm[];
+        }),
+        listServices(token).catch((err: unknown) => {
+          problems.push(err instanceof Error ? err.message : 'Could not load services');
+          return [] as ServiceOffering[];
+        }),
+      ]);
 
-    const selectedTownId = townList.some((t) => t.id === townId) ? townId : (townList[0]?.id ?? '');
-    if (selectedTownId && selectedTownId !== townId) {
-      setTownId(selectedTownId);
-    }
+      setTowns(townsRes);
+      setRequests(requestsRes);
+      setServices(servicesRes);
 
-    try {
-      setRequests(await listRegistrationRequests(token, 'PENDING'));
-    } catch (err) {
-      problems.push(err instanceof Error ? err.message : 'Could not load registration requests');
-      setRequests([]);
-    }
+      const selectedTownId = townsRes.some((t) => t.id === townId) ? townId : (townsRes[0]?.id ?? '');
+      if (selectedTownId && selectedTownId !== townId) {
+        setTownId(selectedTownId);
+      }
 
-    try {
-      setServices(await listServices(token));
-    } catch (err) {
-      problems.push(err instanceof Error ? err.message : 'Could not load services');
-      setServices([]);
-    }
-
-    if (selectedTownId) {
-      try {
-        setVendors(await listVendors(token, selectedTownId));
-      } catch (err) {
-        problems.push(err instanceof Error ? err.message : 'Could not load vendors');
+      if (selectedTownId) {
+        try {
+          setVendors(await listVendors(token, selectedTownId));
+        } catch (err) {
+          problems.push(err instanceof Error ? err.message : 'Could not load vendors');
+          setVendors([]);
+        }
+      } else {
         setVendors([]);
       }
-    } else {
-      setVendors([]);
-    }
 
-    if (problems.length > 0) {
-      setError([...new Set(problems)].join(' · '));
-    }
-    setLoading(false);
-  }, [token, townId]);
+      if (problems.length > 0) {
+        setError([...new Set(problems)].join(' · '));
+      }
+      setLoading(false);
+    },
+    [token, townId],
+  );
+
+  const softReloadOnMount = useRef(
+    searchParams.get('add') === '1' || Boolean(savedAddDraft?.showAdd),
+  );
 
   useEffect(() => {
-    void reload();
+    void reload(softReloadOnMount.current);
   }, [reload]);
 
   async function onSubmitRequest() {
@@ -704,7 +707,7 @@ export function VendorsPage() {
   }
 
   return (
-    <PortalShell title="Vendors" onRefresh={() => void reload()}>
+    <PortalShell title="Vendors" onRefresh={() => void reload(false)}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
       <ConfigWriteBanner noun="vendors" />
@@ -760,6 +763,7 @@ export function VendorsPage() {
               onChange={onAddServiceChange}
               placeholder={services.length === 0 ? 'Add a service first' : 'Select service'}
               emptyMessage="No services yet"
+              openOnFocus={false}
             />
             {addNeedsServiceFor ? (
               <SearchSelect
