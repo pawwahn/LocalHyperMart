@@ -37,6 +37,7 @@ public class PlatformDriverHireController {
                         request.getMonthlySubscriptionAmount(),
                         request.getYearlySubscriptionAmount(),
                         request.getPerRidePlatformFee(),
+                        request.isTripOtpSmsEnabled(),
                         actorId)));
     }
 
@@ -45,5 +46,6 @@ public class PlatformDriverHireController {
         private BigDecimal monthlySubscriptionAmount;
         private BigDecimal yearlySubscriptionAmount;
         private BigDecimal perRidePlatformFee;
+        private boolean tripOtpSmsEnabled;
     }
 }

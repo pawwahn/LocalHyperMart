@@ -28,6 +28,7 @@ public class PlatformDriverHireSettingsService {
             BigDecimal monthly,
             BigDecimal yearly,
             BigDecimal perRide,
+            boolean tripOtpSmsEnabled,
             UUID actorId) {
         PlatformDriverHireSettings row = get();
         if (row == null) {
@@ -37,6 +38,7 @@ public class PlatformDriverHireSettingsService {
         row.setMonthlySubscriptionAmount(monthly);
         row.setYearlySubscriptionAmount(yearly);
         row.setPerRidePlatformFee(perRide);
+        row.setTripOtpSmsEnabled(tripOtpSmsEnabled);
         row.setUpdatedAt(Instant.now());
         row.setUpdatedBy(actorId);
         return repository.save(row);

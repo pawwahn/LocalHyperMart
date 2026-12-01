@@ -281,11 +281,13 @@ public class TownController {
             return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                     "monthlySubscriptionAmount", 0,
                     "yearlySubscriptionAmount", 0,
-                    "perRidePlatformFee", 0)));
+                    "perRidePlatformFee", 0,
+                    "tripOtpSmsEnabled", false)));
         }
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount(),
                 "yearlySubscriptionAmount", settings.getYearlySubscriptionAmount(),
-                "perRidePlatformFee", settings.getPerRidePlatformFee())));
+                "perRidePlatformFee", settings.getPerRidePlatformFee(),
+                "tripOtpSmsEnabled", settings.isTripOtpSmsEnabled())));
     }
 }

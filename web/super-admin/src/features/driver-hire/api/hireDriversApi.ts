@@ -27,6 +27,8 @@ export type PlatformDriverHireSettings = {
   monthlySubscriptionAmount: number;
   yearlySubscriptionAmount: number;
   perRidePlatformFee: number;
+  /** Trip start/end OTP SMS (push + buyer booking page always on). */
+  tripOtpSmsEnabled?: boolean;
 };
 
 export type HireDriverTownRequest = {

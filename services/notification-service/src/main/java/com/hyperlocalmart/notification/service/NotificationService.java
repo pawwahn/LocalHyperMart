@@ -8,6 +8,7 @@ import com.hyperlocalmart.notification.entity.NotificationLog;
 import com.hyperlocalmart.notification.entity.NotificationLogStatus;
 import com.hyperlocalmart.notification.entity.NotificationTemplate;
 import com.hyperlocalmart.notification.entity.TemplateStatus;
+import com.hyperlocalmart.notification.client.TownPlatformClient;
 import com.hyperlocalmart.notification.repository.NotificationLogRepository;
 import com.hyperlocalmart.notification.repository.NotificationTemplateRepository;
 import com.hyperlocalmart.notification.sms.SmsDeliveryResult;
@@ -32,12 +33,19 @@ public class NotificationService {
     private final NotificationLogRepository notificationLogRepository;
     private final PushDeliveryService pushDeliveryService;
     private final SmsDeliveryService smsDeliveryService;
+    private final TownPlatformClient townPlatformClient;
 
     @Transactional
     public NotificationResponse send(SendNotificationRequest request) {
         NotificationChannel channel = request.getChannel() != null
                 ? request.getChannel()
                 : NotificationChannel.SMS;
+
+        if (channel == NotificationChannel.SMS
+                && DriverHireTripOtpEvents.isTripOtpEvent(request.getEventCode())
+                && !townPlatformClient.isDriverHireTripOtpSmsEnabled()) {
+            return skipDriverHireTripOtpSms(request, channel);
+        }
 
         return notificationTemplateRepository
                 .findByEventCodeAndChannelAndLanguageAndStatus(
@@ -93,6 +101,14 @@ public class NotificationService {
         NotificationLog log = buildLog(request, channel);
         log.setStatus(NotificationLogStatus.SKIPPED);
         log.setSkipReason(SKIP_REASON_NO_TEMPLATE);
+        NotificationLog saved = notificationLogRepository.save(log);
+        return toResponse(saved);
+    }
+
+    private NotificationResponse skipDriverHireTripOtpSms(SendNotificationRequest request, NotificationChannel channel) {
+        NotificationLog log = buildLog(request, channel);
+        log.setStatus(NotificationLogStatus.SKIPPED);
+        log.setSkipReason(DriverHireTripOtpEvents.SKIP_REASON_SMS_DISABLED);
         NotificationLog saved = notificationLogRepository.save(log);
         return toResponse(saved);
     }

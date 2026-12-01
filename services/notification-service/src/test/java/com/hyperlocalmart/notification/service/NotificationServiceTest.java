@@ -1,5 +1,6 @@
 package com.hyperlocalmart.notification.service;
 
+import com.hyperlocalmart.notification.client.TownPlatformClient;
 import com.hyperlocalmart.notification.dto.request.SendNotificationRequest;
 import com.hyperlocalmart.notification.dto.response.NotificationResponse;
 import com.hyperlocalmart.notification.entity.NotificationChannel;
@@ -40,6 +41,9 @@ class NotificationServiceTest {
     @Mock
     private SmsDeliveryService smsDeliveryService;
 
+    @Mock
+    private TownPlatformClient townPlatformClient;
+
     @InjectMocks
     private NotificationService notificationService;
 
@@ -75,5 +79,27 @@ class NotificationServiceTest {
         assertThat(response.getStatus()).isEqualTo(NotificationLogStatus.SENT);
         assertThat(response.getBody()).isEqualTo("KoyaKart: Order ORD-1001 placed. Total Rs 538.00.");
         assertThat(response.getLogId()).isNotNull();
+    }
+
+    @Test
+    void send_skipsDriverHireTripOtpSmsWhenPlatformFlagOff() {
+        UUID orderId = UUID.randomUUID();
+        SendNotificationRequest request = new SendNotificationRequest();
+        request.setEventCode("DRIVER_HIRE_TRIP_OTP");
+        request.setChannel(NotificationChannel.SMS);
+        request.setOrderId(orderId);
+        request.setRecipientPhone("9876543210");
+        request.setParams(Map.of("orderNumber", "HD1", "otp", "123456"));
+
+        when(townPlatformClient.isDriverHireTripOtpSmsEnabled()).thenReturn(false);
+        when(notificationLogRepository.save(any())).thenAnswer(invocation -> {
+            com.hyperlocalmart.notification.entity.NotificationLog log = invocation.getArgument(0);
+            log.setId(UUID.randomUUID());
+            return log;
+        });
+
+        NotificationResponse response = notificationService.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(NotificationLogStatus.SKIPPED);
     }
 }

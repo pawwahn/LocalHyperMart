@@ -31,7 +31,11 @@ public class GatewayRoutesConfig {
                                 "/api/v1/admin/hire-drivers/**")
                         .filters(f -> withRateLimit(f, rateLimit, rateLimiter, keyResolver))
                         .uri(services.getUser()))
-                .route("town-service", r -> r.path("/api/v1/towns/**", "/api/v1/platform/**", "/api/v1/geo/**")
+                .route("town-service", r -> r.path(
+                                "/api/v1/towns/**",
+                                "/api/v1/platform/**",
+                                "/api/v1/geo/**",
+                                "/api/v1/admin/driver-hire/**")
                         .filters(f -> withRateLimit(f, rateLimit, rateLimiter, keyResolver))
                         .uri(services.getTown()))
                 .route("vendor-service", r -> r.path("/api/v1/vendors/**")

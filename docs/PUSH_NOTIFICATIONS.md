@@ -93,6 +93,8 @@ By default SMS is still **stubbed** (`HLM_SMS_ENABLED=false`). Only event codes 
 
 Restart **notification-service** after Flyway **V15** (template body update). On success, `notification_logs.provider_ref` is `sgh-job-*` or `sgh-msg-*` (not `dev-stub-*`). Failed sends log `status=FAILED` with `skip_reason`.
 
+**Trip OTP SMS (super admin)** — **Driver hire → platform fees** → **Send trip start/end OTP via SMS**. Default **off** (no trip OTP SMS). **Push + buyer booking UI always run** when the driver requests OTP. When the flag is **on** and `HLM_SMS_ENABLED=true` with DLT ids, SMS is sent for `DRIVER_HIRE_TRIP_OTP` / `DRIVER_HIRE_TRIP_COMPLETE_OTP`; when off, notification-service logs `SKIPPED` / `DRIVER_HIRE_TRIP_OTP_SMS_DISABLED` for the SMS channel only.
+
 **DLT template still pending?** Leave `HLM_SMS_ENABLED=false` and leave `SMS_DLT_TEMPLATE_DRIVER_HIRE_TRIP_OTP` empty — SMS stays stubbed until SMSGatewayHub gives you the content template id. Until then:
 
 1. **Buyer booking page** (`/driver-hire/orders/{id}`) shows the latest trip OTP after the driver taps Send trip OTP.

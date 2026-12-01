@@ -13,6 +13,7 @@ export function DriverHirePlatformFeesPanel() {
   const [monthly, setMonthly] = useState('299');
   const [yearly, setYearly] = useState('2999');
   const [perRide, setPerRide] = useState('25');
+  const [tripOtpSmsEnabled, setTripOtpSmsEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -27,6 +28,7 @@ export function DriverHirePlatformFeesPanel() {
         setMonthly(String(s.monthlySubscriptionAmount ?? 299));
         setYearly(String(s.yearlySubscriptionAmount ?? 2999));
         setPerRide(String(s.perRidePlatformFee ?? 25));
+        setTripOtpSmsEnabled(s.tripOtpSmsEnabled === true);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'))
       .finally(() => setLoading(false));
@@ -42,8 +44,9 @@ export function DriverHirePlatformFeesPanel() {
         monthlySubscriptionAmount: Number(monthly),
         yearlySubscriptionAmount: Number(yearly),
         perRidePlatformFee: Number(perRide),
+        tripOtpSmsEnabled,
       });
-      setNotice('Saved — default subscription (when town is 0) and per-ride fee updated.');
+      setNotice('Saved — driver hire platform settings updated.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
@@ -68,6 +71,21 @@ export function DriverHirePlatformFeesPanel() {
           Used when a town leaves driver subscription at ₹0. Set per-town amounts under Driver hire → Town setup.
         </p>
         <TextField label="Per completed ride — platform fee (₹)" value={perRide} onChange={(e) => setPerRide(e.target.value)} inputMode="decimal" />
+        <label style={panelStyles.checkRow}>
+          <input
+            type="checkbox"
+            checked={tripOtpSmsEnabled}
+            onChange={(e) => setTripOtpSmsEnabled(e.target.checked)}
+          />
+          <span>
+            Send trip start/end OTP via SMS
+            <span style={panelStyles.checkHint}>
+              {' '}
+              — Off saves SMS: code still shows on the customer booking page and in push/alerts. On also sends DLT SMS
+              when HLM_SMS_ENABLED and templates are configured.
+            </span>
+          </span>
+        </label>
         <Button disabled={busy} onClick={() => void save()}>
           Save settings
         </Button>
@@ -78,13 +96,26 @@ export function DriverHirePlatformFeesPanel() {
 
 export function DriverHirePlatformPage() {
   return (
-    <PortalShell title="Driver hire — platform fees" subtitle="Subscription (driver) and per-ride platform cut">
+    <PortalShell
+      title="Driver hire — platform fees"
+      subtitle="Subscription, per-ride fee, and trip OTP SMS"
+    >
       <DriverHirePlatformFeesPanel />
     </PortalShell>
   );
 }
 
 const panelStyles: Record<string, CSSProperties> = {
-  form: { display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 360 },
+  form: { display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 420 },
   muted: { margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' },
+  checkRow: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 8,
+    fontSize: '0.85rem',
+    fontWeight: 700,
+    lineHeight: 1.35,
+    cursor: 'pointer',
+  },
+  checkHint: { fontWeight: 500, color: 'var(--text-muted)' },
 };

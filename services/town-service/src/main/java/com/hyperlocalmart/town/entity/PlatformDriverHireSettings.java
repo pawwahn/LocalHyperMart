@@ -29,6 +29,10 @@ public class PlatformDriverHireSettings {
     @Column(name = "per_ride_platform_fee", nullable = false, precision = 12, scale = 2)
     private BigDecimal perRidePlatformFee;
 
+    /** When true, trip start/end OTP may also be sent via SMS (push + in-app UI always). */
+    @Column(name = "trip_otp_sms_enabled", nullable = false)
+    private boolean tripOtpSmsEnabled;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
