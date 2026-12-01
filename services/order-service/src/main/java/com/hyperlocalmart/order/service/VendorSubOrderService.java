@@ -41,6 +41,7 @@ public class VendorSubOrderService {
     private final NotificationClient notificationClient;
     private final VendorStaffNotificationService vendorStaffNotificationService;
     private final DeliveryClient deliveryClient;
+    private final OrderDeliveryAssignmentReleaseService orderDeliveryAssignmentReleaseService;
     private final TownClient townClient;
     private final OrderMoneyUnwindService orderMoneyUnwindService;
     private final OrderTotalsSyncService orderTotalsSyncService;
@@ -290,6 +291,7 @@ public class VendorSubOrderService {
                         order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                         order.getOrderNumber(), unwind.gatewayRefundAmount(), 5);
             }
+            orderDeliveryAssignmentReleaseService.releaseActiveAssignments(order.getId(), request.getReason());
             return toResponse(subOrder);
         }
 
@@ -458,6 +460,7 @@ public class VendorSubOrderService {
                         order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                         order.getOrderNumber(), unwind.gatewayRefundAmount(), 5);
             }
+            orderDeliveryAssignmentReleaseService.releaseActiveAssignments(order.getId(), request.getReason());
             return toResponse(subOrder);
         }
 

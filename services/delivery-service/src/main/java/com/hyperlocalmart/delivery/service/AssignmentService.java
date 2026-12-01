@@ -60,6 +60,7 @@ public class AssignmentService {
     private final VendorClient vendorClient;
     private final DeliveryOtpService deliveryOtpService;
     private final NotificationClient notificationClient;
+    private final StaleAssignmentCleanup staleAssignmentCleanup;
 
     @Transactional
     public AssignmentResponse assignPickup(UUID hubAdminUserId, AssignPickupRequest request) {
@@ -445,7 +446,12 @@ public class AssignmentService {
                     agent.getId(), Set.of(AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS), pageable);
         }
 
-        List<AssignmentResponse> items = toResponseList(assignments.getContent());
+        List<DeliveryAssignment> visible = assignments.getContent();
+        if (!"completed".equals(normalizedScope) && !"all".equals(normalizedScope)) {
+            visible = staleAssignmentCleanup.filterOpenTripsForLiveOrders(visible);
+        }
+
+        List<AssignmentResponse> items = toResponseList(visible);
         return PageResponse.<AssignmentResponse>builder()
                 .items(items)
                 .page(assignments.getNumber())
@@ -762,6 +768,10 @@ public class AssignmentService {
 
         if (assignment.getLegType() != AssignmentLegType.LAUNDRY_TRIP) {
             OrderClient.DeliveryOrderSnapshot order = orderClient.getDeliveryOrder(assignment.getOrderId());
+            if (order.status() != null && "CANCELLED".equalsIgnoreCase(order.status())) {
+                staleAssignmentCleanup.closeOpenTripsIfOrderCancelled(assignment.getOrderId(), order.status());
+                throw new BusinessException(ErrorCode.CONFLICT, "This order was cancelled — no delivery needed");
+            }
             if ("PAYMENT_PENDING".equals(order.status()) && "ONLINE".equalsIgnoreCase(order.paymentMethod())) {
                 throw new BusinessException(ErrorCode.CONFLICT,
                         "Buyer has not completed online payment. Ask them to pay in the app before you finish delivery.");

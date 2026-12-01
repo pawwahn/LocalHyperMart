@@ -1,6 +1,5 @@
 package com.hyperlocalmart.order.service;
 
-import com.hyperlocalmart.order.client.DeliveryClient;
 import com.hyperlocalmart.order.client.NotificationClient;
 import com.hyperlocalmart.order.entity.Order;
 import com.hyperlocalmart.order.entity.OrderStatus;
@@ -35,7 +34,7 @@ public class UnpaidOnlineOrderExpiryService {
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final OrderMoneyUnwindService orderMoneyUnwindService;
     private final NotificationClient notificationClient;
-    private final DeliveryClient deliveryClient;
+    private final OrderDeliveryAssignmentReleaseService orderDeliveryAssignmentReleaseService;
 
     @Transactional
     public int expireStaleUnpaidOnlineOrders() {
@@ -72,12 +71,7 @@ public class UnpaidOnlineOrderExpiryService {
             return false;
         }
 
-        try {
-            deliveryClient.cancelActiveAssignmentsForOrder(orderId, EXPIRY_REASON);
-        } catch (RuntimeException ex) {
-            log.warn("Could not release delivery assignments for unpaid order {}: {}",
-                    order.getOrderNumber(), ex.getMessage());
-        }
+        orderDeliveryAssignmentReleaseService.releaseActiveAssignments(orderId, EXPIRY_REASON);
 
         OrderStatus prior = order.getStatus();
         if (order.getVendorSubOrders() != null) {

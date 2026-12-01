@@ -34,6 +34,7 @@ class AssignmentServiceTest {
     @Mock private OrderClient orderClient;
     @Mock private DeliveryOtpService deliveryOtpService;
     @Mock private NotificationClient notificationClient;
+    @Mock private StaleAssignmentCleanup staleAssignmentCleanup;
 
     @InjectMocks
     private AssignmentService assignmentService;

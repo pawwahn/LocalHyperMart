@@ -42,6 +42,7 @@ class VendorSubOrderServiceTest {
     @Mock private PaymentClient paymentClient;
     @Mock private NotificationClient notificationClient;
     @Mock private com.hyperlocalmart.order.client.DeliveryClient deliveryClient;
+    @Mock private OrderDeliveryAssignmentReleaseService orderDeliveryAssignmentReleaseService;
     @Mock private TownClient townClient;
     @Mock private OrderMoneyUnwindService orderMoneyUnwindService;
     @Mock private OrderTotalsSyncService orderTotalsSyncService;

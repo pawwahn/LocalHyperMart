@@ -1,6 +1,5 @@
 package com.hyperlocalmart.order.service;
 
-import com.hyperlocalmart.order.client.DeliveryClient;
 import com.hyperlocalmart.order.client.NotificationClient;
 import com.hyperlocalmart.order.entity.Order;
 import com.hyperlocalmart.order.entity.OrderStatus;
@@ -35,7 +34,7 @@ class UnpaidOnlineOrderExpiryServiceTest {
     @Mock private OrderStatusHistoryRepository orderStatusHistoryRepository;
     @Mock private OrderMoneyUnwindService orderMoneyUnwindService;
     @Mock private NotificationClient notificationClient;
-    @Mock private DeliveryClient deliveryClient;
+    @Mock private OrderDeliveryAssignmentReleaseService orderDeliveryAssignmentReleaseService;
 
     @InjectMocks
     private UnpaidOnlineOrderExpiryService service;
@@ -74,7 +73,7 @@ class UnpaidOnlineOrderExpiryServiceTest {
         assertThat(count).isEqualTo(1);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(sub.getStatus()).isEqualTo(VendorSubOrderStatus.BUYER_CANCELLED);
-        verify(deliveryClient).cancelActiveAssignmentsForOrder(
+        verify(orderDeliveryAssignmentReleaseService).releaseActiveAssignments(
                 orderId, UnpaidOnlineOrderExpiryService.EXPIRY_REASON);
         verify(notificationClient).notifyOrderCancelled(
                 eq(order.getTownId()),

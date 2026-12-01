@@ -37,6 +37,7 @@ public class BuyerOrderCancelService {
     private final OrderMoneyUnwindService orderMoneyUnwindService;
     private final OrderTotalsSyncService orderTotalsSyncService;
     private final TownClient townClient;
+    private final OrderDeliveryAssignmentReleaseService orderDeliveryAssignmentReleaseService;
 
     @Transactional
     public void cancelOrder(UUID buyerId, UUID orderId, CancelOrderRequest request) {
@@ -155,6 +156,7 @@ public class BuyerOrderCancelService {
         notificationClient.notifyOrderCancelled(
                 order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                 order.getOrderNumber(), reason);
+        orderDeliveryAssignmentReleaseService.releaseActiveAssignments(order.getId(), reason);
         if (unwind.gatewayRefunded()) {
             notificationClient.notifyRefundInitiated(
                     order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
@@ -286,6 +288,7 @@ public class BuyerOrderCancelService {
                         order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                         order.getOrderNumber(), unwind.gatewayRefundAmount(), 5);
             }
+            orderDeliveryAssignmentReleaseService.releaseActiveAssignments(order.getId(), request.getReason());
             return;
         }
 
@@ -362,6 +365,7 @@ public class BuyerOrderCancelService {
         notificationClient.notifyOrderCancelled(
                 order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                 order.getOrderNumber(), reason);
+        orderDeliveryAssignmentReleaseService.releaseActiveAssignments(order.getId(), reason);
     }
 
     private void recalculateTotals(VendorSubOrder subOrder, Order order) {
