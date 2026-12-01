@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BrandMark } from '@hlm-brand';
 import { HeaderIconButton, ThemePicker } from '@hlm-theme';
@@ -58,6 +58,10 @@ export function PortalShell({ title, children, onRefresh, shopPause }: Props) {
   const codConfirmPending = useCodConfirmPendingCount();
   const payoutActionCount = usePayoutActionCount();
   const narrow = useIsNarrow(767);
+  const [soundEnableFailed, setSoundEnableFailed] = useState(false);
+  useEffect(() => {
+    if (soundReady) setSoundEnableFailed(false);
+  }, [soundReady]);
   const hidesListings = useHidesListings();
   const glamVendor = isGlamVendor(session?.serviceName);
   const deskPath = vendorDeskPath(session?.serviceName);
@@ -183,14 +187,18 @@ export function PortalShell({ title, children, onRefresh, shopPause }: Props) {
       {!soundReady ? (
         <Banner tone="warning" style={styles.alertBanner}>
           <span style={styles.alertText}>
-            Order sound didn’t unlock after sign-in — tap Enable once (browser rule).
+            {soundEnableFailed
+              ? 'Could not load order sound — check volume, then tap Enable again.'
+              : 'Order sound didn’t unlock after sign-in — tap Enable once (browser rule).'}
           </span>
           <span style={styles.alertActions}>
             <button
               type="button"
               style={styles.alertLinkBtn}
               onClick={() => {
-                void enableSound();
+                void enableSound().then((ok) => {
+                  setSoundEnableFailed(!ok);
+                });
               }}
             >
               Enable sound

@@ -1,4 +1,5 @@
-const SOUND_URL = '/sounds/order-received.wav';
+/** Must include Vite `base` (e.g. `/vendor/`) — absolute `/sounds/...` 404s on path-hosted QA/prod. */
+const SOUND_URL = `${import.meta.env.BASE_URL}sounds/order-received.wav`;
 
 let unlockAudio: HTMLAudioElement | null = null;
 let audioUnlocked = false;

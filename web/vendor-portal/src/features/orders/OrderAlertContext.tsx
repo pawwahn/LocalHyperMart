@@ -75,6 +75,7 @@ export function OrderAlertProvider({ children }: { children: ReactNode }) {
 
   const enableSound = useCallback(async () => {
     const ok = await unlockOrderAlertAudio();
+    setSoundReady(ok);
     if (ok) {
       if (reminders.length > 0) startOrderAlertLoop(vendorAlertMessage);
       else playOrderReceivedVoice(vendorAlertMessage);

@@ -1,4 +1,4 @@
-const SOUND_URL = '/sounds/order-received.wav';
+const SOUND_URL = `${import.meta.env.BASE_URL}sounds/order-received.wav`;
 const DEFAULT_PHRASE = 'New delivery assigned';
 
 let audioUnlocked = false;
