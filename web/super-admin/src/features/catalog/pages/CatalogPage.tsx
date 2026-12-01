@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
+import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
+import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { Banner, Button, ConfirmDialog, SearchSelect, TextField, Toast } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import {
@@ -146,9 +148,16 @@ type ItemSortKey = 'name' | 'category' | 'unit' | 'mrp';
 type CatSortKey = 'name' | 'description';
 type SortDir = 'asc' | 'desc';
 
+function mediaFromUrl(url: string): UploadedMedia | null {
+  const mediaId = url.split('/').filter(Boolean).at(-2) ?? '';
+  if (!mediaId || mediaId === 'content') return null;
+  return { mediaId, url };
+}
+
 export function CatalogPage() {
   const { session } = useAuth();
   const token = session?.accessToken ?? '';
+  const { canWriteConfig } = usePlatformAdminAccess();
 
   const [tab, setTab] = useState<Tab>('items');
   const [items, setItems] = useState<MasterItemVm[]>([]);
@@ -215,6 +224,7 @@ export function CatalogPage() {
   const [imageItemId, setImageItemId] = useState<string | null>(null);
   const [imageCategoryId, setImageCategoryId] = useState<string | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
+  const [pendingImageSlot, setPendingImageSlot] = useState<number | null>(null);
 
   const imageItem = items.find((i) => i.id === imageItemId) ?? null;
   const imageCategory = categories.find((c) => c.id === imageCategoryId) ?? null;
@@ -704,53 +714,89 @@ export function CatalogPage() {
     }
   }
 
-  async function onPickImages(files: FileList | null) {
-    if (!token || !imageItem || !files?.length) return;
+  function filledMasterPhotos(item: MasterItemVm): UploadedMedia[] {
+    return (item.imageUrls ?? [])
+      .map((url) => mediaFromUrl(url))
+      .filter((m): m is UploadedMedia => Boolean(m?.mediaId && m.url))
+      .slice(0, 3);
+  }
+
+  async function persistMasterPhotos(photos: UploadedMedia[]) {
+    if (!token || !imageItem) return false;
+    if (!canWriteConfig) {
+      setError('Write access required to change catalog images.');
+      return false;
+    }
+    const urls = await setMasterItemImages(
+      token,
+      imageItem.id,
+      photos.map((m) => ({ mediaId: m.mediaId, url: m.url })),
+    );
+    setItems((prev) =>
+      prev.map((item) => (item.id === imageItem.id ? { ...item, imageUrls: urls } : item)),
+    );
+    return true;
+  }
+
+  async function replaceMasterSlot(slotIndex: number, file: File | undefined) {
+    if (!token || !imageItem || !file) return;
     setImageBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const existing: UploadedMedia[] = (imageItem.imageUrls ?? []).map((url) => {
-        const mediaId = url.split('/').filter(Boolean).at(-2) ?? '';
-        return { mediaId, url };
-      }).filter((m) => m.mediaId);
-      const room = Math.max(0, 3 - existing.length);
-      const incoming = Array.from(files).slice(0, room);
-      if (incoming.length === 0) {
-        setError('Already have 3 images. Clear them first to replace.');
-        return;
+      const base = filledMasterPhotos(imageItem);
+      const uploaded = await uploadCatalogImage(token, file);
+      if (slotIndex < base.length) {
+        base[slotIndex] = uploaded;
+      } else if (slotIndex === base.length && base.length < 3) {
+        base.push(uploaded);
+      } else {
+        throw new Error('Fill earlier photo slots first');
       }
-      const uploaded: UploadedMedia[] = [];
-      for (const file of incoming) {
-        uploaded.push(await uploadCatalogImage(token, file));
+      const ok = await persistMasterPhotos(base);
+      if (ok) {
+        setNotice(
+          `Saved ${base.length} image${base.length === 1 ? '' : 's'} for ${imageItem.name}`,
+        );
       }
-      const next = [...existing, ...uploaded].slice(0, 3);
-      const urls = await setMasterItemImages(
-        token,
-        imageItem.id,
-        next.map((m) => ({ mediaId: m.mediaId, url: m.url })),
-      );
-      setItems((prev) =>
-        prev.map((item) => (item.id === imageItem.id ? { ...item, imageUrls: urls } : item)),
-      );
-      setNotice(`Saved ${urls.length} image${urls.length === 1 ? '' : 's'} for ${imageItem.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Image upload failed');
+    } finally {
+      setImageBusy(false);
+      setPendingImageSlot(null);
+    }
+  }
+
+  async function removeMasterSlot(slotIndex: number) {
+    if (!imageItem) return;
+    setImageBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const next = filledMasterPhotos(imageItem).filter((_, i) => i !== slotIndex);
+      const ok = await persistMasterPhotos(next);
+      if (ok) {
+        setNotice(
+          next.length === 0
+            ? 'Images cleared'
+            : `Saved ${next.length} image${next.length === 1 ? '' : 's'} for ${imageItem.name}`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove image');
     } finally {
       setImageBusy(false);
     }
   }
 
   async function onClearImages() {
-    if (!token || !imageItem) return;
+    if (!imageItem) return;
     setImageBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await setMasterItemImages(token, imageItem.id, []);
-      setItems((prev) =>
-        prev.map((item) => (item.id === imageItem.id ? { ...item, imageUrls: [] } : item)),
-      );
-      setNotice('Images cleared');
+      const ok = await persistMasterPhotos([]);
+      if (ok) setNotice('Images cleared');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to clear images');
     } finally {
@@ -803,6 +849,10 @@ export function CatalogPage() {
   }, [imageItemId]);
 
   useEffect(() => {
+    setPendingImageSlot(null);
+  }, [imageItemId]);
+
+  useEffect(() => {
     if (!imageCategoryId) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') setImageCategoryId(null);
@@ -820,6 +870,7 @@ export function CatalogPage() {
         void loadItems();
       }}
     >
+      <ConfigWriteBanner noun="catalog items" />
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
 
@@ -1443,33 +1494,89 @@ export function CatalogPage() {
               </button>
             </div>
 
-            <div style={styles.thumbsRow}>
-              {(imageItem.imageUrls ?? []).map((url) => (
-                <img key={url} src={url} alt="" style={styles.thumbLarge} />
-              ))}
-              {(imageItem.imageUrls?.length ?? 0) < 3 ? (
-                <label style={styles.uploadTile}>
-                  {imageBusy ? '…' : '+ Add'}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    multiple
-                    hidden
-                    disabled={imageBusy}
-                    onChange={(e) => {
-                      void onPickImages(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              ) : null}
+            <div style={styles.slotsRow}>
+              {[0, 1, 2].map((index) => {
+                const filled = filledMasterPhotos(imageItem);
+                const slot = filled[index] ?? null;
+                const canAdd = canWriteConfig && !slot && index === filled.length;
+                const canChange = canWriteConfig && Boolean(slot);
+                const lockedEmpty = !slot && !canAdd;
+                return (
+                  <div key={`slot-${index}`} style={styles.slot}>
+                    <div style={styles.slotLabel}>Photo {index + 1}</div>
+                    <div
+                      style={{
+                        ...styles.slotFrame,
+                        opacity: lockedEmpty ? 0.45 : 1,
+                      }}
+                    >
+                      {slot ? (
+                        <img src={slot.url} alt="" style={styles.thumbLargeFill} />
+                      ) : (
+                        <span style={styles.slotEmpty}>{lockedEmpty ? '—' : 'Empty'}</span>
+                      )}
+                    </div>
+                    <div style={styles.slotActions}>
+                      {canChange || canAdd ? (
+                        <label
+                          style={{
+                            ...styles.slotBtn,
+                            opacity: imageBusy ? 0.6 : 1,
+                          }}
+                        >
+                          {imageBusy && pendingImageSlot === index
+                            ? '…'
+                            : canChange
+                              ? 'Change'
+                              : 'Add photo'}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            hidden
+                            disabled={imageBusy || !canWriteConfig}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              setPendingImageSlot(index);
+                              void replaceMasterSlot(index, file);
+                            }}
+                          />
+                        </label>
+                      ) : !canWriteConfig && slot ? (
+                        <span style={styles.slotHint}>View only</span>
+                      ) : (
+                        <span style={styles.slotHint}>
+                          {canWriteConfig
+                            ? `Add photo ${filled.length + 1} first`
+                            : '—'}
+                        </span>
+                      )}
+                      {canWriteConfig && slot ? (
+                        <button
+                          type="button"
+                          style={styles.slotBtnGhost}
+                          disabled={imageBusy}
+                          onClick={() => void removeMasterSlot(index)}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div style={styles.imageActions}>
               <Button
                 type="button"
                 variant="ghost"
-                disabled={imageBusy || (imageItem.imageUrls?.length ?? 0) === 0}
+                disabled={
+                  imageBusy ||
+                  !canWriteConfig ||
+                  filledMasterPhotos(imageItem).length === 0
+                }
+                title={canWriteConfig ? undefined : 'Write access required'}
                 onClick={() => void onClearImages()}
               >
                 Clear images
@@ -2165,6 +2272,71 @@ const styles: Record<string, CSSProperties> = {
     flexShrink: 0,
   },
   thumbsRow: { display: 'flex', flexWrap: 'wrap', gap: '0.55rem', alignItems: 'center' },
+  slotsRow: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+    gap: '0.65rem',
+  },
+  slot: { display: 'grid', gap: '0.35rem', justifyItems: 'stretch' },
+  slotLabel: {
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    color: 'var(--text-muted)',
+    letterSpacing: '0.02em',
+    textTransform: 'uppercase' as const,
+  },
+  slotFrame: {
+    position: 'relative',
+    width: '100%',
+    aspectRatio: '1 / 1',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    overflow: 'hidden',
+    background: 'var(--bg-muted)',
+  },
+  slotEmpty: {
+    display: 'grid',
+    placeItems: 'center',
+    height: '100%',
+    color: 'var(--text-muted)',
+    fontSize: '0.8rem',
+    fontWeight: 600,
+  },
+  slotActions: { display: 'grid', gap: '0.25rem' },
+  slotBtn: {
+    display: 'grid',
+    placeItems: 'center',
+    padding: '0.4rem 0.35rem',
+    borderRadius: 8,
+    border: '1px solid var(--border)',
+    background: 'var(--bg)',
+    color: 'var(--accent)',
+    fontWeight: 700,
+    fontSize: '0.78rem',
+    cursor: 'pointer',
+  },
+  slotBtnGhost: {
+    padding: '0.35rem 0.35rem',
+    borderRadius: 8,
+    border: '1px solid transparent',
+    background: 'transparent',
+    color: 'var(--text-muted)',
+    fontWeight: 600,
+    fontSize: '0.75rem',
+    cursor: 'pointer',
+  },
+  slotHint: {
+    fontSize: '0.7rem',
+    color: 'var(--text-muted)',
+    textAlign: 'center' as const,
+    lineHeight: 1.3,
+  },
+  thumbLargeFill: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    display: 'block',
+  },
   uploadTile: {
     width: 88,
     height: 88,
