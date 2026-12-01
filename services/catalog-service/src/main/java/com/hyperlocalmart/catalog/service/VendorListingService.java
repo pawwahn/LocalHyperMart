@@ -407,6 +407,7 @@ public class VendorListingService {
             UUID unitId,
             BigDecimal gstPercent,
             String q,
+            Boolean hasImages,
             int page,
             int size,
             String sort,
@@ -415,7 +416,7 @@ public class VendorListingService {
         String query = q == null ? "" : q.trim();
         BigDecimal gstFilter = gstPercent == null ? null : gstPercent.setScale(2, RoundingMode.UNNECESSARY);
         Page<MasterItem> items = masterItemRepository.searchActive(
-                CatalogItemStatus.ACTIVE, categoryId, unitId, gstFilter, query, pageable);
+                CatalogItemStatus.ACTIVE, categoryId, unitId, gstFilter, query, hasImages, pageable);
         List<MasterItemSummaryResponse> summaries = items.getContent().stream()
                 .map(this::toMasterSummary)
                 .toList();

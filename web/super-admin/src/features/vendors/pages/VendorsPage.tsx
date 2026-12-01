@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -9,8 +9,14 @@ import { Banner, Button, Card, TextField, SearchSelect, ConfirmDialog } from '@/
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listServices, type ServiceOffering } from '@/features/services/api/servicesApi';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { TermsAcceptBlock } from '@hlm-legal';
+import {
+  clearVendorAddDraft,
+  readVendorAddDraft,
+  writeVendorAddDraft,
+  type VendorAddDraft,
+} from '../vendorAddDraft';
 import {
   VENDOR_DIAGNOSTICS_LAB_TYPE_OPTIONS,
   VENDOR_SERVICE_FOR_OPTIONS,
@@ -59,33 +65,47 @@ function initials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+function vendorAddDraftOnMount(searchParams: URLSearchParams): VendorAddDraft | null {
+  const fromLegal = searchParams.get('add') === '1';
+  const saved = readVendorAddDraft();
+  if (!fromLegal && !saved?.showAdd) return null;
+  return saved;
+}
+
 export function VendorsPage() {
   const { session } = useAuth();
   const { canWriteConfig } = usePlatformAdminAccess();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const savedAddDraft = useMemo(() => vendorAddDraftOnMount(searchParams), [searchParams]);
   const token = session?.accessToken ?? '';
   const [towns, setTowns] = useState<TownVm[]>([]);
-  const [townId, setTownId] = useState('');
+  const [townId, setTownId] = useState(() => savedAddDraft?.townId ?? '');
   const [listQuery, setListQuery] = useState('');
   const [tab, setTab] = useState<Tab>('vendors');
-  const [showAdd, setShowAdd] = useState(false);
+  const [showAdd, setShowAdd] = useState(
+    () => searchParams.get('add') === '1' || savedAddDraft?.showAdd === true,
+  );
   const [requests, setRequests] = useState<VendorRegistrationVm[]>([]);
   const [vendors, setVendors] = useState<VendorVm[]>([]);
   const [services, setServices] = useState<ServiceOffering[]>([]);
-  const [serviceId, setServiceId] = useState('');
-  const [serviceFor, setServiceFor] = useState<VendorServiceFor | ''>('');
+  const [serviceId, setServiceId] = useState(() => savedAddDraft?.serviceId ?? '');
+  const [serviceFor, setServiceFor] = useState<VendorServiceFor | ''>(
+    () => (savedAddDraft?.serviceFor as VendorServiceFor | '') ?? '',
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [businessName, setBusinessName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [shopName, setShopName] = useState('');
-  const [address, setAddress] = useState('');
-  const [gstNumber, setGstNumber] = useState('');
-  const [fssaiNumber, setFssaiNumber] = useState('');
-  const [bankAccount, setBankAccount] = useState('');
-  const [ifsc, setIfsc] = useState('');
+  const [businessName, setBusinessName] = useState(() => savedAddDraft?.businessName ?? '');
+  const [ownerName, setOwnerName] = useState(() => savedAddDraft?.ownerName ?? '');
+  const [phone, setPhone] = useState(() => savedAddDraft?.phone ?? '');
+  const [shopName, setShopName] = useState(() => savedAddDraft?.shopName ?? '');
+  const [address, setAddress] = useState(() => savedAddDraft?.address ?? '');
+  const [gstNumber, setGstNumber] = useState(() => savedAddDraft?.gstNumber ?? '');
+  const [fssaiNumber, setFssaiNumber] = useState(() => savedAddDraft?.fssaiNumber ?? '');
+  const [bankAccount, setBankAccount] = useState(() => savedAddDraft?.bankAccount ?? '');
+  const [ifsc, setIfsc] = useState(() => savedAddDraft?.ifsc ?? '');
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [disableId, setDisableId] = useState<string | null>(null);
@@ -112,8 +132,95 @@ export function VendorsPage() {
   const [editServiceId, setEditServiceId] = useState('');
   const [editServiceFor, setEditServiceFor] = useState<VendorServiceFor | ''>('');
   const [editSaveError, setEditSaveError] = useState<string | null>(null);
-  const [vendorTermsAcknowledged, setVendorTermsAcknowledged] = useState(false);
-  const [acknowledgedLegalVersion, setAcknowledgedLegalVersion] = useState(1);
+  const [vendorTermsAcknowledged, setVendorTermsAcknowledged] = useState(
+    () => savedAddDraft?.vendorTermsAcknowledged ?? false,
+  );
+  const [vendorTermsRead, setVendorTermsRead] = useState(() => savedAddDraft?.vendorTermsRead ?? false);
+  const [acknowledgedLegalVersion, setAcknowledgedLegalVersion] = useState(
+    () => savedAddDraft?.acknowledgedLegalVersion ?? 1,
+  );
+
+  const addDraftRef = useRef<VendorAddDraft>({
+    showAdd: false,
+    townId: '',
+    serviceId: '',
+    serviceFor: '',
+    businessName: '',
+    ownerName: '',
+    phone: '',
+    shopName: '',
+    address: '',
+    gstNumber: '',
+    fssaiNumber: '',
+    bankAccount: '',
+    ifsc: '',
+    vendorTermsAcknowledged: false,
+    vendorTermsRead: false,
+    acknowledgedLegalVersion: 1,
+  });
+
+  addDraftRef.current = {
+    showAdd: true,
+    townId,
+    serviceId,
+    serviceFor: serviceFor || '',
+    businessName,
+    ownerName,
+    phone,
+    shopName,
+    address,
+    gstNumber,
+    fssaiNumber,
+    bankAccount,
+    ifsc,
+    vendorTermsAcknowledged,
+    vendorTermsRead,
+    acknowledgedLegalVersion,
+  };
+
+  const persistVendorAddDraft = useCallback(() => {
+    if (!showAdd) return;
+    writeVendorAddDraft({ ...addDraftRef.current, showAdd: true });
+  }, [showAdd]);
+
+  const stampVendorAddLegal = useCallback(() => {
+    writeVendorAddDraft({ ...addDraftRef.current, showAdd: true, vendorTermsRead: true });
+  }, []);
+
+  function closeAddVendorForm() {
+    clearVendorAddDraft();
+    setShowAdd(false);
+  }
+
+  useEffect(() => {
+    if (searchParams.get('add') === '1') {
+      setShowAdd(true);
+      navigate('/vendors', { replace: true });
+    }
+  }, [searchParams, navigate]);
+
+  useEffect(() => {
+    if (!showAdd) return;
+    persistVendorAddDraft();
+  }, [
+    showAdd,
+    townId,
+    serviceId,
+    serviceFor,
+    businessName,
+    ownerName,
+    phone,
+    shopName,
+    address,
+    gstNumber,
+    fssaiNumber,
+    bankAccount,
+    ifsc,
+    vendorTermsAcknowledged,
+    vendorTermsRead,
+    acknowledgedLegalVersion,
+    persistVendorAddDraft,
+  ]);
 
   const townById = useMemo(() => {
     const map = new Map<string, TownVm>();
@@ -271,6 +378,8 @@ export function VendorsPage() {
       setServiceId('');
       setServiceFor('');
       setVendorTermsAcknowledged(false);
+      setVendorTermsRead(false);
+      clearVendorAddDraft();
       setShowAdd(false);
       setTab('pending');
       await reload();
@@ -617,7 +726,10 @@ export function VendorsPage() {
               variant={showAdd ? 'secondary' : 'primary'}
               disabled={!canWriteConfig || !townId}
               title={canWriteConfig ? undefined : 'Write access required'}
-              onClick={() => setShowAdd((v) => !v)}
+              onClick={() => {
+                if (showAdd) closeAddVendorForm();
+                else setShowAdd(true);
+              }}
             >
               {showAdd ? 'Close' : 'Add vendor'}
             </Button>
@@ -719,6 +831,10 @@ export function VendorsPage() {
             accepted={vendorTermsAcknowledged}
             onAcceptedChange={setVendorTermsAcknowledged}
             onVersion={setAcknowledgedLegalVersion}
+            legalBackTo="/vendors?add=1"
+            onLegalLinkClick={stampVendorAddLegal}
+            termsRead={vendorTermsRead}
+            onTermsReadChange={setVendorTermsRead}
           />
           <p style={styles.subtle}>
             Tick only after the shop owner has read Terms, Privacy and Refund (onboarding attestation).
@@ -741,7 +857,7 @@ export function VendorsPage() {
             >
               {busy ? 'Submitting…' : 'Submit'}
             </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setShowAdd(false)}>
+            <Button variant="ghost" disabled={busy} onClick={closeAddVendorForm}>
               Cancel
             </Button>
           </div>

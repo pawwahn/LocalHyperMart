@@ -47,13 +47,15 @@ public class MasterItemController {
             @RequestParam(required = false) UUID unitId,
             @RequestParam(required = false) BigDecimal gstPercent,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) Boolean hasImages,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(200) int size,
             @RequestParam(defaultValue = "name") String sort,
             @RequestParam(defaultValue = "asc") String dir,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
-                vendorListingService.listMasterItems(categoryId, unitId, gstPercent, q, page, size, sort, dir)));
+                vendorListingService.listMasterItems(
+                        categoryId, unitId, gstPercent, q, hasImages, page, size, sort, dir)));
     }
 
     @PostMapping("/master-items")

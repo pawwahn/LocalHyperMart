@@ -65,6 +65,12 @@ function enrichMasterItemRow(
   };
 }
 
+const IMAGE_FILTER_OPTIONS = [
+  { value: '', label: 'All images' },
+  { value: 'yes', label: 'With images' },
+  { value: 'no', label: 'Without images' },
+] as const;
+
 const GST_FILTER_OPTIONS = [
   { value: '', label: 'All GST' },
   { value: '0', label: '0%' },
@@ -81,9 +87,17 @@ function patchMasterItemRow(
   units: UnitVm[],
   filterCategoryId: string,
   filterGstPercent: string,
+  filterHasImages: string,
 ): MasterItemVm[] {
   const row = enrichMasterItemRow(updated, categories, units);
   if (filterCategoryId && row.categoryId !== filterCategoryId) {
+    return prev.filter((i) => i.id !== row.id);
+  }
+  const imgCount = row.imageUrls?.length ?? 0;
+  if (filterHasImages === 'yes' && imgCount === 0) {
+    return prev.filter((i) => i.id !== row.id);
+  }
+  if (filterHasImages === 'no' && imgCount > 0) {
     return prev.filter((i) => i.id !== row.id);
   }
   if (filterGstPercent) {
@@ -148,6 +162,7 @@ export function CatalogPage() {
   const [filterCategoryId, setFilterCategoryId] = useState('');
   const [filterUnitId, setFilterUnitId] = useState('');
   const [filterGstPercent, setFilterGstPercent] = useState('');
+  const [filterHasImages, setFilterHasImages] = useState('');
   const [itemSort, setItemSort] = useState<ItemSortKey>('name');
   const [itemDir, setItemDir] = useState<SortDir>('asc');
   const [catQuery, setCatQuery] = useState('');
@@ -315,6 +330,8 @@ export function CatalogPage() {
         categoryId: filterCategoryId || undefined,
         unitId: filterUnitId || undefined,
         gstPercent: filterGstPercent ? Number(filterGstPercent) : undefined,
+        hasImages:
+          filterHasImages === 'yes' ? true : filterHasImages === 'no' ? false : undefined,
         sort: itemSort,
         dir: itemDir,
       });
@@ -329,7 +346,7 @@ export function CatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, page, q, filterCategoryId, filterUnitId, filterGstPercent, itemSort, itemDir]);
+  }, [token, page, q, filterCategoryId, filterUnitId, filterGstPercent, filterHasImages, itemSort, itemDir]);
 
   useEffect(() => {
     void loadLookups();
@@ -424,6 +441,8 @@ export function CatalogPage() {
           categoryId: filterCategoryId || undefined,
           unitId: filterUnitId || undefined,
           gstPercent: filterGstPercent ? Number(filterGstPercent) : undefined,
+          hasImages:
+            filterHasImages === 'yes' ? true : filterHasImages === 'no' ? false : undefined,
           sort: itemSort,
           dir: itemDir,
         });
@@ -665,7 +684,15 @@ export function CatalogPage() {
       };
       setEditingItem(null);
       setItems((prev) =>
-        patchMasterItemRow(prev, rowForList, categories, units, filterCategoryId, filterGstPercent),
+        patchMasterItemRow(
+          prev,
+          rowForList,
+          categories,
+          units,
+          filterCategoryId,
+          filterGstPercent,
+          filterHasImages,
+        ),
       );
       setHistoryRefresh((n) => n + 1);
       setNotice(`Item “${updated.name}” updated`);
@@ -1037,6 +1064,24 @@ export function CatalogPage() {
                     }}
                   >
                     {GST_FILTER_OPTIONS.map((opt) => (
+                      <option key={opt.value || 'all'} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={styles.gstFilter}>
+                  <span style={styles.gstFilterLabel}>Images</span>
+                  <select
+                    style={styles.gstFilterSelect}
+                    value={filterHasImages}
+                    aria-label="Filter by product images"
+                    onChange={(e) => {
+                      setFilterHasImages(e.target.value);
+                      setPage(0);
+                    }}
+                  >
+                    {IMAGE_FILTER_OPTIONS.map((opt) => (
                       <option key={opt.value || 'all'} value={opt.value}>
                         {opt.label}
                       </option>

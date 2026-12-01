@@ -23,6 +23,19 @@ public interface MasterItemRepository extends JpaRepository<MasterItem, UUID> {
               AND (:#{#q == null || #q.isBlank()} = true OR LOWER(m.name) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(COALESCE(m.searchNames, '')) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR COALESCE(m.barcode, '') LIKE CONCAT('%', :q, '%'))
+              AND (
+                :hasImages IS NULL
+                OR (
+                  :hasImages = TRUE AND EXISTS (
+                    SELECT 1 FROM MasterItemImage img WHERE img.masterItemId = m.id
+                  )
+                )
+                OR (
+                  :hasImages = FALSE AND NOT EXISTS (
+                    SELECT 1 FROM MasterItemImage img WHERE img.masterItemId = m.id
+                  )
+                )
+              )
             """)
     Page<MasterItem> searchActive(
             @Param("status") CatalogItemStatus status,
@@ -30,6 +43,7 @@ public interface MasterItemRepository extends JpaRepository<MasterItem, UUID> {
             @Param("unitId") UUID unitId,
             @Param("gstPercent") BigDecimal gstPercent,
             @Param("q") String q,
+            @Param("hasImages") Boolean hasImages,
             Pageable pageable);
 
     Optional<MasterItem> findByBarcode(String barcode);

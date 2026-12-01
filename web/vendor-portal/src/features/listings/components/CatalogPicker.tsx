@@ -325,7 +325,7 @@ export function CatalogPicker({
                   style={styles.thNum}
                 />
                 <SortableTh
-                  label="Discount"
+                  label="Discounted Price"
                   column="discount"
                   sort={sort}
                   onSort={onSort}

@@ -122,6 +122,8 @@ export async function listMasterItemsPage(
     unitId?: string;
     /** Exact GST % slab (e.g. 5, 12, 18). */
     gstPercent?: number;
+    /** true = at least one master image; false = none. */
+    hasImages?: boolean;
     sort?: string;
     dir?: string;
   } = {},
@@ -138,6 +140,8 @@ export async function listMasterItemsPage(
   if (opts.gstPercent != null && Number.isFinite(opts.gstPercent)) {
     params.set('gstPercent', String(opts.gstPercent));
   }
+  if (opts.hasImages === true) params.set('hasImages', 'true');
+  if (opts.hasImages === false) params.set('hasImages', 'false');
   const data = await apiRequest<PageData<MasterItemDto>>(
     `/api/v1/catalog/master-items?${params}`,
     { token },
