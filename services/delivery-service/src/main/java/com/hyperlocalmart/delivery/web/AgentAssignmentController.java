@@ -107,6 +107,16 @@ public class AgentAssignmentController {
                 assignmentService.markPickedFromHub(principal.getUserId(), assignmentId)));
     }
 
+    @PostMapping("/api/v1/delivery/assignments/{id}/request-delivery-otp")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> requestDeliveryOtp(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable("id") UUID assignmentId,
+            HttpServletRequest httpRequest) {
+        requireDeliveryAgent(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                assignmentService.requestDeliveryOtp(principal.getUserId(), assignmentId)));
+    }
+
     @PostMapping("/api/v1/delivery/assignments/{id}/deliver")
     public ResponseEntity<ApiResponse<AssignmentResponse>> deliver(
             @AuthenticationPrincipal AuthUserPrincipal principal,

@@ -147,12 +147,6 @@ public class AssignmentService {
         assignment.setUpdatedBy(assignedBy);
         deliveryAssignmentRepository.save(assignment);
 
-        String otp = deliveryOtpService.issueOtp(subOrder.orderId());
-        OrderClient.DeliveryOrderSnapshot order = orderClient.getDeliveryOrder(subOrder.orderId());
-        notificationClient.notifyOutForDelivery(
-                order.townId(), order.orderId(), order.buyerId(), order.buyerPhone(),
-                order.orderNumber(), otp);
-
         logEvent(assignment.getId(), "VENDOR_DIRECT_ASSIGNED", assignedBy, Map.of(
                 "vendorSubOrderId", subOrder.subOrderId().toString(),
                 "agentId", agent.getId().toString()
@@ -342,11 +336,6 @@ public class AssignmentService {
         assignment.setCreatedBy(hubAdminUserId);
         assignment.setUpdatedBy(hubAdminUserId);
         deliveryAssignmentRepository.save(assignment);
-
-        String otp = deliveryOtpService.issueOtp(request.getOrderId());
-        notificationClient.notifyOutForDelivery(
-                order.townId(), order.orderId(), order.buyerId(), order.buyerPhone(),
-                order.orderNumber(), otp);
 
         logEvent(assignment.getId(), "LAST_MILE_ASSIGNED", hubAdminUserId, Map.of(
                 "orderId", request.getOrderId().toString(),
@@ -733,6 +722,33 @@ public class AssignmentService {
         assignment.setUpdatedBy(agentUserId);
         deliveryAssignmentRepository.save(assignment);
         logEvent(assignment.getId(), "PICKED_FROM_HUB", agentUserId, Map.of());
+
+        return toResponse(assignment);
+    }
+
+    @Transactional
+    public AssignmentResponse requestDeliveryOtp(UUID agentUserId, UUID assignmentId) {
+        DeliveryAssignment assignment = loadAgentHomeDeliveryAssignment(agentUserId, assignmentId);
+        if (assignment.getStatus() != AssignmentStatus.IN_PROGRESS) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Assignment is not on the way to customer");
+        }
+        if (assignment.getLegType() != AssignmentLegType.LAST_MILE
+                && assignment.getLegType() != AssignmentLegType.VENDOR_DIRECT) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Delivery OTP is only for shop / hub home delivery");
+        }
+
+        OrderClient.DeliveryOrderSnapshot order = orderClient.getDeliveryOrder(assignment.getOrderId());
+        String otp = deliveryOtpService.issueOtp(assignment.getOrderId());
+        notificationClient.notifyOutForDelivery(
+                order.townId(),
+                order.orderId(),
+                order.buyerId(),
+                order.buyerPhone(),
+                order.orderNumber(),
+                otp);
+
+        logEvent(assignment.getId(), "DELIVERY_OTP_REQUESTED", agentUserId, Map.of(
+                "orderId", assignment.getOrderId().toString()));
 
         return toResponse(assignment);
     }

@@ -302,6 +302,7 @@ export function BuyerDeliveryCard({
   onPickHub,
   onPickVendor,
   onDeliver,
+  onRequestDeliveryOtp,
   expanded = true,
   onRequestExpand,
   onRequestCollapse,
@@ -321,6 +322,8 @@ export function BuyerDeliveryCard({
     recipientName?: string,
     cashOutcome?: LaundryCashOutcome,
   ) => void;
+  /** Shop / hub home delivery — sends OTP to buyer app when agent opens finish flow. */
+  onRequestDeliveryOtp?: (id: string, status: string) => void | Promise<void>;
   expanded?: boolean;
   onRequestExpand?: () => void;
   onRequestCollapse?: () => void;
@@ -331,8 +334,9 @@ export function BuyerDeliveryCard({
   const vendorDirect =
     task.legType === 'VENDOR_DIRECT' || (laundryTrip && task.laundryTripKind === 'DROP_TO_CUSTOMER');
   const step = deliveryStep(task.status);
-  const [otp, setOtp] = useState('111111');
+  const [otp, setOtp] = useState('');
   const [showCodeBox, setShowCodeBox] = useState(false);
+  const [otpRequestBusy, setOtpRequestBusy] = useState(false);
   const [laundryCashOutcome, setLaundryCashOutcome] = useState<LaundryCashOutcome | ''>('');
   const [laundryConfirm, setLaundryConfirm] = useState<LaundryAgentConfirmStep | null>(null);
 
@@ -568,10 +572,34 @@ export function BuyerDeliveryCard({
                   ? styles.ctaDisabled
                   : null),
               }}
-              disabled={busy || awaitingOnlinePayment || (laundryCashDropStep && !laundryCashReady)}
-              onClick={() => setShowCodeBox(true)}
+              disabled={
+                busy || otpRequestBusy || awaitingOnlinePayment || (laundryCashDropStep && !laundryCashReady)
+              }
+              onClick={() => {
+                void (async () => {
+                  const shopHome =
+                    !laundryTrip &&
+                    (task.legType === 'LAST_MILE' || task.legType === 'VENDOR_DIRECT') &&
+                    onRequestDeliveryOtp;
+                  if (shopHome) {
+                    setOtpRequestBusy(true);
+                    try {
+                      await onRequestDeliveryOtp(task.id, task.status);
+                    } catch {
+                      return;
+                    } finally {
+                      setOtpRequestBusy(false);
+                    }
+                  }
+                  setShowCodeBox(true);
+                })();
+              }}
             >
-              {awaitingOnlinePayment ? 'Waiting for buyer payment' : 'Enter OTP & finish'}
+              {awaitingOnlinePayment
+                ? 'Waiting for buyer payment'
+                : otpRequestBusy
+                  ? 'Sending code…'
+                  : 'Enter OTP & finish'}
             </button>
           ) : null}
 
@@ -595,7 +623,11 @@ export function BuyerDeliveryCard({
                   Collect {formatCollectRupee(cod.amount)} cash first, then enter OTP.
                 </p>
               ) : null}
-              <p style={styles.otpHelp}>Local/dev: 111111</p>
+              <p style={styles.otpHelp}>
+                {laundryTrip
+                  ? 'Local/dev laundry may use 111111 if configured.'
+                  : 'Ask the customer for the 6-digit code on their order screen.'}
+              </p>
               <button
                 type="button"
                 style={{
@@ -608,7 +640,7 @@ export function BuyerDeliveryCard({
                 disabled={
                   busy ||
                   awaitingOnlinePayment ||
-                  otp.trim().length < 4 ||
+                  otp.trim().length < 6 ||
                   (laundryCashDropStep && !laundryCashReady)
                 }
                 onClick={() => {

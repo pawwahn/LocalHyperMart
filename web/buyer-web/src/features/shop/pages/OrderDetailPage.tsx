@@ -19,6 +19,7 @@ import { ScratchCardSheet } from '../components/ScratchCardSheet';
 import type { ClaimType, OrderDetailDto } from '../api/shopApi';
 import { membershipSlabLabel } from '../lib/membershipSlabLabel';
 import { BUYER_ORDER_LAYOUT_CSS } from '@/shared/layout/buyerOrderLayout';
+import { fetchLatestDeliveryOtpForOrder } from '@/features/shop/lib/shopDeliveryOtpFromAlerts';
 
 function money(v: number | null | undefined): string {
   return `₹${Number(v ?? 0).toFixed(2)}`;
@@ -77,6 +78,14 @@ function displayPaymentLabel(order: OrderDetailDto): string {
   })
     .replace('(', ' · ')
     .replace(')', '');
+}
+
+function orderAwaitingDeliveryOtp(order: OrderDetailDto): boolean {
+  const terminal = new Set(['DELIVERED', 'CANCELLED', 'CLOSED', 'REFUNDED']);
+  if (terminal.has(order.status)) return false;
+  const out = order.timeline?.find((s) => s.code === 'OUT_FOR_DELIVERY');
+  if (!out) return false;
+  return out.state === 'CURRENT' || out.state === 'DONE';
 }
 
 function statusPillStyle(status: string): CSSProperties {
@@ -139,10 +148,28 @@ export function OrderDetailPage() {
   const [resultDialog, setResultDialog] = useState<{ title: string; description: string } | null>(
     null,
   );
+  const [deliveryOtp, setDeliveryOtp] = useState<string | null>(null);
+  const showDeliveryOtpPanel = Boolean(order && orderAwaitingDeliveryOtp(order));
 
   useEffect(() => {
     if (orderId) markOrderSeen(orderId);
   }, [orderId, markOrderSeen]);
+
+  useEffect(() => {
+    const token = session?.accessToken;
+    if (!token || !orderId || !showDeliveryOtpPanel) {
+      setDeliveryOtp(null);
+      return;
+    }
+    const load = () => {
+      void fetchLatestDeliveryOtpForOrder(token, orderId)
+        .then(setDeliveryOtp)
+        .catch(() => setDeliveryOtp(null));
+    };
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => window.clearInterval(t);
+  }, [session?.accessToken, orderId, showDeliveryOtpPanel]);
 
   useEffect(() => {
     const rating = order?.deliveryAgentRating;
@@ -392,6 +419,20 @@ export function OrderDetailPage() {
 
           {showOrderAside ? (
           <div className="hlm-buyer-order-col-aside">
+          {showDeliveryOtpPanel ? (
+            <article style={styles.deliveryOtpCard}>
+              <p style={styles.deliveryOtpTitle}>Your delivery OTP (tell the agent)</p>
+              <p style={styles.deliveryOtpHint}>
+                When the agent taps finish at your door, this code appears — read it aloud; they type it in
+                their app.
+              </p>
+              {deliveryOtp ? (
+                <p style={styles.deliveryOtpDigits}>{deliveryOtp}</p>
+              ) : (
+                <p style={styles.deliveryOtpWait}>Waiting for agent to request delivery code…</p>
+              )}
+            </article>
+          ) : null}
           {order.timeline && order.timeline.length > 0 ? (
             <OrderStatusTimeline
               steps={order.timeline}
@@ -1060,4 +1101,31 @@ const styles: Record<string, CSSProperties> = {
   },
   agentComment: { margin: 0, fontSize: '0.82rem', color: 'var(--text)', lineHeight: 1.35 },
   agentCommentMuted: { margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 },
+  deliveryOtpCard: {
+    padding: '0.55rem 0.6rem',
+    borderRadius: 14,
+    background: 'color-mix(in srgb, #f59e0b 12%, var(--bg-elevated))',
+    border: '1px solid color-mix(in srgb, #f59e0b 30%, var(--border))',
+    display: 'grid',
+    gap: '0.35rem',
+    marginBottom: '0.5rem',
+  },
+  deliveryOtpTitle: { margin: 0, fontSize: '0.78rem', fontWeight: 800 },
+  deliveryOtpHint: { margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' },
+  deliveryOtpDigits: {
+    margin: 0,
+    fontSize: '1.35rem',
+    fontWeight: 900,
+    letterSpacing: '0.22em',
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'center',
+    padding: '0.35rem',
+  },
+  deliveryOtpWait: {
+    margin: 0,
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    color: 'var(--text-muted)',
+    textAlign: 'center',
+  },
 };

@@ -44,6 +44,7 @@ export function AgentBuyerDeliveriesPage() {
     doPickHub,
     doPickVendor,
     doDeliver,
+    doRequestDeliveryOtp,
   } = useAgentWorkspace({ scope: 'active', leg: 'LAST_MILE' });
 
   const filtered = useMemo(() => {
@@ -65,7 +66,7 @@ export function AgentBuyerDeliveriesPage() {
       subtitle={
         vendorShop
           ? 'Shop & laundry trips · finish each card'
-          : 'Hub → customer · OTP when delivered'
+          : 'Hub → customer · customer shows OTP from their order screen'
       }
       onRefresh={() => void reload()}
     >
@@ -152,6 +153,7 @@ export function AgentBuyerDeliveriesPage() {
               }}
               onPickVendor={doPickVendor}
               onDeliver={doDeliver}
+              onRequestDeliveryOtp={(id, status) => doRequestDeliveryOtp(id, status)}
             />
           ))}
         </div>

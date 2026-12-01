@@ -3,6 +3,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import {
   deliverOrder,
+  requestDeliveryOtp,
   fetchMyAssignments,
   fetchMyStats,
   pickFromHub,
@@ -146,6 +147,20 @@ export function useAgentWorkspace(options: Options = {}) {
     }
   }
 
+  async function doRequestDeliveryOtp(id: string, status: string) {
+    if (!session || status !== 'IN_PROGRESS') return;
+    setActionId(id);
+    setError(null);
+    try {
+      await requestDeliveryOtp(session.accessToken, id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send delivery code to customer');
+      throw err;
+    } finally {
+      setActionId(null);
+    }
+  }
+
   async function doDeliver(
     id: string,
     status: string,
@@ -203,5 +218,6 @@ export function useAgentWorkspace(options: Options = {}) {
     doPickVendor,
     doPickHub,
     doDeliver,
+    doRequestDeliveryOtp,
   };
 }

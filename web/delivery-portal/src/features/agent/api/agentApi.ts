@@ -462,6 +462,14 @@ export async function pickFromHub(token: string, assignmentId: string): Promise<
   return toAssignmentView(data);
 }
 
+export async function requestDeliveryOtp(token: string, assignmentId: string): Promise<AssignmentView> {
+  const data = await apiRequest<AssignmentDto>(
+    `/api/v1/delivery/assignments/${assignmentId}/request-delivery-otp`,
+    { method: 'POST', token, body: {} },
+  );
+  return toAssignmentView(data);
+}
+
 export async function deliverOrder(
   token: string,
   assignmentId: string,
