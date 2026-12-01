@@ -1,0 +1,11 @@
+{
+  "name": "import-blinkit-catalog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "import": "node import.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}
