@@ -122,7 +122,7 @@ export type SettlementVm = {
 
 /** KoyaKart → shop for vendor-agent rider pass-through only (no goods lines). */
 export function settlementIsDeliveryPartnerPassThrough(s: {
-  lines?: { lineType?: string | null }[] | null;
+  lines?: SettlementLine[] | null;
 }): boolean {
   const lines = s.lines ?? [];
   if (lines.length === 0) return false;
@@ -131,7 +131,7 @@ export function settlementIsDeliveryPartnerPassThrough(s: {
   return hasRider && !hasGoods;
 }
 
-export function settlementRiderPassLines(s: { lines?: { lineType?: string | null }[] | null }) {
+export function settlementRiderPassLines(s: { lines?: SettlementLine[] | null }) {
   return (s.lines ?? []).filter((l) => (l.lineType ?? '').toUpperCase() === 'VENDOR_AGENT_RIDER');
 }
 

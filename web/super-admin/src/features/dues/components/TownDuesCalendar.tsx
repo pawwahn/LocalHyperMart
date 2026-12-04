@@ -15,13 +15,14 @@ export type DuesCalendarItem = {
 type Mode = 'week' | 'month';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const ACTIONS: DueAction[] = ['SEND_BILL', 'COLLECT', 'PAY', 'CONFIRM'];
+const ACTIONS: DueAction[] = ['SEND_BILL', 'COLLECT', 'PAY', 'CONFIRM', 'INFO'];
 
 const ACTION_LABEL: Record<DueAction, string> = {
   SEND_BILL: 'Send bill',
   COLLECT: 'Collect',
   PAY: 'Pay',
   CONFIRM: 'Confirm',
+  INFO: 'Shop pays',
 };
 
 type Bucket = {
