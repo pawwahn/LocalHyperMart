@@ -43,6 +43,7 @@ import {
 } from '@/features/settlements/codCashLabels';
 import { TownDuesCalendar, type DuesCalendarItem } from '../components/TownDuesCalendar';
 import { BankPaidOnField } from '@/features/settlements/BankPaidOnField';
+import { TxnRefReuseNotice, useTxnReferenceWarning } from '@/features/settlements/useTxnReferenceWarning';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '@/features/settlements/bankPaidOnUtils';
 import { settlementsVendorCollectUrl } from '../accountsDeepLinks';
 
@@ -199,6 +200,7 @@ function linesForTownTab(lines: TownDueLine[], tab: TownBillTab): TownDueLine[] 
 
 function actionLabel(line: TownDueLine): string {
   if (line.action === 'PAY') return 'Pay';
+  if (line.action === 'INFO') return 'Shop pays';
   if (line.action === 'COLLECT') return 'Collect';
   if (line.action === 'CONFIRM') return 'Confirm';
   if (line.party === 'VENDOR' && (line.commission != null || isSubscription(line))) return 'Collect';
@@ -273,6 +275,9 @@ function whatHeadline(line: TownDueLine): string {
       ? 'KoyaKart payout to shop (commission already withheld).'
       : 'KoyaKart pays the shop. No commission on these bags.';
   }
+  if (line.action === 'INFO') {
+    return 'Shop pays rider from COD — not a KoyaKart bank payout.';
+  }
   return line.what;
 }
 
@@ -306,6 +311,8 @@ export function TownDuesPage() {
   const [pay, setPay] = useState<{ line: TownDueLine; who: string; townId: string } | null>(null);
   const [payMethod, setPayMethod] = useState('UPI');
   const [payRef, setPayRef] = useState('');
+  const [payTxnRefLinked, setPayTxnRefLinked] = useState(false);
+  const payTxnWarning = useTxnReferenceWarning(token, payRef, pay?.line.settlementId ?? undefined);
   const [payNotes, setPayNotes] = useState('');
   const [billSend, setBillSend] = useState<{ line: TownDueLine; who: string; townId: string } | null>(null);
   const [franchiseRemove, setFranchiseRemove] = useState<{
@@ -472,7 +479,7 @@ export function TownDuesPage() {
   }, [scoped]);
 
   const view = useMemo(() => {
-    const allowed = tab === 'pay' ? (['PAY'] as DueAction[]) : RECEIVE_ACTIONS;
+    const allowed = tab === 'pay' ? (['PAY', 'INFO'] as DueAction[]) : RECEIVE_ACTIONS;
     return scoped
       .map((town) => ({
         ...town,
@@ -486,7 +493,8 @@ export function TownDuesPage() {
   }
 
   function canPay(line: TownDueLine): boolean {
-    return line.action === 'PAY' && Boolean(line.partyId && line.periodStart && line.periodEnd);
+    if (line.action === 'INFO') return false;
+  return line.action === 'PAY' && Boolean(line.partyId && line.periodStart && line.periodEnd);
   }
 
   function canSendBill(line: TownDueLine): boolean {
@@ -703,8 +711,19 @@ export function TownDuesPage() {
           from: line.periodStart!,
           to: line.periodEnd!,
         });
+        const deliveryPartnerRow = line.reference === 'VENDOR_DELIVERY_PARTNER';
         const subOrderIds = candidates.items
-          .filter((item) => !item.alreadySettled && !vendorHoldsBuyerCash(item))
+          .filter((item) => {
+            if (deliveryPartnerRow) {
+              return (
+                !item.riderPassThroughSettled
+                && item.vendorAgentDelivery
+                && !vendorHoldsBuyerCash(item)
+                && Number(item.shopRiderPayAmount ?? 0) > 0
+              );
+            }
+            return !item.alreadySettled && !vendorHoldsBuyerCash(item);
+          })
           .map((item) => item.subOrderId);
         if (subOrderIds.length === 0) {
           throw new Error('Nothing left to pay on this row. Refresh accounts.');
@@ -717,6 +736,7 @@ export function TownDuesPage() {
           periodEnd: line.periodEnd!,
           periodType: 'CUSTOM',
           direction: 'PAYOUT',
+          vendorPayoutScope: deliveryPartnerRow ? 'DELIVERY_PARTNER' : 'GOODS',
           subOrderIds,
           markPaid: true,
           payoutMethod: payMethod,
@@ -1151,6 +1171,13 @@ export function TownDuesPage() {
                           >
                             Confirm payment
                           </button>
+                        ) : line.action === 'INFO' ? (
+                          <span
+                            className="dues-action-static dues-action-info"
+                            title="No KoyaKart bank payout — shop pays delivery partner from COD cash; mark paid in vendor portal"
+                          >
+                            No KK pay
+                          </span>
                         ) : canPay(line) ? (
                           <button
                             type="button"
@@ -1420,12 +1447,21 @@ export function TownDuesPage() {
                   <input
                     style={styles.dlgControl}
                     value={payRef}
-                    onChange={(e) => setPayRef(e.target.value)}
+                    onChange={(e) => {
+                      setPayTxnRefLinked(false);
+                      setPayRef(e.target.value);
+                    }}
                     placeholder="UPI / bank / cheque"
                     autoFocus
                   />
                 </label>
               </div>
+              <TxnRefReuseNotice
+                uses={payTxnWarning.uses}
+                checking={payTxnWarning.checking}
+                linked={payTxnRefLinked}
+                onLinkedChange={setPayTxnRefLinked}
+              />
               <label style={styles.dlgField}>
                 Notes
                 <textarea
@@ -1455,11 +1491,20 @@ export function TownDuesPage() {
         cancelLabel="Cancel"
         danger={false}
         busy={saving}
-        confirmDisabled={!payRef.trim()}
+        confirmDisabled={!payRef.trim() || (payTxnWarning.active && !payTxnRefLinked)}
         onClose={() => {
-          if (!saving) setPay(null);
+          if (!saving) {
+            setPay(null);
+            setPayTxnRefLinked(false);
+          }
         }}
-        onConfirm={() => void submitPay()}
+        onConfirm={() => {
+          if (payTxnWarning.active && !payTxnRefLinked) {
+            setError('Confirm that this UTR covers multiple settlements, or use a unique UTR per payout.');
+            return;
+          }
+          void submitPay();
+        }}
       />
     </PortalShell>
   );
@@ -1856,6 +1901,18 @@ button.dues-action.CONFIRM:disabled, button.dues-action.PAY:disabled, button.due
 }
 .dues-action.PAY { color: #b91c1c; border-color: #fecaca; background: linear-gradient(180deg, #fff, #fef2f2); }
 .dues-action.CONFIRM { color: #1d4ed8; border-color: #bfdbfe; background: linear-gradient(180deg, #fff, #eff6ff); }
+.dues-action-info {
+  color: #854d0e;
+  border: 1px solid #fde68a;
+  background: linear-gradient(180deg, #fff, #fffbeb);
+  border-radius: 8px;
+  padding: 0.18rem 0.38rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  display: inline-block;
+  text-align: center;
+  width: 100%;
+}
 
 @media (max-width: 640px) {
   .dues-tabs { grid-template-columns: 1fr; }

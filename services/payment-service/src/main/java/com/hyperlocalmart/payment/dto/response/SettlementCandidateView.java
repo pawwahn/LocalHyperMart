@@ -75,6 +75,13 @@ public class SettlementCandidateView {
         BigDecimal onlineRemittanceAmount;
         /** Store credit on the parent order allocated to this bag. */
         BigDecimal storeCreditApplied;
+        /** Snapshotted rider pay for vendor-agent bags (KoyaKart pass-through to shop). */
+        BigDecimal shopRiderPayAmount;
+        /** Goods (ORDER line) already on a vendor settlement. */
         boolean alreadySettled;
+        /** Rider pass-through (VENDOR_AGENT_RIDER line) already paid to shop. */
+        boolean riderPassThroughSettled;
+        /** Buyer delivery fee on vendor-agent bags (shop margin vs rider). */
+        BigDecimal buyerDeliveryFee;
     }
 }

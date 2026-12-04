@@ -72,6 +72,7 @@ public class OrderService {
     private final UserReferralClient userReferralClient;
     private final PlatformTransactionManager transactionManager;
     private final LaundryOrderService laundryOrderService;
+    private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
     private final BeautyOrderService beautyOrderService;
     private final DiagnosticsOrderService diagnosticsOrderService;
     private final LaundryOrderRepository laundryOrderRepository;
@@ -438,6 +439,7 @@ public class OrderService {
                 throw new BusinessException(ErrorCode.CONFLICT, "This shop is still packing");
             } else {
                 bag.setStatus(VendorSubOrderStatus.DELIVERED);
+                shopRiderPaySnapshotService.snapshotForBag(bag);
             }
         } else {
             boolean stillPacking = subs.stream().anyMatch(sub -> sub.getStatus() == VendorSubOrderStatus.PLACED);
@@ -448,6 +450,7 @@ public class OrderService {
             for (VendorSubOrder subOrder : subs) {
                 if (!subOrder.getStatus().isClosed() && subOrder.getStatus() != VendorSubOrderStatus.DELIVERED) {
                     subOrder.setStatus(VendorSubOrderStatus.DELIVERED);
+                    shopRiderPaySnapshotService.snapshotForBag(subOrder);
                 }
             }
         }

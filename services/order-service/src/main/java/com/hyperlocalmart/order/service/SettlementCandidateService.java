@@ -6,6 +6,7 @@ import com.hyperlocalmart.order.beauty.BeautyPaymentStatus;
 import com.hyperlocalmart.order.beauty.BeautySettlementItems;
 import com.hyperlocalmart.order.beauty.BeautySettlementMoney;
 import com.hyperlocalmart.order.client.SuccessfulOnlineTotalLookup;
+import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.diagnostics.DiagnosticsPaymentStatus;
 import com.hyperlocalmart.order.diagnostics.DiagnosticsSettlementMoney;
 import com.hyperlocalmart.order.dto.response.DeliveredVendorTown;
@@ -61,6 +62,7 @@ public class SettlementCandidateService {
     private final BeautyOrderRepository beautyOrderRepository;
     private final DiagnosticsOrderRepository diagnosticsOrderRepository;
     private final SuccessfulOnlineTotalLookup onlinePayments;
+    private final TownClient townClient;
 
     /**
      * Lists vendor bags eligible for payout: status must be {@code DELIVERED}
@@ -76,8 +78,9 @@ public class SettlementCandidateService {
         if (!orderIds.isEmpty()) {
             OrderSiblingBags.attach(rows, vendorSubOrderRepository.findByOrderIdIn(orderIds));
         }
+        Map<UUID, TownClient.VendorAgentDeliverySettings> townRider = new LinkedHashMap<>();
         List<SettlementCandidateResponse.Item> items = new ArrayList<>();
-        rows.stream().map(this::toItem).forEach(items::add);
+        rows.stream().map(row -> toItem(row, townRider)).forEach(items::add);
         laundryOrderRepository.findSettlementCandidates(vendorId, townId, start, end).stream()
                 .map(this::toLaundryItem)
                 .forEach(items::add);
@@ -222,8 +225,9 @@ public class SettlementCandidateService {
         Set<UUID> wanted = new HashSet<>(subOrderIds);
         List<SettlementCandidateResponse.Item> items = new ArrayList<>();
         Set<UUID> matched = new HashSet<>();
+        Map<UUID, TownClient.VendorAgentDeliverySettings> townRider = new LinkedHashMap<>();
         for (VendorSubOrder subOrder : vendorSubOrderRepository.findByVendorIdAndIdIn(vendorId, subOrderIds)) {
-            items.add(toItem(subOrder));
+            items.add(toItem(subOrder, townRider));
             matched.add(subOrder.getId());
         }
         List<UUID> laundryIds = wanted.stream().filter(id -> !matched.contains(id)).toList();
@@ -309,7 +313,15 @@ public class SettlementCandidateService {
         return activeBags <= 1;
     }
 
-    private SettlementCandidateResponse.Item toItem(VendorSubOrder subOrder) {
+    private SettlementCandidateResponse.Item toItem(
+            VendorSubOrder subOrder, Map<UUID, TownClient.VendorAgentDeliverySettings> townRider) {
+        UUID townId = subOrder.getOrder().getTownId();
+        TownClient.VendorAgentDeliverySettings riderCfg = townId == null
+                ? null
+                : townRider.computeIfAbsent(townId, id -> townClient.getVendorAgentDeliverySettings(id));
+        BigDecimal shopRiderPay = isShopAgentBag(subOrder)
+                ? ShopRiderPaySnapshotService.resolveAmount(subOrder, riderCfg)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         return SettlementCandidateResponse.Item.builder()
                 .subOrderId(subOrder.getId())
                 .orderId(subOrder.getOrder().getId())
@@ -327,6 +339,10 @@ public class SettlementCandidateService {
                 .membershipFee(OrderBuyerFeeShare.membershipFee(subOrder))
                 .parlourPaymentFee(null)
                 .storeCreditApplied(OrderBuyerFeeShare.storeCreditApplied(subOrder))
+                .shopRiderPayAmount(shopRiderPay)
+                .buyerDeliveryFee(isShopAgentBag(subOrder)
+                        ? OrderBuyerFeeShare.deliveryFee(subOrder)
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .build();
     }
 

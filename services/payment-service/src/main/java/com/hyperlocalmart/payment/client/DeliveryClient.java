@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClientResponseException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -205,6 +206,33 @@ public class DeliveryClient {
         return listAgentsInternal("/api/v1/internal/vendors/{vendorId}/agents", vendorId);
     }
 
+    public List<VendorDirectCompletedTrip> listVendorDirectCompleted(
+            UUID agentId, LocalDate from, LocalDate to, UUID vendorId) {
+        RestClient client = restClientBuilder.baseUrl(deliveryServiceProperties.getBaseUrl()).build();
+        try {
+            var spec = client.get()
+                    .uri(uriBuilder -> {
+                        var b = uriBuilder
+                                .path("/api/v1/internal/agents/{agentId}/vendor-direct-completed")
+                                .queryParam("from", from.toString())
+                                .queryParam("to", to.toString());
+                        if (vendorId != null) {
+                            b = b.queryParam("vendorId", vendorId.toString());
+                        }
+                        return b.build(agentId);
+                    });
+            ApiResponse<List<VendorDirectCompletedTrip>> response = spec
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<List<VendorDirectCompletedTrip>>>() {});
+            if (response == null || response.getData() == null) {
+                return List.of();
+            }
+            return response.getData();
+        } catch (RestClientResponseException ex) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not load shop delivery trips");
+        }
+    }
+
     private List<AgentSummary> listAgentsInternal(String uriTemplate, UUID id) {
         RestClient client = restClientBuilder.baseUrl(deliveryServiceProperties.getBaseUrl()).build();
         ApiResponse<List<AgentSummary>> response = client.get()
@@ -239,5 +267,14 @@ public class DeliveryClient {
     }
 
     public record VerifyHubPinResult(boolean valid) {
+    }
+
+    public record VendorDirectCompletedTrip(
+            UUID orderId,
+            String orderNumber,
+            UUID vendorId,
+            String shopName,
+            String shopPhone,
+            Instant completedAt) {
     }
 }

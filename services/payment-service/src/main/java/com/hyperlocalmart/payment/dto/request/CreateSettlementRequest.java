@@ -2,6 +2,7 @@ package com.hyperlocalmart.payment.dto.request;
 
 import com.hyperlocalmart.payment.entity.SettlementDirection;
 import com.hyperlocalmart.payment.entity.SettlementPeriodType;
+import com.hyperlocalmart.payment.entity.VendorPayoutScope;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -38,6 +39,11 @@ public class CreateSettlementRequest {
      * Null defaults to PAYOUT.
      */
     private SettlementDirection direction;
+
+    /**
+     * GOODS (default) = vendor merchandise payout. DELIVERY_PARTNER = rider pass-through for vendor-agent UPI bags.
+     */
+    private VendorPayoutScope vendorPayoutScope;
 
     /**
      * Required for PAYOUT. May be empty for COLLECTION (monthly-only collect).

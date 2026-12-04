@@ -19,6 +19,7 @@ export type AssignmentView = {
   destinationPhone: string | null;
   destinationAddress: string | null;
   sourceShopName?: string | null;
+  sourceShopPhone?: string | null;
   laundryTripKind?: string | null;
   paymentMethod?: string | null;
   collectCashAmount?: number | null;
@@ -57,6 +58,7 @@ export function toAssignmentView(dto: AssignmentDto): AssignmentView {
     destinationPhone: dto.destinationPhone ?? null,
     destinationAddress: dto.destinationAddress ?? null,
     sourceShopName: dto.sourceShopName ?? null,
+    sourceShopPhone: dto.sourceShopPhone ?? null,
     laundryTripKind: dto.laundryTripKind ?? null,
     paymentMethod: dto.paymentMethod ?? null,
     collectCashAmount:
@@ -197,6 +199,8 @@ export type AgentPaySummary = {
   unpaidOrderCount: number;
   earned: number;
   paid: number;
+  /** Vendor shop agents: cash paid by the shop (not KoyaKart hub payout). */
+  paidByShop?: number | null;
   due: number;
   unpaidOrders: Array<{
     orderId: string;
@@ -226,6 +230,23 @@ export type AgentPaySummary = {
     amount?: number | null;
     comment: string;
   }>;
+  vendorShops?: Array<{
+    vendorId: string;
+    shopName: string;
+    shopPhone?: string | null;
+    deliveriesCompleted: number;
+    earned: number;
+    paidByShop: number;
+    due: number;
+    trips: Array<{
+      orderId: string;
+      orderNumber: string;
+      completedAt?: string | null;
+      amount: number;
+      paidByShop: boolean;
+      paidAt?: string | null;
+    }>;
+  }>;
 };
 
 export async function acknowledgeMyPayout(token: string, settlementId: string): Promise<void> {
@@ -245,6 +266,62 @@ export async function reportMyPayoutNotReceived(
     token,
     body: { note },
   });
+}
+
+export type AgentShopPayCalendar = {
+  agentId: string;
+  from: string;
+  to: string;
+  earned: number;
+  paidByShop: number;
+  due: number;
+  days: Array<{
+    date: string;
+    earned: number;
+    paidByShop: number;
+    due: number;
+    tripCount: number;
+    trips: Array<{
+      orderId: string;
+      orderNumber: string;
+      vendorId: string;
+      shopName: string;
+      shopPhone?: string | null;
+      completedAt?: string | null;
+      amount: number;
+      paidByShop: boolean;
+      paidAt?: string | null;
+    }>;
+  }>;
+};
+
+export async function fetchShopPayCalendar(
+  token: string,
+  from?: string,
+  to?: string,
+): Promise<AgentShopPayCalendar> {
+  const q = new URLSearchParams();
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  const suffix = q.toString() ? `?${q.toString()}` : '';
+  const data = await apiRequest<AgentShopPayCalendar>(
+    `/api/v1/payments/settlements/agent/me/shop-pay-calendar${suffix}`,
+    { token },
+  );
+  return {
+    ...data,
+    earned: Number(data.earned ?? 0),
+    paidByShop: Number(data.paidByShop ?? 0),
+    due: Number(data.due ?? 0),
+    days: (data.days ?? []).map((day) => ({
+      ...day,
+      earned: Number(day.earned ?? 0),
+      paidByShop: Number(day.paidByShop ?? 0),
+      due: Number(day.due ?? 0),
+      tripCount: Number(day.tripCount ?? 0),
+      trips: (day.trips ?? []).map((t) => ({ ...t, amount: Number(t.amount ?? 0) })),
+    })),
+  };
 }
 
 export async function fetchMyPay(
@@ -268,7 +345,9 @@ export async function fetchMyPay(
     unpaidOrderCount: Number(data.unpaidOrderCount ?? 0),
     earned: Number(data.earned ?? 0),
     paid: Number(data.paid ?? 0),
+    paidByShop: data.paidByShop == null ? null : Number(data.paidByShop ?? 0),
     due: Number(data.due ?? 0),
+    yourDeliveries: Number(data.yourDeliveries ?? 0),
     unpaidOrders: (data.unpaidOrders ?? []).map((row) => ({
       ...row,
       amount: Number(row.amount ?? 0),
@@ -277,6 +356,17 @@ export async function fetchMyPay(
       ...row,
       netAmount: Number(row.netAmount ?? 0),
       orderCount: Number(row.orderCount ?? 0),
+    })),
+    vendorShops: (data.vendorShops ?? []).map((row) => ({
+      ...row,
+      earned: Number(row.earned ?? 0),
+      paidByShop: Number(row.paidByShop ?? 0),
+      due: Number(row.due ?? 0),
+      deliveriesCompleted: Number(row.deliveriesCompleted ?? 0),
+      trips: (row.trips ?? []).map((t) => ({
+        ...t,
+        amount: Number(t.amount ?? 0),
+      })),
     })),
   };
 }

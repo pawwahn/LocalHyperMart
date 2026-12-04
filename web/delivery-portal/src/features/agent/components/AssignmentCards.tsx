@@ -451,13 +451,16 @@ export function BuyerDeliveryCard({
         </div>
         {task.sourceShopName ? (
           <p style={styles.shopLineInline}>
-            <span style={styles.shopTag}>Shop</span>
+            <span style={styles.shopTag}>Assigned by</span>
             {task.sourceShopName}
+            {task.sourceShopPhone ? ` · ${task.sourceShopPhone}` : ''}
             {laundryPickup ? ' · return to shop' : laundryTrip ? ' · laundry' : ''}
           </p>
         ) : null}
         {task.destinationName?.trim() && task.destinationAddress ? (
-          <p style={styles.dropTitle}>{task.destinationName.trim()}</p>
+          <p style={styles.dropTitle}>
+            <span style={styles.shopTag}>Deliver to</span> {task.destinationName.trim()}
+          </p>
         ) : null}
         {task.destinationAddress ? (
           <DropAddress label={task.destinationLabel} address={task.destinationAddress} />

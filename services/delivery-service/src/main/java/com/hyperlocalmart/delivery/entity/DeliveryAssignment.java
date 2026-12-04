@@ -36,6 +36,9 @@ public class DeliveryAssignment extends BaseAuditEntity {
     @Column(name = "vendor_sub_order_id")
     private UUID vendorSubOrderId;
 
+    @Column(name = "vendor_id")
+    private UUID vendorId;
+
     @Column(name = "town_id", nullable = false)
     private UUID townId;
 
@@ -66,6 +69,9 @@ public class DeliveryAssignment extends BaseAuditEntity {
 
     @Column(name = "source_shop_name", length = 150)
     private String sourceShopName;
+
+    @Column(name = "source_shop_phone", length = 20)
+    private String sourceShopPhone;
 
     @Column(name = "destination_name", length = 120)
     private String destinationName;

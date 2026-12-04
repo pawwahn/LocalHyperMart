@@ -202,4 +202,14 @@ public interface VendorSubOrderRepository extends JpaRepository<VendorSubOrder, 
     List<VendorSubOrder> findByVendorIdAndIdIn(
             @Param("vendorId") UUID vendorId,
             @Param("ids") Collection<UUID> ids);
+
+    @Query("""
+            SELECT v FROM VendorSubOrder v
+            JOIN FETCH v.order o
+            WHERE v.vendorId = :vendorId
+              AND o.id IN :orderIds
+            """)
+    List<VendorSubOrder> findByVendorIdAndOrderIdIn(
+            @Param("vendorId") UUID vendorId,
+            @Param("orderIds") Collection<UUID> orderIds);
 }

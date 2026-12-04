@@ -67,6 +67,18 @@ export type VendorSettlementBucket = 'app-to-vendor' | 'vendor-to-app';
  * Shop (or shop staff) already holds buyer COD — bill fees, do not pay GMV.
  * Matches payment-service {@code SettlementService.vendorHoldsBuyerCash}.
  */
+/** UPI vendor-agent bag eligible for KoyaKart → shop rider pass-through. */
+export function eligibleRiderPassThroughCandidate(
+  row: Pick<
+    SettlementCandidate,
+    'vendorAgentDelivery' | 'paymentMethod' | 'codCashLocation' | 'shopRiderPayAmount'
+  >,
+): boolean {
+  if (!row.vendorAgentDelivery) return false;
+  if (vendorHoldsBuyerCash(row)) return false;
+  return Number(row.shopRiderPayAmount ?? 0) > 0;
+}
+
 export function vendorHoldsBuyerCash(
   row: Pick<SettlementCandidate, 'paymentMethod' | 'codCashLocation' | 'vendorAgentDelivery'>,
 ): boolean {

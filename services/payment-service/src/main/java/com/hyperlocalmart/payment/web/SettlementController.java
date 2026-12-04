@@ -16,12 +16,16 @@ import com.hyperlocalmart.payment.dto.request.CorrectVendorPayoutRequest;
 import com.hyperlocalmart.payment.dto.request.CreateSettlementRequest;
 import com.hyperlocalmart.payment.dto.request.ReportNotReceivedRequest;
 import com.hyperlocalmart.payment.dto.request.MarkSettlementPaidRequest;
+import com.hyperlocalmart.payment.dto.request.RecordVendorShopRiderPaymentRequest;
 import com.hyperlocalmart.payment.dto.request.VendorPayoutLookupRequest;
+import com.hyperlocalmart.payment.dto.response.VendorShopRiderPayWorkspaceResponse;
 import com.hyperlocalmart.payment.dto.response.AdminOrderSettlementResponse;
 import com.hyperlocalmart.payment.dto.response.AgentPaySummaryResponse;
+import com.hyperlocalmart.payment.dto.response.AgentShopPayCalendarResponse;
 import com.hyperlocalmart.payment.dto.response.DeliverySettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SettlementResponse;
+import com.hyperlocalmart.payment.dto.response.SettlementTxnReferenceUseResponse;
 import com.hyperlocalmart.payment.dto.response.VendorCodCashHolderResponse;
 import com.hyperlocalmart.payment.dto.response.VendorOrderPayoutResponse;
 import com.hyperlocalmart.payment.dto.response.VendorSettlementAdjustmentResponse;
@@ -33,7 +37,9 @@ import com.hyperlocalmart.payment.service.AgentPayService;
 import com.hyperlocalmart.payment.service.DeliverySettlementService;
 import com.hyperlocalmart.payment.service.DriverHireTripFeeBillService;
 import com.hyperlocalmart.payment.service.SettlementService;
+import com.hyperlocalmart.payment.service.SettlementTxnReferenceService;
 import com.hyperlocalmart.payment.service.VendorSettlementAdjustmentService;
+import com.hyperlocalmart.payment.service.VendorShopRiderPayService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +64,19 @@ public class SettlementController {
     private final DeliverySettlementService deliverySettlementService;
     private final VendorSettlementAdjustmentService vendorSettlementAdjustmentService;
     private final AgentPayService agentPayService;
+    private final VendorShopRiderPayService vendorShopRiderPayService;
+    private final SettlementTxnReferenceService settlementTxnReferenceService;
+
+    @GetMapping("/admin/txn-reference-uses")
+    public ResponseEntity<ApiResponse<SettlementTxnReferenceUseResponse>> txnReferenceUses(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam String reference,
+            @RequestParam(required = false) UUID excludeSettlementId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireStaff(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                settlementTxnReferenceService.uses(reference, excludeSettlementId)));
+    }
 
     @GetMapping("/agent/me")
     public ResponseEntity<ApiResponse<AgentPaySummaryResponse>> agentMe(
@@ -68,6 +87,17 @@ public class SettlementController {
         requireDeliveryAgent(principal);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 agentPayService.summary(principal.getUserId(), from, to)));
+    }
+
+    @GetMapping("/agent/me/shop-pay-calendar")
+    public ResponseEntity<ApiResponse<AgentShopPayCalendarResponse>> agentShopPayCalendar(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            HttpServletRequest httpRequest) {
+        requireDeliveryAgent(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                agentPayService.shopPayCalendar(principal.getUserId(), from, to)));
     }
 
     /** Agent confirms the payout reached them. */
@@ -291,6 +321,32 @@ public class SettlementController {
         requireVendor(principal);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "items", settlementService.listSentSubscriptionBills(vendorId))));
+    }
+
+    @GetMapping("/vendor/me/shop-rider-pay")
+    public ResponseEntity<ApiResponse<VendorShopRiderPayWorkspaceResponse>> vendorShopRiderPay(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestHeader("X-Vendor-Id") UUID vendorId,
+            @RequestHeader("X-Town-Id") UUID townId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) UUID agentId,
+            HttpServletRequest httpRequest) {
+        requireVendor(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                vendorShopRiderPayService.workspace(vendorId, townId, from, to, agentId)));
+    }
+
+    @PostMapping("/vendor/me/shop-rider-pay")
+    public ResponseEntity<ApiResponse<VendorShopRiderPayWorkspaceResponse.TripRow>> recordVendorShopRiderPay(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestHeader("X-Vendor-Id") UUID vendorId,
+            @RequestHeader("X-Town-Id") UUID townId,
+            @Valid @RequestBody RecordVendorShopRiderPaymentRequest request,
+            HttpServletRequest httpRequest) {
+        requireVendor(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                vendorShopRiderPayService.recordPayment(vendorId, townId, principal.getUserId(), request)));
     }
 
     /** Admin sends a draft shop-fee bill that was created without issuing the invoice yet. */

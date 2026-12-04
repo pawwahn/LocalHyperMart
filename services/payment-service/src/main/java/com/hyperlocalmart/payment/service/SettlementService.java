@@ -24,6 +24,7 @@ import com.hyperlocalmart.payment.dto.response.SettlementResponse;
 import com.hyperlocalmart.payment.dto.response.VendorCodCashHolderResponse;
 import com.hyperlocalmart.payment.dto.response.VendorOrderPayoutResponse;
 import com.hyperlocalmart.payment.entity.SettlementDirection;
+import com.hyperlocalmart.payment.entity.VendorPayoutScope;
 import com.hyperlocalmart.payment.entity.*;
 import com.hyperlocalmart.payment.entity.CodAgentHandoverLine;
 import com.hyperlocalmart.payment.entity.CodAgentHandoverStatus;
@@ -66,6 +67,7 @@ public class SettlementService {
     private final ServiceInvoiceNumberService serviceInvoiceNumberService;
     private final HubCodCustodyService hubCodCustodyService;
     private final PayeeDisplayNameService payeeDisplayNameService;
+    private final SettlementTxnReferenceService settlementTxnReferenceService;
 
     /** Ids already on a draft, finalized, or paid vendor settlement. Chunked so a long open window stays one scan. */
     public Set<UUID> settledSubOrderIds(Collection<UUID> subOrderIds) {
@@ -81,6 +83,19 @@ public class SettlementService {
         return settled;
     }
 
+    public Set<UUID> settledRiderPassThroughSubOrderIds(Collection<UUID> subOrderIds) {
+        if (subOrderIds == null || subOrderIds.isEmpty()) {
+            return Set.of();
+        }
+        List<UUID> ids = subOrderIds.stream().filter(Objects::nonNull).distinct().toList();
+        Set<UUID> settled = new HashSet<>();
+        for (int i = 0; i < ids.size(); i += 400) {
+            List<UUID> chunk = ids.subList(i, Math.min(i + 400, ids.size()));
+            settled.addAll(settlementLineItemRepository.findRiderPassThroughSettledSubOrderIds(chunk, BLOCKING_STATUSES));
+        }
+        return settled;
+    }
+
     /** Order lookup stays outside a DB transaction so a slow call cannot pin the pool. */
     public SettlementCandidateView listCandidates(UUID townId, UUID vendorId, LocalDate from, LocalDate to) {
         var candidates = orderClient.getSettlementCandidates(vendorId, townId, from, to);
@@ -88,6 +103,7 @@ public class SettlementService {
                 : candidates.items().stream().map(SettlementCandidateItem::subOrderId).toList();
         Set<UUID> settled = ids.isEmpty() ? Set.of()
                 : new HashSet<>(settlementLineItemRepository.findSettledSubOrderIds(ids, BLOCKING_STATUSES));
+        Set<UUID> riderSettled = ids.isEmpty() ? Set.of() : settledRiderPassThroughSubOrderIds(ids);
 
         List<SettlementCandidateItem> rawItems =
                 candidates.items() == null ? List.of() : candidates.items();
@@ -146,7 +162,10 @@ public class SettlementService {
                             .parlourPaymentFee(item.parlourPaymentFee())
                             .onlineRemittanceAmount(item.onlineRemittanceAmount())
                             .storeCreditApplied(item.storeCreditApplied())
+                            .shopRiderPayAmount(item.shopRiderPayAmount())
+                            .buyerDeliveryFee(item.buyerDeliveryFee())
                             .alreadySettled(settled.contains(item.subOrderId()))
+                            .riderPassThroughSettled(riderSettled.contains(item.subOrderId()))
                             .build();
                 })
                 .toList();
@@ -188,6 +207,16 @@ public class SettlementService {
                 ? SettlementDirection.PAYOUT
                 : request.getDirection();
         boolean collection = direction == SettlementDirection.COLLECTION;
+        VendorPayoutScope payoutScope = request.getVendorPayoutScope() == null
+                ? VendorPayoutScope.GOODS
+                : request.getVendorPayoutScope();
+        if (collection && payoutScope == VendorPayoutScope.DELIVERY_PARTNER) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Delivery-partner pass-through is only a KoyaKart payout to the shop");
+        }
+        if (!collection && payoutScope == VendorPayoutScope.DELIVERY_PARTNER) {
+            return createDeliveryPartnerPassThrough(actorId, request);
+        }
         List<UUID> requestedIds = request.getSubOrderIds() == null
                 ? List.of()
                 : request.getSubOrderIds().stream().filter(Objects::nonNull).distinct().toList();
@@ -523,7 +552,110 @@ public class SettlementService {
                 actorId,
                 saved.getTownId(),
                 saved.getId());
+        if (request.isMarkPaid() && saved.getStatus() == SettlementStatus.PAID) {
+            auditTxnRefReuse(actorId, saved);
+        }
         return toResponse(saved);
+    }
+
+    private SettlementResponse createDeliveryPartnerPassThrough(UUID actorId, CreateSettlementRequest request) {
+        List<UUID> requestedIds = request.getSubOrderIds() == null
+                ? List.of()
+                : request.getSubOrderIds().stream().filter(Objects::nonNull).distinct().toList();
+        if (requestedIds.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Select at least one vendor-agent bag for delivery-partner pass-through");
+        }
+        List<SettlementCandidateItem> resolved =
+                orderClient.resolveSettlementSubOrders(request.getVendorId(), requestedIds);
+        if (resolved.size() != requestedIds.size()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "One or more bags are not eligible for delivery-partner payout");
+        }
+        Set<UUID> riderSettled = new HashSet<>(
+                settlementLineItemRepository.findRiderPassThroughSettledSubOrderIds(requestedIds, BLOCKING_STATUSES));
+        if (!riderSettled.isEmpty()) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "Rider pass-through already paid for some bags: " + riderSettled.size());
+        }
+        Map<UUID, String> cashByOrder = cashLocationsFor(resolved);
+        BigDecimal gross = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        for (SettlementCandidateItem item : resolved) {
+            if (!item.vendorAgentDelivery()) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "Bag " + item.orderNumber() + " is not a vendor-agent delivery");
+            }
+            boolean shopHolds = vendorHoldsBuyerCash(
+                    item.vendorAgentDelivery(), item.paymentMethod(), cashByOrder.get(item.orderId()));
+            if (shopHolds) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "Bag " + item.orderNumber()
+                                + " is shop-held COD — pay the rider in cash; no KoyaKart pass-through.");
+            }
+            BigDecimal rider = riderPassThroughAmount(item);
+            if (rider.signum() <= 0) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "Bag " + item.orderNumber() + " has no rider pass-through amount");
+            }
+            gross = gross.add(rider);
+        }
+        Settlement settlement = Settlement.builder()
+                .townId(request.getTownId())
+                .payeeType(SettlementPayeeType.VENDOR)
+                .direction(SettlementDirection.PAYOUT)
+                .payeeId(request.getVendorId())
+                .payeeName(request.getVendorName())
+                .periodStart(request.getPeriodStart())
+                .periodEnd(request.getPeriodEnd())
+                .periodType(request.getPeriodType() == null
+                        ? SettlementPeriodType.CUSTOM : request.getPeriodType())
+                .grossAmount(gross)
+                .commissionAmount(BigDecimal.ZERO)
+                .netAmount(gross)
+                .status(SettlementStatus.DRAFT)
+                .build();
+        settlement.setCreatedBy(actorId);
+        settlement.setUpdatedBy(actorId);
+        for (SettlementCandidateItem item : resolved) {
+            BigDecimal rider = riderPassThroughAmount(item);
+            SettlementLineItem line = SettlementLineItem.builder()
+                    .settlement(settlement)
+                    .orderId(item.orderId())
+                    .subOrderId(item.subOrderId())
+                    .orderNumber(item.orderNumber())
+                    .subOrderNumber(item.subOrderNumber())
+                    .lineType("VENDOR_AGENT_RIDER")
+                    .amount(rider)
+                    .description("Delivery partner pass-through — shop pays rider")
+                    .build();
+            line.setCreatedBy(actorId);
+            line.setUpdatedBy(actorId);
+            settlement.getLineItems().add(line);
+        }
+        if (request.isMarkPaid()) {
+            applyPaid(settlement, actorId, request.getPayoutMethod(), request.getTransactionReference(),
+                    request.getTransactionNotes(), request.getPaidAt());
+        }
+        Settlement saved = settlementRepository.save(settlement);
+        String payeeLabel = saved.getPayeeName() == null ? "" : saved.getPayeeName();
+        townClient.appendAdminAudit(
+                "settlements",
+                "VENDOR_DELIVERY_PARTNER_PAYOUT",
+                "Paid shop delivery partner pass-through " + payeeLabel + " ₹" + saved.getNetAmount(),
+                actorId,
+                saved.getTownId(),
+                saved.getId());
+        if (request.isMarkPaid()) {
+            auditTxnRefReuse(actorId, saved);
+        }
+        return toResponse(saved);
+    }
+
+    private static BigDecimal riderPassThroughAmount(SettlementCandidateItem item) {
+        if (item.shopRiderPayAmount() == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return item.shopRiderPayAmount().max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
     }
 
     @Transactional
@@ -554,7 +686,32 @@ public class SettlementService {
                 actorId,
                 saved.getTownId(),
                 saved.getId());
+        auditTxnRefReuse(actorId, saved);
         return toResponse(saved);
+    }
+
+    private void auditTxnRefReuse(UUID actorId, Settlement saved) {
+        if (saved.getTransactionReference() == null || saved.getTransactionReference().isBlank()) {
+            return;
+        }
+        var check = settlementTxnReferenceService.uses(saved.getTransactionReference(), saved.getId());
+        if (check.getUseCount() <= 0) {
+            return;
+        }
+        String others = check.getUses().stream()
+                .map(use -> use.getSettlementId() + " (" + use.getPayoutScopeHint() + ")")
+                .limit(8)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("");
+        townClient.appendAdminAudit(
+                "settlements",
+                "TXN_REF_REUSE",
+                "Txn ref " + saved.getTransactionReference().trim() + " is already on "
+                        + check.getUseCount() + " other paid settlement(s): " + others
+                        + " — link both settlements in books if one UTR covers multiple payouts.",
+                actorId,
+                saved.getTownId(),
+                saved.getId());
     }
 
     @Transactional(readOnly = true)
@@ -1540,6 +1697,8 @@ public class SettlementService {
                         ctx.paymentMethod(),
                         ctx.vendorAgentDelivery(),
                         BigDecimal.ZERO,
+                        null,
+                        null,
                         null,
                         null,
                         null,

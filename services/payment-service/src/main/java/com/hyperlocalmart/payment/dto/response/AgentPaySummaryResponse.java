@@ -34,6 +34,8 @@ public class AgentPaySummaryResponse {
     long unpaidOrderCount;
     BigDecimal earned;
     BigDecimal paid;
+    /** Shop → rider trips: amount the vendor has paid the agent (not KoyaKart hub payout). */
+    BigDecimal paidByShop;
     BigDecimal due;
 
     @Builder.Default
@@ -43,6 +45,35 @@ public class AgentPaySummaryResponse {
     /** Payments this agent reported that KoyaKart did not receive. */
     @Builder.Default
     List<PayerNotice> payerNotices = new ArrayList<>();
+
+    /** Vendor shop agents: earnings split by assigning shop. */
+    @Builder.Default
+    List<VendorShopPayGroup> vendorShops = new ArrayList<>();
+
+    @Value
+    @Builder
+    public static class VendorShopPayGroup {
+        UUID vendorId;
+        String shopName;
+        String shopPhone;
+        long deliveriesCompleted;
+        BigDecimal earned;
+        BigDecimal paidByShop;
+        BigDecimal due;
+        @Builder.Default
+        List<VendorShopTrip> trips = new ArrayList<>();
+    }
+
+    @Value
+    @Builder
+    public static class VendorShopTrip {
+        UUID orderId;
+        String orderNumber;
+        Instant completedAt;
+        BigDecimal amount;
+        boolean paidByShop;
+        Instant paidAt;
+    }
 
     @Value
     @Builder

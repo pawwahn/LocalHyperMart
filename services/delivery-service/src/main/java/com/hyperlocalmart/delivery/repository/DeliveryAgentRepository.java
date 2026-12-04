@@ -16,6 +16,8 @@ public interface DeliveryAgentRepository extends JpaRepository<DeliveryAgent, UU
 
     boolean existsByPhone(String phone);
 
+    Optional<DeliveryAgent> findByPhone(String phone);
+
     List<DeliveryAgent> findByVendorIdAndAgentTypeOrderByNameAsc(UUID vendorId, AgentType agentType);
 
     Optional<DeliveryAgent> findByIdAndVendorIdAndAgentType(UUID id, UUID vendorId, AgentType agentType);

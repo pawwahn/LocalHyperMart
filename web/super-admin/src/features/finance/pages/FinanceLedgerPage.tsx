@@ -7,9 +7,11 @@ import { Banner, Button, Card } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   fetchCompliancePack,
+  fetchDeliveryPartnerReconciliation,
   orderCountLabel,
   recordGatewaySettlement,
   type CompliancePack,
+  type DeliveryPartnerReconciliation,
   type FinanceLedgerEntry,
   type FinanceLedgerReport,
 } from '../api/financeLedgerApi';
@@ -66,7 +68,8 @@ type MainTab =
   | 'vendors'
   | 'gst'
   | 'tds'
-  | 'gateway';
+  | 'gateway'
+  | 'delivery';
 
 function money(n?: number | null): string {
   return `₹${Number(n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -96,12 +99,18 @@ function chronological(entries: FinanceLedgerEntry[]): FinanceLedgerEntry[] {
   return [...entries].sort((a, b) => entrySortKey(a).localeCompare(entrySortKey(b)));
 }
 
+function affectsBankBalance(e: FinanceLedgerEntry): boolean {
+  return e.cashNature !== 'SHOP_DISBURSE' && e.paymentRail !== 'WALLET';
+}
+
 function runningBalances(entries: FinanceLedgerEntry[]): Map<string, number> {
   const map = new Map<string, number>();
   let balance = 0;
   for (const e of entries) {
     const amount = Number(e.amount ?? 0);
-    balance += e.direction === 'IN' ? amount : -amount;
+    if (affectsBankBalance(e)) {
+      balance += e.direction === 'IN' ? amount : -amount;
+    }
     map.set(`${e.sourceType}-${e.entryId}`, Math.round(balance * 100) / 100);
   }
   return map;
@@ -148,8 +157,11 @@ export function FinanceLedgerPage() {
   const [mainTab, setMainTab] = useState<MainTab>('cash');
   const [tab, setTab] = useState<ViewTab>('transactions');
   const [directionFilter, setDirectionFilter] = useState<'all' | 'IN' | 'OUT'>('all');
-  const [natureFilter, setNatureFilter] = useState<'all' | 'OPERATING' | 'PASS_THROUGH' | 'WALLET'>('all');
+  const [natureFilter, setNatureFilter] = useState<
+    'all' | 'OPERATING' | 'PASS_THROUGH' | 'WALLET' | 'SHOP_DISBURSE'
+  >('all');
   const [compliance, setCompliance] = useState<CompliancePack | null>(null);
+  const [deliveryRecon, setDeliveryRecon] = useState<DeliveryPartnerReconciliation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rzpDate, setRzpDate] = useState(isoIstDate());
@@ -182,14 +194,19 @@ export function FinanceLedgerPage() {
     setLoading(true);
     setError(null);
     try {
-      const [townList, data] = await Promise.all([
+      const [townList, data, delivery] = await Promise.all([
         listTowns(token),
         fetchCompliancePack(token, { from, to, townId: townId || undefined }),
+        fetchDeliveryPartnerReconciliation(token, { from, to, townId: townId || undefined }).catch(
+          () => null,
+        ),
       ]);
       setTowns(townList);
       setCompliance(data);
+      setDeliveryRecon(delivery);
     } catch (err) {
       setCompliance(null);
+      setDeliveryRecon(null);
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not load ledger');
     } finally {
       setLoading(false);
@@ -215,6 +232,7 @@ export function FinanceLedgerPage() {
       if (natureFilter === 'WALLET' && e.paymentRail !== 'WALLET') return false;
       if (natureFilter === 'OPERATING' && (e.cashNature !== 'OPERATING' || e.paymentRail === 'WALLET')) return false;
       if (natureFilter === 'PASS_THROUGH' && e.cashNature !== 'PASS_THROUGH') return false;
+      if (natureFilter === 'SHOP_DISBURSE' && e.cashNature !== 'SHOP_DISBURSE') return false;
       if (q) {
         const hay = [
           e.transactionReference,
@@ -402,6 +420,7 @@ export function FinanceLedgerPage() {
                 ['revenue', 'Revenue accrual'],
                 ['categories', 'By category'],
                 ['payouts', 'Payout register'],
+                ['delivery', 'Delivery partner'],
                 ['refunds', 'Refunds'],
                 ...(townId ? [] : [['towns', 'By town'] as const]),
                 ['hubs', 'By hub'],
@@ -488,6 +507,7 @@ export function FinanceLedgerPage() {
                     <option value="OPERATING">Operating / revenue</option>
                     <option value="PASS_THROUGH">Pass-through</option>
                     <option value="WALLET">Wallet gifts</option>
+                    <option value="SHOP_DISBURSE">Shop → delivery partner</option>
                   </select>
                 </label>
                 <label style={{ ...styles.label, flex: '1 1 12rem', minWidth: 160 }}>
@@ -689,9 +709,11 @@ export function FinanceLedgerPage() {
                           <td style={styles.td}>
                             {c.category.startsWith('WALLET_')
                               ? 'Wallet'
-                              : c.cashNature === 'OPERATING'
-                                ? 'Operating'
-                                : 'Pass-through'}
+                              : c.cashNature === 'SHOP_DISBURSE'
+                                ? 'Shop disbursement'
+                                : c.cashNature === 'OPERATING'
+                                  ? 'Operating'
+                                  : 'Pass-through'}
                           </td>
                           <td style={styles.tdNum}>{c.entryCount}</td>
                           <td style={styles.tdNum}>{money(c.amount)}</td>
@@ -702,6 +724,110 @@ export function FinanceLedgerPage() {
                 </table>
               </div>
             </>
+          ) : null}
+
+          {mainTab === 'delivery' ? (
+            deliveryRecon ? (
+              <>
+                <p style={styles.compliance}>
+                  Reconcile KoyaKart rider pass-through paid to shops vs shops marking delivery partners paid.
+                  Shop margin on UPI trips = buyer delivery − rider pay (shop keeps the difference).
+                </p>
+                <div style={styles.summaryGrid}>
+                  <SummaryCard
+                    label="KoyaKart → shop (pass-through)"
+                    value={money(deliveryRecon.platformPassThroughPaid)}
+                    help="Paid settlements with VENDOR_AGENT_RIDER lines"
+                    tone="out"
+                  />
+                  <SummaryCard
+                    label="Shop → agent (marked paid)"
+                    value={money(deliveryRecon.shopsPaidToAgents)}
+                    help="Vendor portal rider payments"
+                    tone="out"
+                  />
+                  <SummaryCard
+                    label="Shop delivery margin (UPI)"
+                    value={money(deliveryRecon.deliveryMarginOnPassThrough)}
+                    help="Buyer delivery − rider on pass-through trips"
+                    tone="in"
+                  />
+                </div>
+                {deliveryRecon.issues.length > 0 ? (
+                  <>
+                    <h3 style={styles.compliance}>
+                      Follow-ups
+                      {deliveryRecon.issuesTruncated ? ' (first 200)' : ''}
+                    </h3>
+                    <div style={styles.tableWrap}>
+                      <table style={styles.table}>
+                        <thead>
+                          <tr>
+                            <th style={styles.th}>Order</th>
+                            <th style={styles.th}>Shop</th>
+                            <th style={styles.th}>Issue</th>
+                            <th style={styles.th}>Pay</th>
+                            <th style={styles.thNum}>KK pass-through</th>
+                            <th style={styles.thNum}>Shop paid agent</th>
+                            <th style={styles.thNum}>Buyer del.</th>
+                            <th style={styles.thNum}>Rider pay</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {deliveryRecon.issues.map((row) => (
+                            <tr key={`${row.kind}-${row.orderId}`}>
+                              <td style={styles.tdMono}>{row.orderNumber ?? row.orderId}</td>
+                              <td style={styles.td}>{row.vendorName ?? '—'}</td>
+                              <td style={styles.td}>{row.kindLabel}</td>
+                              <td style={styles.tdMuted}>{row.paymentMethod ?? '—'}</td>
+                              <td style={styles.tdNum}>{row.passThroughAmount != null ? money(row.passThroughAmount) : '—'}</td>
+                              <td style={styles.tdNum}>{row.shopPaidAmount != null ? money(row.shopPaidAmount) : '—'}</td>
+                              <td style={styles.tdNum}>{row.buyerDeliveryFee != null ? money(row.buyerDeliveryFee) : '—'}</td>
+                              <td style={styles.tdNum}>{row.riderPayAmount != null ? money(row.riderPayAmount) : '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <p style={styles.muted}>No reconciliation exceptions in this period.</p>
+                )}
+                {deliveryRecon.vendors.length > 0 ? (
+                  <>
+                    <h3 style={styles.compliance}>By shop</h3>
+                    <div style={styles.tableWrap}>
+                      <table style={styles.table}>
+                        <thead>
+                          <tr>
+                            <th style={styles.th}>Shop</th>
+                            <th style={styles.thNum}>KK pass-through</th>
+                            <th style={styles.thNum}>Trips</th>
+                            <th style={styles.thNum}>Shop → agent</th>
+                            <th style={styles.thNum}>Trips</th>
+                            <th style={styles.thNum}>Margin</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {deliveryRecon.vendors.map((v) => (
+                            <tr key={v.vendorId}>
+                              <td style={styles.td}>{v.vendorName ?? v.vendorId}</td>
+                              <td style={styles.tdNum}>{money(v.passThroughPaid)}</td>
+                              <td style={styles.tdNum}>{v.passThroughTrips}</td>
+                              <td style={styles.tdNum}>{money(v.shopPaidToAgents)}</td>
+                              <td style={styles.tdNum}>{v.shopPayTrips}</td>
+                              <td style={styles.tdNum}>{money(v.deliveryMargin)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <p style={styles.muted}>No delivery partner data for this range.</p>
+            )
           ) : null}
 
           {mainTab === 'payouts' && compliance.payoutRegister ? (
@@ -1055,6 +1181,7 @@ function CashBookTotal({ entries }: { entries: FinanceLedgerEntry[] }) {
   let cashIn = 0;
   let cashOut = 0;
   for (const e of entries) {
+    if (!affectsBankBalance(e)) continue;
     const amount = Number(e.amount ?? 0);
     if (e.direction === 'IN') cashIn += amount;
     else cashOut += amount;
@@ -1081,7 +1208,14 @@ function LedgerRow({
 }) {
   const inflow = e.direction === 'IN';
   const orders = orderCountLabel(e.orderCount);
-  const nature = e.paymentRail === 'WALLET' ? 'Wallet' : e.cashNature === 'OPERATING' ? 'Operating' : 'Pass-through';
+  const nature =
+    e.paymentRail === 'WALLET'
+      ? 'Wallet'
+      : e.cashNature === 'SHOP_DISBURSE'
+        ? 'Shop disbursement'
+        : e.cashNature === 'OPERATING'
+          ? 'Operating'
+          : 'Pass-through';
   return (
     <tr>
       <td style={styles.tdDate}>{ledgerDay(e.bookDate)}</td>

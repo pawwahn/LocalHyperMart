@@ -45,6 +45,7 @@ class OpenAccountsServiceTest {
     @Mock private TownClient townClient;
     @Mock private CodCloseDayLineItemRepository closeLineRepository;
     @Mock private HubCodCustodyService hubCodCustodyService;
+    @Mock private com.hyperlocalmart.payment.repository.VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
 
     @InjectMocks
     private OpenAccountsService openAccountsService;
@@ -57,6 +58,7 @@ class OpenAccountsServiceTest {
         when(closeLineRepository.distinctHubTowns()).thenReturn(List.of());
         when(closeLineRepository.findClosedOrderIds(any())).thenReturn(List.of());
         when(hubCodCustodyService.ordersAlreadyWithCompany(any())).thenReturn(Set.of());
+        when(vendorShopRiderPaymentRepository.findByVendorIdAndOrderIdIn(any(), any())).thenReturn(List.of());
         when(settlementService.listSubscriptionBills(any())).thenReturn(List.of());
         when(settlementService.settledSubOrderIds(any())).thenReturn(Set.of());
         when(vendorClient.getVendorShopDisplayName(vendorId)).thenReturn("P Mart Essentials");
@@ -357,6 +359,42 @@ class OpenAccountsServiceTest {
                         .build());
 
         assertThat(openAccountsService.scan(null, null)).isEmpty();
+    }
+
+    @Test
+    void vendorAgentUpi_goodsSettled_stillShowsDeliveryPartnerPayRow() {
+        when(orderClient.deliveredVendorTowns(any(), any())).thenReturn(List.of(
+                new OrderClient.VendorTown(vendorId, townId)));
+        UUID subOrderId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        SettlementCandidateView.Item bag = SettlementCandidateView.Item.builder()
+                .subOrderId(subOrderId)
+                .orderId(orderId)
+                .orderNumber("DX261106-0001")
+                .paymentMethod("ONLINE")
+                .vendorAgentDelivery(true)
+                .subtotal(new BigDecimal("500.00"))
+                .shopRiderPayAmount(new BigDecimal("15.00"))
+                .placedAt(Instant.parse("2026-11-06T08:00:00Z"))
+                .deliveredAt(Instant.parse("2026-11-06T10:00:00Z"))
+                .alreadySettled(true)
+                .riderPassThroughSettled(false)
+                .build();
+        when(settlementService.listCandidates(eq(townId), eq(vendorId), any(), any())).thenReturn(
+                SettlementCandidateView.builder()
+                        .vendorId(vendorId)
+                        .townId(townId)
+                        .pendingClaimChargebacks(BigDecimal.ZERO)
+                        .items(List.of(bag))
+                        .build());
+
+        List<OpenAccountsService.Line> lines = openAccountsService.scan(null, null);
+
+        assertThat(lines.stream().filter(l -> "PAY".equals(l.action()))).hasSize(1);
+        OpenAccountsService.Line rider = lines.getFirst();
+        assertThat(rider.reference()).isEqualTo("VENDOR_DELIVERY_PARTNER");
+        assertThat(rider.amount()).isEqualByComparingTo("15.00");
+        assertThat(rider.what()).contains("Delivery partner pass-through");
     }
 
     private static SettlementCandidateView.Item glamBag(

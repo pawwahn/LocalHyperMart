@@ -5,8 +5,10 @@ import { ApiError } from '@/shared/api/http';
 import {
   acknowledgeMyPayout,
   fetchMyPay,
+  fetchShopPayCalendar,
   reportMyPayoutNotReceived,
   type AgentPaySummary,
+  type AgentShopPayCalendar,
 } from '../api/agentApi';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import { formatIsoDateRange } from '@hlm-dates/formatDateRange';
@@ -38,6 +40,8 @@ export function AgentPayPage() {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [data, setData] = useState<AgentPaySummary | null>(null);
+  const [calendar, setCalendar] = useState<AgentShopPayCalendar | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -50,9 +54,23 @@ export function AgentPayPage() {
     setLoading(true);
     setError(null);
     try {
-      setData(await fetchMyPay(session.accessToken, from, to));
+      const summary = await fetchMyPay(session.accessToken, from, to);
+      setData(summary);
+      if (summary.payModel === 'VENDOR_SHOP') {
+        const cal = await fetchShopPayCalendar(session.accessToken, from, to);
+        setCalendar(cal);
+        setSelectedDay((prev) => {
+          if (prev && cal.days.some((d) => d.date === prev && d.tripCount > 0)) return prev;
+          const withTrips = cal.days.filter((d) => d.tripCount > 0);
+          return withTrips.length > 0 ? withTrips[withTrips.length - 1]!.date : null;
+        });
+      } else {
+        setCalendar(null);
+        setSelectedDay(null);
+      }
     } catch (err) {
       setData(null);
+      setCalendar(null);
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not load pay');
     } finally {
       setLoading(false);
@@ -94,8 +112,16 @@ export function AgentPayPage() {
     }
   }
 
+  const vendorShop = data?.payModel === 'VENDOR_SHOP';
+  const paidByShop = vendorShop ? Number(data?.paidByShop ?? data?.paid ?? 0) : 0;
+  const selectedCalendarDay = calendar?.days.find((d) => d.date === selectedDay) ?? null;
+
   return (
-    <AgentShell title="Your pay" subtitle="Earned vs paid for delivered orders" onRefresh={() => void load()}>
+    <AgentShell
+      title="Your pay"
+      subtitle={vendorShop ? 'Deliveries for your shop — they pay you directly' : 'Earned vs paid for delivered orders'}
+      onRefresh={() => void load()}
+    >
       <DateRangePresetBar
         preset={preset}
         from={from}
@@ -115,36 +141,138 @@ export function AgentPayPage() {
           <p style={styles.rangeMeta}>{formatIsoDateRange(data.from, data.to)} · IST</p>
 
           {!data.payEnabled ? (
-            <p style={styles.warn}>Pay is not enabled for your account yet — contact your hub.</p>
+            <p style={styles.warn}>
+              {vendorShop
+                ? 'Shop delivery pay is not enabled in this town yet — contact your shop or KoyaKart.'
+                : 'Pay is not enabled for your account yet — contact your hub.'}
+            </p>
           ) : null}
 
-          <div style={styles.moneyRow}>
-            <div style={styles.moneyCard}>
-              <span style={styles.moneyLabel}>Earned</span>
-              <strong style={styles.moneyValue}>{money(data.earned)}</strong>
-            </div>
-            <div style={styles.moneyCard}>
-              <span style={styles.moneyLabel}>Paid</span>
-              <strong style={styles.moneyValue}>{money(data.paid)}</strong>
-            </div>
-            <div style={{ ...styles.moneyCard, ...styles.moneyCardDue }}>
-              <span style={styles.moneyLabel}>Due</span>
-              <strong style={styles.moneyValue}>{money(data.due)}</strong>
-            </div>
-          </div>
-
-          <p style={styles.rateLine}>
-            {data.payableOrders} payable order{data.payableOrders === 1 ? '' : 's'}
-            {' · '}
-            Pickup {money(data.pickupRate)} · Last mile {money(data.lastMileRate)}
-            {data.completedOrderRate > 0 ? ` · Order ${money(data.completedOrderRate)}` : ''}
-          </p>
-
-          {data.unpaidOrderCount > 0 ? (
+          {vendorShop ? (
             <>
-              <h2 style={styles.sectionTitle}>
-                Unpaid trips ({data.unpaidOrderCount})
-              </h2>
+              <div style={styles.moneyRow4}>
+                <div style={styles.moneyCard}>
+                  <span style={styles.moneyLabel}>Deliveries completed</span>
+                  <strong style={styles.moneyValue}>{Number(data.yourDeliveries ?? 0)}</strong>
+                </div>
+                <div style={styles.moneyCard}>
+                  <span style={styles.moneyLabel}>Earned</span>
+                  <strong style={styles.moneyValue}>{money(data.earned)}</strong>
+                </div>
+                <div style={styles.moneyCard}>
+                  <span style={styles.moneyLabel}>Paid by shop</span>
+                  <strong style={styles.moneyValue}>{money(paidByShop)}</strong>
+                </div>
+                <div style={{ ...styles.moneyCard, ...styles.moneyCardDue }}>
+                  <span style={styles.moneyLabel}>Due</span>
+                  <strong style={styles.moneyValue}>{money(data.due)}</strong>
+                </div>
+              </div>
+              <p style={styles.rateLine}>
+                {money(data.vendorDirectOrderRate)} per delivery · set by town (super-admin → Vendor delivery)
+              </p>
+              <p style={styles.shopPayNote}>
+                Each shop pays you directly. When they mark a trip paid, it shows under Paid by shop.
+              </p>
+              {calendar && calendar.days.length > 0 ? (
+                <>
+                  <h2 style={styles.sectionTitle}>Calendar</h2>
+                  <p style={styles.muted}>Tap a day to see each order and amount from that shop.</p>
+                  <div style={styles.calGrid}>
+                    {calendar.days.map((day) => {
+                      const active = day.date === selectedDay;
+                      const hasTrips = day.tripCount > 0;
+                      return (
+                        <button
+                          key={day.date}
+                          type="button"
+                          style={{
+                            ...styles.calCell,
+                            ...(active ? styles.calCellActive : {}),
+                            opacity: hasTrips ? 1 : 0.45,
+                          }}
+                          disabled={!hasTrips}
+                          onClick={() => setSelectedDay(day.date)}
+                        >
+                          <span style={styles.calDayNum}>{day.date.slice(8)}</span>
+                          <span style={styles.calDayAmt}>{hasTrips ? money(day.earned) : '—'}</span>
+                          {day.due > 0 ? <span style={styles.calDue}>Due {money(day.due)}</span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedCalendarDay && selectedCalendarDay.tripCount > 0 ? (
+                    <ul style={styles.list}>
+                      {selectedCalendarDay.trips.map((t) => (
+                        <li key={t.orderId} style={styles.item}>
+                          <span>
+                            {t.orderNumber} · {t.shopName}
+                            {t.paidByShop ? ' · Paid' : ' · Due'}
+                          </span>
+                          <strong>{money(t.amount)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              ) : null}
+              {(data.vendorShops ?? []).length > 0 ? (
+                <>
+                  <h2 style={styles.sectionTitle}>By shop</h2>
+                  {(data.vendorShops ?? []).map((shop) => (
+                    <section key={shop.vendorId} style={styles.shopBlock}>
+                      <h3 style={styles.shopTitle}>
+                        {shop.shopName}
+                        {shop.shopPhone ? ` · ${shop.shopPhone}` : ''}
+                      </h3>
+                      <p style={styles.shopMeta}>
+                        {shop.deliveriesCompleted} delivered · earned {money(shop.earned)} · paid{' '}
+                        {money(shop.paidByShop)} · <strong>due {money(shop.due)}</strong>
+                      </p>
+                      <ul style={styles.list}>
+                        {shop.trips.map((t) => (
+                          <li key={t.orderId} style={styles.item}>
+                            <span>
+                              {t.orderNumber}
+                              {t.paidByShop ? ' · Paid' : ' · Due'}
+                            </span>
+                            <strong>{money(t.amount)}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div style={styles.moneyRow}>
+                <div style={styles.moneyCard}>
+                  <span style={styles.moneyLabel}>Earned</span>
+                  <strong style={styles.moneyValue}>{money(data.earned)}</strong>
+                </div>
+                <div style={styles.moneyCard}>
+                  <span style={styles.moneyLabel}>Paid</span>
+                  <strong style={styles.moneyValue}>{money(data.paid)}</strong>
+                </div>
+                <div style={{ ...styles.moneyCard, ...styles.moneyCardDue }}>
+                  <span style={styles.moneyLabel}>Due</span>
+                  <strong style={styles.moneyValue}>{money(data.due)}</strong>
+                </div>
+              </div>
+              <p style={styles.rateLine}>
+                {data.payableOrders} payable order{data.payableOrders === 1 ? '' : 's'}
+                {' · '}
+                Pickup {money(data.pickupRate)} · Last mile {money(data.lastMileRate)}
+                {data.completedOrderRate > 0 ? ` · Order ${money(data.completedOrderRate)}` : ''}
+              </p>
+            </>
+          )}
+
+          {!vendorShop && data.unpaidOrderCount > 0 ? (
+            <>
+              <h2 style={styles.sectionTitle}>Unpaid trips ({data.unpaidOrderCount})</h2>
               {data.unpaidOrders.length < data.unpaidOrderCount ? (
                 <p style={styles.muted}>Showing {data.unpaidOrders.length} of {data.unpaidOrderCount}.</p>
               ) : null}
@@ -157,9 +285,11 @@ export function AgentPayPage() {
                 ))}
               </ul>
             </>
-          ) : (
+          ) : !vendorShop ? (
             <p style={styles.muted}>No unpaid trips in this period.</p>
-          )}
+          ) : (data.vendorShops ?? []).length === 0 ? (
+            <p style={styles.muted}>No delivered trips in this period.</p>
+          ) : null}
 
           {(data.payerNotices ?? []).length > 0 ? (
             <div style={styles.notice}>
@@ -171,8 +301,14 @@ export function AgentPayPage() {
             </div>
           ) : null}
 
-          <h2 style={styles.sectionTitle}>Payment history ({data.payouts.length})</h2>
-          <div style={styles.tableWrap}>
+          {vendorShop ? (
+            <p style={styles.muted}>
+              KoyaKart payment history is for hub riders only. Ask your shop when they will pay the amounts above.
+            </p>
+          ) : (
+            <h2 style={styles.sectionTitle}>Payment history ({data.payouts.length})</h2>
+          )}
+          {!vendorShop ? <div style={styles.tableWrap}>
             <table style={styles.table}>
               <thead>
                 <tr>
@@ -292,10 +428,12 @@ export function AgentPayPage() {
                 })}
               </tbody>
             </table>
-          </div>
-          <p style={styles.gstNote}>
-            GST does not apply to your payout. It is charged on the customer’s bill and paid by KoyaKart.
-          </p>
+          </div> : null}
+          {!vendorShop ? (
+            <p style={styles.gstNote}>
+              GST does not apply to your payout. It is charged on the customer’s bill and paid by KoyaKart.
+            </p>
+          ) : null}
         </>
       ) : null}
     </AgentShell>
@@ -317,6 +455,54 @@ const styles: Record<string, CSSProperties> = {
   error: { margin: 0, color: 'var(--danger)', fontSize: '0.78rem', fontWeight: 650 },
   rangeMeta: { margin: '0.35rem 0 0', fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-muted)' },
   moneyRow: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem', marginTop: '0.45rem' },
+  moneyRow4: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, 1fr)',
+    gap: '0.4rem',
+    marginTop: '0.45rem',
+  },
+  shopPayNote: {
+    margin: '0.35rem 0 0',
+    fontSize: '0.72rem',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+    lineHeight: 1.4,
+  },
+  shopBlock: {
+    marginTop: '0.55rem',
+    padding: '0.5rem 0.55rem',
+    borderRadius: 12,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+  },
+  shopTitle: { margin: 0, fontSize: '0.8rem', fontWeight: 800 },
+  shopMeta: { margin: '0.25rem 0 0.35rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' },
+  calGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+    gap: '0.3rem',
+    marginTop: '0.35rem',
+  },
+  calCell: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '0.1rem',
+    padding: '0.35rem 0.2rem',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'var(--bg)',
+    cursor: 'pointer',
+    fontSize: '0.68rem',
+    fontWeight: 650,
+  },
+  calCellActive: {
+    borderColor: 'var(--primary)',
+    background: 'color-mix(in srgb, var(--primary) 12%, var(--bg))',
+  },
+  calDayNum: { fontSize: '0.82rem', fontWeight: 800 },
+  calDayAmt: { color: 'var(--text-muted)' },
+  calDue: { fontSize: '0.62rem', color: '#b91c1c', fontWeight: 700 },
   moneyCard: {
     padding: '0.55rem 0.6rem',
     borderRadius: 12,

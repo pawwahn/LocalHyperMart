@@ -27,7 +27,9 @@ import {
   remindSettlementAck,
   remindVendorBill,
   settlementClaimAmount,
+  settlementIsDeliveryPartnerPassThrough,
   settlementOtherChargesAmount,
+  settlementRiderPassLines,
   type PendingSettlementClaim,
   type SettlementCandidate,
   type SettlementVm,
@@ -50,11 +52,13 @@ import {
   formatSettlementPayment,
   selectedCandidatesByCodStage,
   sumSelectedByCashStage,
+  eligibleRiderPassThroughCandidate,
   vendorSettlementBucket,
 } from '../codCashLabels';
 import { MoneyFlowSummary, buyerMoneyFromCashSplit } from '@hlm-money-flow';
 import { allocateCommissionByGross, shopHeldRowBreakdown } from '../shopHeldRowFees';
 import { BankPaidOnField } from '../BankPaidOnField';
+import { TxnRefReuseNotice, useTxnReferenceWarning } from '../useTxnReferenceWarning';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '../bankPaidOnUtils';
 import {
   SettlementAuditSection,
@@ -306,6 +310,8 @@ export function SettlementsPage() {
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [payoutMethod, setPayoutMethod] = useState('UPI');
   const [transactionReference, setTransactionReference] = useState('');
+  const [txnRefLinked, setTxnRefLinked] = useState(false);
+  const txnRefWarning = useTxnReferenceWarning(token, transactionReference);
   const [transactionNotes, setTransactionNotes] = useState('');
   const [otherChargesAmount, setOtherChargesAmount] = useState('');
   const [otherChargesReason, setOtherChargesReason] = useState('');
@@ -336,8 +342,11 @@ export function SettlementsPage() {
   const [historyPage, setHistoryPage] = useState(0);
   const [historyPageSize, setHistoryPageSize] = useState(DEFAULT_HISTORY_PAGE_SIZE);
   const collectFromVendor = vendorTab === 'vendor-to-app';
+  const riderPassMode = vendorTab === 'app-to-vendor' && vendorAppSubTab === 'rider-pass';
   const vendorTabRef = useRef(vendorTab);
   vendorTabRef.current = vendorTab;
+  const vendorAppSubTabRef = useRef(vendorAppSubTab);
+  vendorAppSubTabRef.current = vendorAppSubTab;
   const [deliveryRefreshTick, setDeliveryRefreshTick] = useState(0);
   const [codRefreshTick, setCodRefreshTick] = useState(0);
   const [orderSearch, setOrderSearch] = useState('');
@@ -350,9 +359,18 @@ export function SettlementsPage() {
     [vendors, vendorId],
   );
 
-  const scopedCandidates = useMemo(
-    () => candidates.filter((c) => vendorSettlementBucket(c) === vendorTab),
-    [candidates, vendorTab],
+  const scopedCandidates = useMemo(() => {
+    let rows = candidates.filter((c) => vendorSettlementBucket(c) === vendorTab);
+    if (riderPassMode) {
+      rows = rows.filter(eligibleRiderPassThroughCandidate);
+    }
+    return rows;
+  }, [candidates, vendorTab, riderPassMode]);
+
+  const riderPassOpenCount = useMemo(
+    () =>
+      candidates.filter((c) => eligibleRiderPassThroughCandidate(c) && !c.riderPassThroughSettled).length,
+    [candidates],
   );
 
   const payOpenCount = useMemo(
@@ -368,8 +386,11 @@ export function SettlementsPage() {
   );
 
   const openCandidates = useMemo(
-    () => scopedCandidates.filter((c) => !c.alreadySettled),
-    [scopedCandidates],
+    () =>
+      scopedCandidates.filter((c) =>
+        riderPassMode ? !c.riderPassThroughSettled : !c.alreadySettled,
+      ),
+    [scopedCandidates, riderPassMode],
   );
 
   const filteredCandidates = useMemo(() => {
@@ -386,7 +407,9 @@ export function SettlementsPage() {
     () => (showSettled ? filteredCandidates : filteredCandidates.filter((c) => !c.alreadySettled)),
     [filteredCandidates, showSettled],
   );
-  const settledInView = filteredCandidates.some((c) => c.alreadySettled);
+  const settledInView = filteredCandidates.some((c) =>
+    riderPassMode ? c.riderPassThroughSettled : c.alreadySettled,
+  );
 
   const payoutHistory = useMemo(
     () => history.filter((s) => (s.direction ?? 'PAYOUT').toUpperCase() !== 'COLLECTION'),
@@ -487,10 +510,14 @@ export function SettlementsPage() {
     let sum = 0;
     for (const c of candidates) {
       if (!selected.has(c.subOrderId)) continue;
-      sum += collectFromVendor ? Number(c.subtotal ?? 0) : vendorPayoutGross(c);
+      sum += riderPassMode
+        ? Number(c.shopRiderPayAmount ?? 0)
+        : collectFromVendor
+          ? Number(c.subtotal ?? 0)
+          : vendorPayoutGross(c);
     }
     return roundMoney(sum);
-  }, [candidates, selected, collectFromVendor]);
+  }, [candidates, selected, collectFromVendor, riderPassMode]);
 
   const quoteGross =
     feeQuote?.grossAmount != null ? roundMoney(Number(feeQuote.grossAmount)) : null;
@@ -553,7 +580,8 @@ export function SettlementsPage() {
     !feeQuoteLoading &&
     (quoteGross == null || Math.abs(quoteGross - selectedTotal) <= 0.009);
   /** Bags are selected but the fee quote is still loading or gross does not match payout bags. */
-  const netPending = selected.size > 0 && (feeQuoteLoading || !quoteMatches);
+  const netPending =
+    !riderPassMode && selected.size > 0 && (feeQuoteLoading || !quoteMatches);
 
   const commissionBySubOrder = useMemo(() => {
     if (!collectFromVendor || !quoteMatches) return new Map<string, number>();
@@ -561,6 +589,9 @@ export function SettlementsPage() {
   }, [collectFromVendor, quoteMatches, candidates, selected, commissionNum]);
 
   const expectedNet = useMemo(() => {
+    if (riderPassMode && !collectFromVendor) {
+      return selected.size > 0 ? selectedTotal : 0;
+    }
     if (!quoteMatches) {
       return collectFromVendor ? roundMoney(otherChargesNum) : 0;
     }
@@ -584,6 +615,8 @@ export function SettlementsPage() {
     glamPassThroughNum,
     pendingClaimChargebacks,
     otherChargesNum,
+    riderPassMode,
+    selectedTotal,
   ]);
 
   useEffect(() => {
@@ -594,7 +627,7 @@ export function SettlementsPage() {
       setCommissionAmount('0');
       return;
     }
-    if (selected.size === 0) {
+    if (riderPassMode || selected.size === 0) {
       setFeeQuote(null);
       setFeeQuoteError(null);
       setFeeQuoteLoading(false);
@@ -659,6 +692,7 @@ export function SettlementsPage() {
     from,
     to,
     collectFromVendor,
+    riderPassMode,
   ]);
 
   const applyPreset = (next: ReportDatePreset) => {
@@ -695,7 +729,15 @@ export function SettlementsPage() {
     setSelected(
       new Set(
         items
-          .filter((i) => !i.alreadySettled && vendorSettlementBucket(i) === vendorTabRef.current)
+          .filter((i) => {
+            if (
+              vendorTabRef.current === 'app-to-vendor' &&
+              vendorAppSubTabRef.current === 'rider-pass'
+            ) {
+              return eligibleRiderPassThroughCandidate(i) && !i.riderPassThroughSettled;
+            }
+            return !i.alreadySettled && vendorSettlementBucket(i) === vendorTabRef.current;
+          })
           .map((i) => i.subOrderId),
       ),
     );
@@ -705,11 +747,16 @@ export function SettlementsPage() {
     setSelected(
       new Set(
         candidates
-          .filter((c) => !c.alreadySettled && vendorSettlementBucket(c) === vendorTab)
+          .filter((c) => {
+            if (vendorTab === 'app-to-vendor' && vendorAppSubTab === 'rider-pass') {
+              return eligibleRiderPassThroughCandidate(c) && !c.riderPassThroughSettled;
+            }
+            return !c.alreadySettled && vendorSettlementBucket(c) === vendorTab;
+          })
           .map((c) => c.subOrderId),
       ),
     );
-  }, [vendorTab, candidates]);
+  }, [vendorTab, vendorAppSubTab, candidates]);
 
   const reloadHistory = useCallback(async () => {
     if (!token) return;
@@ -841,6 +888,7 @@ export function SettlementsPage() {
         periodEnd: to,
         periodType,
         direction: collectFromVendor ? 'COLLECTION' : 'PAYOUT',
+        vendorPayoutScope: riderPassMode ? 'DELIVERY_PARTNER' : 'GOODS',
         subOrderIds: Array.from(selected),
         commissionAmount: Number(commissionAmount || 0),
         markPaid: true,
@@ -860,6 +908,10 @@ export function SettlementsPage() {
           `Collected ${formatMoney(created.netAmount)} from ${shop} · fees ${formatMoney(created.commissionAmount)}${
             selected.size > 0 ? ` · ${selected.size} shop-held bag${selected.size === 1 ? '' : 's'} closed` : ''
           } · ${created.payoutMethod} · ref ${txnRef}`,
+        );
+      } else if (riderPassMode) {
+        setSuccess(
+          `Paid ${formatMoney(created.netAmount)} delivery partner pass-through to ${shop} · ${selected.size} trip${selected.size === 1 ? '' : 's'} · ${created.payoutMethod} · ref ${txnRef}`,
         );
       } else {
       const claimsTaken = settlementClaimAmount(created);
@@ -1046,24 +1098,34 @@ export function SettlementsPage() {
     !!feeQuote &&
     expectedNet > 0;
 
-  const canPay =
-    canMoveMoney &&
-    !saving &&
-    !!townId &&
-    !!vendorId &&
-    !feeQuoteLoading &&
-    !feeQuoteError &&
-    !!feeQuote &&
-    transactionReference.trim().length > 0 &&
-    selected.size > 0;
+  const canPay = riderPassMode
+    ? canMoveMoney &&
+      !saving &&
+      !!townId &&
+      !!vendorId &&
+      transactionReference.trim().length > 0 &&
+      selected.size > 0
+    : canMoveMoney &&
+      !saving &&
+      !!townId &&
+      !!vendorId &&
+      !feeQuoteLoading &&
+      !feeQuoteError &&
+      !!feeQuote &&
+      transactionReference.trim().length > 0 &&
+      selected.size > 0;
 
   const payBlockedReason = saving
     ? null
     : !townId || !vendorId
       ? 'Pick a town and vendor'
       : !collectFromVendor && selected.size === 0
-        ? 'Select at least one unsettled bag'
-        : feeQuoteLoading
+        ? riderPassMode
+          ? 'Select at least one trip for rider pass-through'
+          : 'Select at least one unsettled bag'
+        : riderPassMode
+          ? null
+          : feeQuoteLoading
           ? 'Calculating billing fees…'
           : feeQuoteError || !feeQuote
             ? feeQuoteError || 'Billing fees not available'
@@ -1078,14 +1140,25 @@ export function SettlementsPage() {
   const alreadyReceivedHint = collectFromVendor ? payBlockedReason : null;
 
   const vendorPayoutTxnFields = (
-    <PayoutTxnFields
-      payoutMethod={payoutMethod}
-      onPayoutMethodChange={setPayoutMethod}
-      transactionReference={transactionReference}
-      onTransactionReferenceChange={setTransactionReference}
-      transactionNotes={transactionNotes}
-      onTransactionNotesChange={setTransactionNotes}
-    />
+    <>
+      <PayoutTxnFields
+        payoutMethod={payoutMethod}
+        onPayoutMethodChange={setPayoutMethod}
+        transactionReference={transactionReference}
+        onTransactionReferenceChange={(v) => {
+          setTxnRefLinked(false);
+          setTransactionReference(v);
+        }}
+        transactionNotes={transactionNotes}
+        onTransactionNotesChange={setTransactionNotes}
+      />
+      <TxnRefReuseNotice
+        uses={txnRefWarning.uses}
+        checking={txnRefWarning.checking}
+        linked={txnRefLinked}
+        onLinkedChange={setTxnRefLinked}
+      />
+    </>
   );
 
   const showSummary =
@@ -1231,6 +1304,8 @@ export function SettlementsPage() {
                 const claims = settlementClaimAmount(s);
                 const other = settlementOtherChargesAmount(s);
                 const isCollection = (s.direction ?? '').toUpperCase() === 'COLLECTION';
+                const riderPass = settlementIsDeliveryPartnerPassThrough(s);
+                const riderLines = settlementRiderPassLines(s);
                 const orderLines = (s.lines ?? []).filter((l) => {
                   const t = (l.lineType ?? '').toUpperCase();
                   return t === 'ORDER' || t === '';
@@ -1275,12 +1350,17 @@ export function SettlementsPage() {
                       </td>
                       <td style={styles.td}>
                         {displayPayeeLabel(s.payeeName, s.payeeId, s.payeeType)}
+                        {riderPass ? (
+                          <div style={styles.sub}>Delivery partner pass-through</div>
+                        ) : null}
                       </td>
                       <td style={styles.tdMuted}>
                         {s.periodStart} → {s.periodEnd}
                         <div style={styles.sub}>
-                          {s.periodType} · {orderLines.length} order
-                          {orderLines.length === 1 ? '' : 's'}
+                          {s.periodType}
+                          {riderPass
+                            ? ` · ${riderLines.length} trip${riderLines.length === 1 ? '' : 's'}`
+                            : ` · ${orderLines.length} order${orderLines.length === 1 ? '' : 's'}`}
                           {adjLines.length > 0 ? ` · ${adjLines.length} claim` : ''}
                           {otherLines.length > 0 ? ` · ${otherLines.length} other` : ''}
                         </div>
@@ -1492,9 +1572,18 @@ export function SettlementsPage() {
                           <div style={styles.detailTitle}>
                             {isCollection
                               ? `${formatMoney(s.commissionAmount)} fees + ${formatMoney(other)} extra = ${formatMoney(s.netAmount)} received. Shop-held GMV ${formatMoney(s.grossAmount)} stayed at vendor.`
-                              : `${formatMoney(s.grossAmount)} − ${formatMoney(s.commissionAmount)} fees − ${formatMoney(claims)} claims − ${formatMoney(other)} other = ${formatMoney(s.netAmount)} net`}
+                              : riderPass
+                                ? `${formatMoney(s.netAmount)} rider pass-through to shop (${riderLines.length} trip${riderLines.length === 1 ? '' : 's'}) — shop pays delivery partner`
+                                : `${formatMoney(s.grossAmount)} − ${formatMoney(s.commissionAmount)} fees − ${formatMoney(claims)} claims − ${formatMoney(other)} other = ${formatMoney(s.netAmount)} net`}
                           </div>
                           <ul style={styles.claimList}>
+                            {riderLines.map((l) => (
+                              <li key={l.id}>
+                                + {formatMoney(l.amount)} ·{' '}
+                                {l.orderNumber ?? l.subOrderNumber ?? 'Trip'}
+                                {l.description ? ` — ${l.description}` : ''}
+                              </li>
+                            ))}
                             {orderLines.map((l) => (
                               <li key={l.id}>
                                 {isCollection ? 'closed' : '+'} {formatMoney(l.amount)} ·{' '}
@@ -1683,6 +1772,7 @@ export function SettlementsPage() {
             paidBillCount={billsToConfirm.length}
             onConfirmReceived={askConfirmVendorPayments}
             payOpenCount={payOpenCount}
+            riderPassOpenCount={riderPassOpenCount}
             collectOpenCount={collectOpenCount + openShopBills.length}
             outstandingCollect={outstandingCollect}
             outstandingBillCount={openShopBills.length}
@@ -1742,10 +1832,10 @@ export function SettlementsPage() {
           >
             <div style={styles.tableHead}>
               <h2 style={styles.sectionTitle}>
-                {collectFromVendor ? 'Shop-held COD' : 'Pay bags'}{' '}
+                {collectFromVendor ? 'Shop-held COD' : riderPassMode ? 'Rider pass-through trips' : 'Pay bags'}{' '}
                 <span style={styles.count}>
                   {listedCandidates.length} bag{listedCandidates.length === 1 ? '' : 's'} · {selected.size} selected ·{' '}
-                  {formatMoney(selectedTotal)} goods
+                  {riderPassMode ? formatMoney(selectedTotal) + ' rider' : `${formatMoney(selectedTotal)} goods`}
                   {collectFromVendor && quoteMatches ? (
                     <> · bill {formatMoney(expectedNet)} to KK</>
                   ) : collectFromVendor && selected.size > 0 ? (
@@ -1785,7 +1875,9 @@ export function SettlementsPage() {
                   ? outstandingCollect > 0
                     ? `No new shop-held bags. ${formatMoney(outstandingCollect)} is already billed and still to receive — confirm it in Records.`
                     : 'No shop-held COD in this range. Monthly subscription is on the Subscription bill tab.'
-                  : 'No bags where KoyaKart or the hub holds cash in this range.'}
+                  : riderPassMode
+                    ? 'No UPI vendor-agent trips with rider pay in this range.'
+                    : 'No bags where KoyaKart or the hub holds cash in this range.'}
               </p>
             ) : listedCandidates.length === 0 ? (
               <p style={styles.muted}>
@@ -1958,7 +2050,7 @@ export function SettlementsPage() {
                           </>
                         ) : null}
                         <td style={styles.td}>
-                          {row.alreadySettled ? (
+                          {(riderPassMode ? row.riderPassThroughSettled : row.alreadySettled) ? (
                             <span style={styles.settled}>Settled</span>
                           ) : (
                             <span style={styles.openBadge}>Open</span>
@@ -1976,7 +2068,9 @@ export function SettlementsPage() {
               <p style={styles.tableHint}>
                 {collectFromVendor
                   ? 'Shop-held COD — Bill = commission + platform + COD + plan (KoyaKart / app revenue). Do not pay goods GMV here; the shop keeps buyer cash and pays this bill.'
-                  : 'KoyaKart pays vendor: online UPI + hub close-day COD. Use Money map (right) for who holds cash and who pays whom.'}
+                  : riderPassMode
+                    ? 'Pay rider amounts to the shop for vendor-agent UPI trips. Shop then pays the delivery partner from Pay delivery rider in vendor portal.'
+                    : 'KoyaKart pays vendor: online UPI + hub close-day COD. Use Money map (right) for who holds cash and who pays whom.'}
               </p>
             ) : null}
           </Card>
@@ -2296,20 +2390,36 @@ export function SettlementsPage() {
               {vendorPayoutTxnFields}
             </div>
           ) : (
-            `Pay ${formatMoney(expectedNet)} to ${selectedVendor?.shopName || selectedVendor?.businessName || 'vendor'} for ${selected.size} bag${selected.size === 1 ? '' : 's'}.\n\n${payoutMethod} · ref ${transactionReference.trim()}\n\nThis cannot be undone from here. Check UTR and amount before confirming.`
+            <div style={styles.dlgBody}>
+              <p style={styles.dlgNote}>
+                Pay {formatMoney(expectedNet)} to {selectedVendor?.shopName || selectedVendor?.businessName || 'vendor'}{' '}
+                for {selected.size} bag{selected.size === 1 ? '' : 's'}. {payoutMethod} · ref {transactionReference.trim()}
+              </p>
+              {vendorPayoutTxnFields}
+            </div>
           )
         }
         confirmLabel={collectFromVendor ? 'Yes, mark received' : 'Yes, mark paid'}
         cancelLabel="Cancel"
         danger={false}
         busy={saving}
-        confirmDisabled={collectFromVendor && !transactionReference.trim()}
+        confirmDisabled={
+          (collectFromVendor && !transactionReference.trim()) ||
+          (!collectFromVendor && txnRefWarning.active && !txnRefLinked)
+        }
         onClose={() => {
-          if (!saving) setConfirmPayOpen(false);
+          if (!saving) {
+            setConfirmPayOpen(false);
+            setTxnRefLinked(false);
+          }
         }}
         onConfirm={() => {
           if (collectFromVendor && !transactionReference.trim()) {
             setError('Txn ref is required (UTR / UPI / cheque number)');
+            return;
+          }
+          if (!collectFromVendor && txnRefWarning.active && !txnRefLinked) {
+            setError('Confirm that this UTR covers multiple settlements, or use a unique UTR per payout.');
             return;
           }
           void submitPayout();

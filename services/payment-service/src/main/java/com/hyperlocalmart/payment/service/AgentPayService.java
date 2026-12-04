@@ -3,20 +3,30 @@ package com.hyperlocalmart.payment.service;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.payment.client.DeliveryClient;
+import com.hyperlocalmart.payment.client.OrderClient;
 import com.hyperlocalmart.payment.client.TownClient;
 import com.hyperlocalmart.payment.dto.response.AgentPaySummaryResponse;
+import com.hyperlocalmart.payment.dto.response.AgentShopPayCalendarResponse;
 import com.hyperlocalmart.payment.dto.response.DeliverySettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SettlementResponse;
 import com.hyperlocalmart.payment.entity.SettlementPayeeType;
+import com.hyperlocalmart.payment.entity.VendorShopRiderPayment;
+import com.hyperlocalmart.payment.repository.VendorShopRiderPaymentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -25,11 +35,15 @@ public class AgentPayService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final int UNPAID_CAP = 40;
+    /** Vendor-agent trips: rider is paid by the shop from vendor Payouts, not hub settlement. */
+    private static final String SHOP_RIDER_PAY_SKIP = "Shop pays rider from vendor payout";
 
     private final DeliveryClient deliveryClient;
     private final TownClient townClient;
     private final DeliverySettlementService deliverySettlementService;
     private final SettlementService settlementService;
+    private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
+    private final OrderClient orderClient;
 
     public AgentPaySummaryResponse.Payout acknowledge(UUID agentUserId, UUID settlementId) {
         DeliveryClient.AgentContext agent = deliveryClient.getAgentByUserId(agentUserId);
@@ -81,20 +95,44 @@ public class AgentPayService {
         BigDecimal vendorDirectOrderRate = money(
                 vendorAgentCfg == null ? null : vendorAgentCfg.vendorAgentPayoutAmount());
 
+        if (vendorShopAgent) {
+            return buildVendorShopAgentSummary(
+                    agent, start, end, payEnabled, vendorDirectOrderRate, vendorAgentCfg != null && vendorAgentCfg.enabled());
+        }
+
         DeliverySettlementCandidateView candidates = deliverySettlementService.listCandidates(
                 agent.townId(), SettlementPayeeType.AGENT, agent.agentId(), start, end);
 
         BigDecimal earned = BigDecimal.ZERO;
         BigDecimal paid = BigDecimal.ZERO;
+        BigDecimal paidByShop = BigDecimal.ZERO;
         long payable = 0;
         long settled = 0;
         long yourDeliveries = 0;
         List<AgentPaySummaryResponse.UnpaidOrder> unpaid = new java.util.ArrayList<>();
         for (DeliverySettlementCandidateView.Item item : candidates.getItems()) {
-            if (countsAsYourDelivery(item.getSkipReason())) {
+            String skip = item.getSkipReason();
+            if (vendorShopAgent && SHOP_RIDER_PAY_SKIP.equals(skip)) {
+                yourDeliveries++;
+                payable++;
+                BigDecimal amount = vendorDirectOrderRate;
+                earned = earned.add(amount);
+                if (unpaid.size() < UNPAID_CAP) {
+                    unpaid.add(AgentPaySummaryResponse.UnpaidOrder.builder()
+                            .orderId(item.getOrderId())
+                            .orderNumber(item.getOrderNumber())
+                            .deliveredAt(item.getDeliveredAt())
+                            .amount(amount)
+                            .pickupCompleted(item.isPickupCompleted())
+                            .lastMileCompleted(item.isLastMileCompleted())
+                            .build());
+                }
+                continue;
+            }
+            if (countsAsYourDelivery(skip)) {
                 yourDeliveries++;
             }
-            if (item.getSkipReason() != null) {
+            if (skip != null) {
                 continue;
             }
             payable++;
@@ -113,6 +151,12 @@ public class AgentPayService {
                         .lastMileCompleted(item.isLastMileCompleted())
                         .build());
             }
+        }
+
+        if (vendorShopAgent) {
+            paidByShop = paidByShop.setScale(2, RoundingMode.HALF_UP);
+            paid = paidByShop;
+            settled = 0;
         }
 
         List<SettlementResponse> settlements = settlementService
@@ -135,7 +179,10 @@ public class AgentPayService {
                         .build())
                 .toList();
 
-        BigDecimal due = earned.subtract(paid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal due = vendorShopAgent
+                ? earned.subtract(paidByShop).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
+                : earned.subtract(paid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        long unpaidCount = vendorShopAgent ? payable : payable - settled;
 
         return AgentPaySummaryResponse.builder()
                 .agentId(agent.agentId())
@@ -151,9 +198,10 @@ public class AgentPayService {
                 .vendorDirectOrderRate(vendorDirectOrderRate)
                 .payableOrders(payable)
                 .yourDeliveries(yourDeliveries)
-                .unpaidOrderCount(payable - settled)
+                .unpaidOrderCount(unpaidCount)
                 .earned(earned.setScale(2, RoundingMode.HALF_UP))
                 .paid(paid.setScale(2, RoundingMode.HALF_UP))
+                .paidByShop(vendorShopAgent ? paidByShop : null)
                 .due(due)
                 .unpaidOrders(unpaid)
                 .payouts(payouts)
@@ -193,11 +241,213 @@ public class AgentPayService {
         return !end.isBefore(from) && !start.isAfter(to);
     }
 
+    private AgentPaySummaryResponse buildVendorShopAgentSummary(
+            DeliveryClient.AgentContext agent,
+            LocalDate start,
+            LocalDate end,
+            boolean payEnabled,
+            BigDecimal ratePerDelivery,
+            boolean vendorDeliveryEnabled) {
+        Set<UUID> deliveredOrders = new HashSet<>(orderClient.listDeliveryComplete(agent.townId(), start, end).stream()
+                .filter(OrderClient.DeliveryCompleteOrder::vendorAgentDelivery)
+                .map(OrderClient.DeliveryCompleteOrder::orderId)
+                .toList());
+        List<DeliveryClient.VendorDirectCompletedTrip> trips = deliveryClient.listVendorDirectCompleted(
+                agent.agentId(), start, end, null).stream()
+                .filter(t -> deliveredOrders.contains(t.orderId()))
+                .toList();
+        Instant rangeStart = start.atStartOfDay(IST).toInstant();
+        Instant rangeEnd = end.plusDays(1).atStartOfDay(IST).toInstant();
+        List<VendorShopRiderPayment> payments = vendorShopRiderPaymentRepository
+                .findByAgentIdAndPaidAtGreaterThanEqualAndPaidAtLessThan(agent.agentId(), rangeStart, rangeEnd);
+        Map<UUID, VendorShopRiderPayment> paymentByOrder = new HashMap<>();
+        for (VendorShopRiderPayment payment : payments) {
+            paymentByOrder.putIfAbsent(payment.getOrderId(), payment);
+        }
+        for (DeliveryClient.VendorDirectCompletedTrip trip : trips) {
+            vendorShopRiderPaymentRepository.findByVendorIdAndOrderId(trip.vendorId(), trip.orderId())
+                    .ifPresent(p -> paymentByOrder.put(trip.orderId(), p));
+        }
+
+        Map<UUID, List<DeliveryClient.VendorDirectCompletedTrip>> byVendor = new HashMap<>();
+        for (DeliveryClient.VendorDirectCompletedTrip trip : trips) {
+            if (trip.vendorId() == null) {
+                continue;
+            }
+            byVendor.computeIfAbsent(trip.vendorId(), ignored -> new ArrayList<>()).add(trip);
+        }
+
+        BigDecimal earned = BigDecimal.ZERO;
+        BigDecimal paidByShop = BigDecimal.ZERO;
+        long deliveries = 0;
+        List<AgentPaySummaryResponse.VendorShopPayGroup> groups = new ArrayList<>();
+        List<AgentPaySummaryResponse.UnpaidOrder> unpaid = new ArrayList<>();
+        Map<UUID, Map<UUID, BigDecimal>> riderPayByVendor = new HashMap<>();
+
+        for (Map.Entry<UUID, List<DeliveryClient.VendorDirectCompletedTrip>> entry : byVendor.entrySet()) {
+            UUID vendorId = entry.getKey();
+            List<DeliveryClient.VendorDirectCompletedTrip> vendorTrips = entry.getValue();
+            DeliveryClient.VendorDirectCompletedTrip sample = vendorTrips.getFirst();
+            List<UUID> vendorOrderIds =
+                    vendorTrips.stream().map(DeliveryClient.VendorDirectCompletedTrip::orderId).toList();
+            Map<UUID, BigDecimal> amountByOrder = riderPayByVendor.computeIfAbsent(
+                    vendorId, id -> orderClient.shopRiderPayByOrders(id, vendorOrderIds));
+            BigDecimal shopEarned = BigDecimal.ZERO;
+            BigDecimal shopPaid = BigDecimal.ZERO;
+            List<AgentPaySummaryResponse.VendorShopTrip> tripLines = new ArrayList<>();
+            for (DeliveryClient.VendorDirectCompletedTrip trip : vendorTrips) {
+                deliveries++;
+                BigDecimal amount = money(amountByOrder.getOrDefault(trip.orderId(), ratePerDelivery));
+                shopEarned = shopEarned.add(amount);
+                earned = earned.add(amount);
+                VendorShopRiderPayment payment = paymentByOrder.get(trip.orderId());
+                boolean paid = payment != null;
+                if (paid) {
+                    BigDecimal paidAmount = money(payment.getAmount());
+                    shopPaid = shopPaid.add(paidAmount);
+                    paidByShop = paidByShop.add(paidAmount);
+                } else if (unpaid.size() < UNPAID_CAP) {
+                    unpaid.add(AgentPaySummaryResponse.UnpaidOrder.builder()
+                            .orderId(trip.orderId())
+                            .orderNumber(trip.orderNumber())
+                            .deliveredAt(trip.completedAt())
+                            .amount(amount)
+                            .pickupCompleted(false)
+                            .lastMileCompleted(true)
+                            .build());
+                }
+                tripLines.add(AgentPaySummaryResponse.VendorShopTrip.builder()
+                        .orderId(trip.orderId())
+                        .orderNumber(trip.orderNumber())
+                        .completedAt(trip.completedAt())
+                        .amount(amount)
+                        .paidByShop(paid)
+                        .paidAt(paid ? payment.getPaidAt() : null)
+                        .build());
+            }
+            BigDecimal shopDue = shopEarned.subtract(shopPaid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            groups.add(AgentPaySummaryResponse.VendorShopPayGroup.builder()
+                    .vendorId(vendorId)
+                    .shopName(sample.shopName())
+                    .shopPhone(sample.shopPhone())
+                    .deliveriesCompleted(vendorTrips.size())
+                    .earned(shopEarned.setScale(2, RoundingMode.HALF_UP))
+                    .paidByShop(shopPaid.setScale(2, RoundingMode.HALF_UP))
+                    .due(shopDue)
+                    .trips(tripLines)
+                    .build());
+        }
+
+        groups.sort(Comparator.comparing(AgentPaySummaryResponse.VendorShopPayGroup::getShopName,
+                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
+
+        BigDecimal due = earned.subtract(paidByShop).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        long paidTripCount = trips.stream().filter(t -> paymentByOrder.containsKey(t.orderId())).count();
+        long unpaidCount = deliveries - paidTripCount;
+
+        return AgentPaySummaryResponse.builder()
+                .agentId(agent.agentId())
+                .agentName(agent.name())
+                .townId(agent.townId())
+                .from(start.toString())
+                .to(end.toString())
+                .payEnabled(payEnabled && vendorDeliveryEnabled)
+                .payModel("VENDOR_SHOP")
+                .pickupRate(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .lastMileRate(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .completedOrderRate(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .vendorDirectOrderRate(ratePerDelivery)
+                .payableOrders(deliveries)
+                .yourDeliveries(deliveries)
+                .unpaidOrderCount(Math.max(0, unpaidCount))
+                .earned(earned.setScale(2, RoundingMode.HALF_UP))
+                .paid(paidByShop.setScale(2, RoundingMode.HALF_UP))
+                .paidByShop(paidByShop.setScale(2, RoundingMode.HALF_UP))
+                .due(due)
+                .unpaidOrders(unpaid)
+                .payouts(List.of())
+                .payerNotices(List.of())
+                .vendorShops(groups)
+                .build();
+    }
+
+    public AgentShopPayCalendarResponse shopPayCalendar(UUID agentUserId, LocalDate from, LocalDate to) {
+        DeliveryClient.AgentContext agent = deliveryClient.getAgentByUserId(agentUserId);
+        if (agent.agentType() == null || !"VENDOR".equalsIgnoreCase(agent.agentType())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Shop pay calendar is only for vendor delivery agents");
+        }
+        LocalDate today = LocalDate.now(IST);
+        LocalDate start = from != null ? from : today.withDayOfMonth(1);
+        LocalDate end = to != null ? to : today;
+        if (end.isBefore(start)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid date range");
+        }
+        AgentPaySummaryResponse summary = buildVendorShopAgentSummary(
+                agent,
+                start,
+                end,
+                true,
+                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                true);
+        Map<LocalDate, List<AgentShopPayCalendarResponse.Trip>> byDay = new HashMap<>();
+        for (AgentPaySummaryResponse.VendorShopPayGroup shop : summary.getVendorShops()) {
+            for (AgentPaySummaryResponse.VendorShopTrip trip : shop.getTrips()) {
+                if (trip.getCompletedAt() == null) {
+                    continue;
+                }
+                LocalDate day = trip.getCompletedAt().atZone(IST).toLocalDate();
+                byDay.computeIfAbsent(day, ignored -> new ArrayList<>()).add(
+                        AgentShopPayCalendarResponse.Trip.builder()
+                                .orderId(trip.getOrderId())
+                                .orderNumber(trip.getOrderNumber())
+                                .vendorId(shop.getVendorId())
+                                .shopName(shop.getShopName())
+                                .shopPhone(shop.getShopPhone())
+                                .completedAt(trip.getCompletedAt())
+                                .amount(trip.getAmount())
+                                .paidByShop(trip.isPaidByShop())
+                                .paidAt(trip.getPaidAt())
+                                .build());
+            }
+        }
+        List<AgentShopPayCalendarResponse.Day> days = new ArrayList<>();
+        for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
+            List<AgentShopPayCalendarResponse.Trip> trips = byDay.getOrDefault(day, List.of());
+            BigDecimal earned = BigDecimal.ZERO;
+            BigDecimal paid = BigDecimal.ZERO;
+            for (AgentShopPayCalendarResponse.Trip trip : trips) {
+                earned = earned.add(money(trip.getAmount()));
+                if (trip.isPaidByShop()) {
+                    paid = paid.add(money(trip.getAmount()));
+                }
+            }
+            BigDecimal due = earned.subtract(paid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            days.add(AgentShopPayCalendarResponse.Day.builder()
+                    .date(day.toString())
+                    .earned(earned.setScale(2, RoundingMode.HALF_UP))
+                    .paidByShop(paid.setScale(2, RoundingMode.HALF_UP))
+                    .due(due)
+                    .tripCount(trips.size())
+                    .trips(trips)
+                    .build());
+        }
+        return AgentShopPayCalendarResponse.builder()
+                .agentId(agent.agentId())
+                .from(start.toString())
+                .to(end.toString())
+                .earned(summary.getEarned())
+                .paidByShop(summary.getPaidByShop())
+                .due(summary.getDue())
+                .days(days)
+                .build();
+    }
+
     private static boolean countsAsYourDelivery(String skipReason) {
         if (skipReason == null) {
             return true;
         }
-        return "Shop delivery pay is not enabled for this town".equals(skipReason)
+        return SHOP_RIDER_PAY_SKIP.equals(skipReason)
+                || "Shop delivery pay is not enabled for this town".equals(skipReason)
                 || "Pay is ₹0".equals(skipReason);
     }
 

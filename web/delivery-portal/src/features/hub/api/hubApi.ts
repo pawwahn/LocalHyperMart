@@ -117,6 +117,7 @@ export type AssignmentDto = {
   destinationPhone?: string | null;
   destinationAddress?: string | null;
   sourceShopName?: string | null;
+  sourceShopPhone?: string | null;
   laundryTripKind?: string | null;
   paymentMethod?: string | null;
   collectCashAmount?: number | null;

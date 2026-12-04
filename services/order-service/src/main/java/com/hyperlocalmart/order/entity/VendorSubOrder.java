@@ -52,6 +52,10 @@ public class VendorSubOrder extends BaseAuditEntity {
     @Column(name = "vendor_agent_delivery_at")
     private Instant vendorAgentDeliveryAt;
 
+    /** Snapshotted town rider pay when the bag is delivered (vendor-agent trips). */
+    @Column(name = "shop_rider_pay_amount", precision = 12, scale = 2)
+    private BigDecimal shopRiderPayAmount;
+
     @OneToMany(mappedBy = "vendorSubOrder", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Builder.Default
     private List<OrderItem> items = new ArrayList<>();

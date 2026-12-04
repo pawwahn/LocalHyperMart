@@ -344,6 +344,12 @@ export function DeliveryAgentsPage() {
             : 'shop delivery staff (not hub agents)'}
         </p>
         {!diagnosticsVendor ? (
+          <p style={styles.meta}>
+            <Link to="/shop-rider-pay">Pay delivery rider</Link>
+            {' · '}Use the same phone to link an agent who already works for another shop in your town.
+          </p>
+        ) : null}
+        {!diagnosticsVendor ? (
           <div style={styles.tabs}>
             <button
               type="button"

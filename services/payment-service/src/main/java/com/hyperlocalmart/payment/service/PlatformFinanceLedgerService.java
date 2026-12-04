@@ -16,6 +16,7 @@ import com.hyperlocalmart.payment.entity.Settlement;
 import com.hyperlocalmart.payment.entity.SettlementDirection;
 import com.hyperlocalmart.payment.entity.SettlementLineItem;
 import com.hyperlocalmart.payment.entity.SettlementPayeeType;
+import com.hyperlocalmart.payment.entity.VendorShopRiderPayment;
 import com.hyperlocalmart.payment.entity.WalletAccount;
 import com.hyperlocalmart.payment.entity.WalletTransaction;
 import com.hyperlocalmart.payment.repository.BuyerMembershipPurchaseRepository;
@@ -23,6 +24,7 @@ import com.hyperlocalmart.payment.repository.CodHubPlatformRemittanceRepository;
 import com.hyperlocalmart.payment.repository.PaymentRepository;
 import com.hyperlocalmart.payment.repository.RefundRepository;
 import com.hyperlocalmart.payment.repository.SettlementRepository;
+import com.hyperlocalmart.payment.repository.VendorShopRiderPaymentRepository;
 import com.hyperlocalmart.payment.repository.WalletAccountRepository;
 import com.hyperlocalmart.payment.repository.WalletTransactionRepository;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +62,8 @@ public class PlatformFinanceLedgerService {
                     + "OPERATING rows are KoyaKart revenue (membership, driver hire subscription, franchise) or refunds. "
                     + "WALLET rows (scratch, referral, store credit, checkout use) are every rupee of wallet "
                     + "liability — they are not bank/UTR movements. "
+                    + "SHOP_DISBURSE rows are shops paying vendor-agent delivery partners (cash/UPI at shop) — "
+                    + "shown for audit visibility; they are not KoyaKart bank outflows. "
                     + "Reconcile bank lines with Razorpay settlement reports; reconcile wallet with Scratch and Referrals reports.";
 
     private final PaymentRepository paymentRepository;
@@ -71,6 +75,7 @@ public class PlatformFinanceLedgerService {
     private final WalletAccountRepository walletAccountRepository;
     private final PayeeDisplayNameService payeeDisplayNameService;
     private final HireDriverClient hireDriverClient;
+    private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
 
     @Transactional(readOnly = true)
     public PlatformFinanceLedgerResponse ledger(UUID townIdFilter, LocalDate from, LocalDate to) {
@@ -133,6 +138,15 @@ public class PlatformFinanceLedgerService {
             rows.add(fromSettlement(settlement));
         }
 
+        List<VendorShopRiderPayment> shopRiderPays = townIdFilter == null
+                ? vendorShopRiderPaymentRepository.findByPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAtAsc(
+                        start, endExclusive)
+                : vendorShopRiderPaymentRepository.findByTownIdAndPaidAtGreaterThanEqualAndPaidAtLessThanOrderByPaidAtAsc(
+                        townIdFilter, start, endExclusive);
+        for (VendorShopRiderPayment payment : shopRiderPays) {
+            rows.add(fromShopRiderPayment(payment));
+        }
+
         for (Refund refund : refundRepository.findByStatusAndRefundedAtGreaterThanEqualAndRefundedAtLessThanOrderByRefundedAtAsc(
                 RefundStatus.REFUNDED, start, endExclusive)) {
             rows.add(fromRefund(refund));
@@ -185,8 +199,16 @@ public class PlatformFinanceLedgerService {
         for (PlatformFinanceLedgerResponse.LedgerEntry row : allRows) {
             BigDecimal amt = money(row.getAmount());
             boolean wallet = "WALLET".equals(row.getPaymentRail());
+            boolean shopDisburse = "SHOP_DISBURSE".equals(row.getCashNature());
             if (!isWalletGrant(row)) {
                 accumulateCategory(categoryMap, row, amt);
+            }
+            if (shopDisburse) {
+                PlatformFinanceLedgerResponse.DailySummary shopDay = dailyMap.get(row.getBookDate());
+                if (shopDay != null) {
+                    shopDay.setEntries(shopDay.getEntries() + 1);
+                }
+                continue;
             }
             if (townIdFilter == null && row.getTownId() != null && !wallet) {
                 accumulateTown(townMap, row, amt);
@@ -816,11 +838,17 @@ public class PlatformFinanceLedgerService {
             counterpartyRole = "HUB";
             narrative = "Amount collected from hub (non-vendor pass-through).";
         } else if (settlement.getPayeeType() == SettlementPayeeType.VENDOR) {
-            category = "VENDOR_PAYOUT";
-            categoryLabel = "Vendor goods payout";
+            if (isDeliveryPartnerPassThroughSettlement(settlement)) {
+                category = "VENDOR_DELIVERY_PARTNER_PAYOUT";
+                categoryLabel = "Delivery partner pass-through to shop";
+                narrative = "KoyaKart paid shop for vendor-agent delivery partner pass-through (shop pays rider).";
+            } else {
+                category = "VENDOR_PAYOUT";
+                categoryLabel = "Vendor goods payout";
+                narrative = "Paid vendor for delivered goods (marketplace pass-through; not platform income).";
+            }
             cashNature = "PASS_THROUGH";
             counterpartyRole = "VENDOR";
-            narrative = "Paid vendor for delivered goods (marketplace pass-through; not platform income).";
         } else if (settlement.getPayeeType() == SettlementPayeeType.AGENT) {
             category = "AGENT_DELIVERY_PAYOUT";
             categoryLabel = "Delivery agent payout";
@@ -859,6 +887,58 @@ public class PlatformFinanceLedgerService {
                 .orderCount(orderCountFromLines(settlement.getLineItems()))
                 .periodLabel(period)
                 .settlementId(settlement.getId())
+                .build();
+    }
+
+    static boolean isDeliveryPartnerPassThroughSettlement(Settlement settlement) {
+        if (settlement.getLineItems() == null || settlement.getLineItems().isEmpty()) {
+            return false;
+        }
+        boolean hasRider = false;
+        boolean hasGoods = false;
+        for (SettlementLineItem line : settlement.getLineItems()) {
+            String type = line.getLineType();
+            if (type == null) {
+                continue;
+            }
+            if ("VENDOR_AGENT_RIDER".equalsIgnoreCase(type)) {
+                hasRider = true;
+            } else if ("ORDER".equalsIgnoreCase(type)) {
+                hasGoods = true;
+            }
+        }
+        return hasRider && !hasGoods;
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromShopRiderPayment(VendorShopRiderPayment payment) {
+        Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String vendorName = payeeDisplayNameService.forVendor(payment.getVendorId());
+        String agentName = payeeDisplayNameService.forAgent(payment.getAgentId());
+        String rail = firstNonBlank(payment.getPaymentMethod(), "SHOP");
+        String orderLabel = firstNonBlank(payment.getOrderNumber(), payment.getOrderId() == null
+                ? null
+                : payment.getOrderId().toString());
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(payment.getId())
+                .sourceType("SHOP_RIDER_PAYMENT")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("OUT")
+                .category("SHOP_RIDER_PAY")
+                .categoryLabel("Shop paid delivery partner")
+                .cashNature("SHOP_DISBURSE")
+                .amount(money(payment.getAmount()))
+                .currency("INR")
+                .counterpartyRole("DELIVERY_AGENT")
+                .counterpartyName(agentName)
+                .counterpartyId(payment.getAgentId())
+                .townId(payment.getTownId())
+                .paymentRail(rail)
+                .transactionReference(orderLabel)
+                .narrative("Shop " + vendorName + " paid delivery partner " + agentName
+                        + " for order " + orderLabel + " (not a KoyaKart bank movement).")
+                .orderCount(1)
+                .orderId(payment.getOrderId())
                 .build();
     }
 

@@ -16,6 +16,7 @@ import com.hyperlocalmart.order.entity.VendorSubOrderStatus;
 import com.hyperlocalmart.order.repository.BeautyOrderRepository;
 import com.hyperlocalmart.order.repository.DiagnosticsOrderRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
+import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.repository.VendorSubOrderRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,7 +36,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,6 +59,9 @@ class SettlementCandidateServiceTest {
     @Mock
     private DiagnosticsOrderRepository diagnosticsOrderRepository;
 
+    @Mock
+    private TownClient townClient;
+
     private final Map<UUID, BigDecimal> onlineByOrder = new HashMap<>();
 
     private SettlementCandidateService settlementCandidateService;
@@ -63,12 +69,15 @@ class SettlementCandidateServiceTest {
     @BeforeEach
     void wireService() {
         onlineByOrder.clear();
+        lenient().when(townClient.getVendorAgentDeliverySettings(any()))
+                .thenReturn(new TownClient.VendorAgentDeliverySettings(false, BigDecimal.ZERO, BigDecimal.ZERO));
         settlementCandidateService = new SettlementCandidateService(
                 vendorSubOrderRepository,
                 laundryOrderRepository,
                 beautyOrderRepository,
                 diagnosticsOrderRepository,
-                orderId -> onlineByOrder.get(orderId));
+                orderId -> onlineByOrder.get(orderId),
+                townClient);
     }
 
     @Test

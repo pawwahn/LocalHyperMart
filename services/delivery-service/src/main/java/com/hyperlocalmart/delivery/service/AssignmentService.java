@@ -132,14 +132,23 @@ public class AssignmentService {
             throw new BusinessException(ErrorCode.CONFLICT, "Order is not ready for shop delivery");
         }
 
+        String shopPhone = null;
+        try {
+            shopPhone = vendorClient.getShop(subOrder.shopId()).phone();
+        } catch (RuntimeException ex) {
+            log.warn("Could not load shop phone for vendor-direct assign: {}", ex.getMessage());
+        }
         DeliveryAssignment assignment = DeliveryAssignment.builder()
                 .assignmentNumber(AssignmentNumberFormatter.vendorDirect(subOrder.subOrderNumber()))
                 .orderNumber(subOrder.orderNumber())
                 .subOrderNumber(subOrder.subOrderNumber())
                 .orderId(subOrder.orderId())
                 .vendorSubOrderId(subOrder.subOrderId())
+                .vendorId(vendorId)
                 .townId(subOrder.townId())
                 .hubId(null)
+                .sourceShopName(subOrder.shopName())
+                .sourceShopPhone(shopPhone)
                 .agentId(agent.getId())
                 .legType(AssignmentLegType.VENDOR_DIRECT)
                 .status(AssignmentStatus.ASSIGNED)
@@ -923,11 +932,8 @@ public class AssignmentService {
         if (agent.getStatus() != AgentStatus.ACTIVE || agent.getAgentType() != AgentType.VENDOR) {
             throw new BusinessException(ErrorCode.CONFLICT, "Delivery agent is not active");
         }
-        if (!vendorId.equals(agent.getVendorId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Agent does not belong to vendor");
-        }
-        if (!agentVendorLinkRepository.existsByAgentIdAndShopIdAndActiveTrue(agentId, agent.getShopId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Agent is not linked to vendor shop");
+        if (!agentVendorLinkRepository.existsByAgentIdAndVendorIdAndActiveTrue(agentId, vendorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Agent is not linked to this shop");
         }
         return agent;
     }
@@ -1075,9 +1081,28 @@ public class AssignmentService {
                 log.warn("Could not load laundry snapshot for {}: {}",
                         assignment.getOrderId(), ex.getMessage());
             }
-        } else if ((assignment.getLegType() == AssignmentLegType.LAST_MILE
-                || assignment.getLegType() == AssignmentLegType.VENDOR_DIRECT)
-                && delivery != null) {
+        } else if (assignment.getLegType() == AssignmentLegType.VENDOR_DIRECT) {
+            sourceShopName = assignment.getSourceShopName();
+            if ((sourceShopName == null || sourceShopName.isBlank()) && assignment.getVendorSubOrderId() != null) {
+                try {
+                    sourceShopName = orderClient.getSubOrder(assignment.getVendorSubOrderId()).shopName();
+                } catch (RuntimeException ignored) {
+                }
+            }
+            if (delivery != null) {
+                destinationLabel = delivery.addressLabel();
+                destinationName = delivery.recipientName();
+                destinationPhone = firstNonBlank(delivery.recipientPhone(), delivery.buyerPhone());
+                destinationAddress = formatBuyerAddress(
+                        delivery.addressLine1(),
+                        delivery.addressLine2(),
+                        delivery.landmark(),
+                        delivery.pincode());
+                paymentMethod = delivery.paymentMethod();
+                collectCash = delivery.collectCashAmount();
+                orderStatus = delivery.status();
+            }
+        } else if (assignment.getLegType() == AssignmentLegType.LAST_MILE && delivery != null) {
             destinationLabel = delivery.addressLabel();
             destinationName = delivery.recipientName();
             destinationPhone = firstNonBlank(delivery.recipientPhone(), delivery.buyerPhone());
@@ -1099,6 +1124,7 @@ public class AssignmentService {
                 .subOrderNumber(assignment.getSubOrderNumber())
                 .townId(assignment.getTownId())
                 .hubId(assignment.getHubId())
+                .vendorId(assignment.getVendorId())
                 .agentId(assignment.getAgentId())
                 .legType(assignment.getLegType())
                 .status(assignment.getStatus())
@@ -1112,6 +1138,7 @@ public class AssignmentService {
                 .destinationPhone(destinationPhone)
                 .destinationAddress(destinationAddress)
                 .sourceShopName(sourceShopName)
+                .sourceShopPhone(assignment.getSourceShopPhone())
                 .laundryTripKind(laundryTripKind)
                 .paymentMethod(paymentMethod)
                 .collectCashAmount(collectCash)

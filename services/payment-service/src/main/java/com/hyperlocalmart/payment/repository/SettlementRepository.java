@@ -226,4 +226,14 @@ public interface SettlementRepository extends JpaRepository<Settlement, UUID> {
             ORDER BY s.periodStart
             """)
     List<Settlement> findOpenForDuesBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Query("""
+            SELECT DISTINCT s FROM Settlement s
+            LEFT JOIN FETCH s.lineItems
+            WHERE s.status = com.hyperlocalmart.payment.entity.SettlementStatus.PAID
+              AND s.transactionReference IS NOT NULL
+              AND UPPER(TRIM(s.transactionReference)) = :normalizedRef
+            ORDER BY s.paidAt DESC
+            """)
+    List<Settlement> findPaidByNormalizedTxnReference(@Param("normalizedRef") String normalizedRef);
 }

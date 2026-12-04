@@ -6,7 +6,7 @@ import { SettlementPayStrip, SettlementScopeHeader } from './SettlementPayStrip'
 /** KoyaKart → vendor vs vendor → KoyaKart — never mixed on one screen. */
 export type VendorPayoutTab = 'app-to-vendor' | 'vendor-to-app' | 'subscription';
 
-export type VendorAppSubTab = 'pay' | 'records';
+export type VendorAppSubTab = 'pay' | 'rider-pass' | 'records';
 export type VendorPaysSubTab = 'collect' | 'records';
 
 type Props = {
@@ -24,6 +24,7 @@ type Props = {
   paidBillCount?: number;
   onConfirmReceived?: () => void;
   payOpenCount: number;
+  riderPassOpenCount?: number;
   collectOpenCount: number;
   /** Shop-fee bills sent and not yet confirmed received. */
   outstandingCollect?: number;
@@ -66,6 +67,7 @@ export function VendorPayoutWorkspace({
   paidBillCount = 0,
   onConfirmReceived,
   payOpenCount,
+  riderPassOpenCount = 0,
   collectOpenCount,
   outstandingCollect = 0,
   outstandingBillCount = 0,
@@ -132,12 +134,19 @@ export function VendorPayoutWorkspace({
         <div style={styles.panel}>
           <Card padding="sm" style={styles.scopeCardApp}>
             <SettlementScopeHeader
-              title="Pay for cash we hold"
+              title={appSubTab === 'rider-pass' ? 'Delivery partner pass-through to shop' : 'Pay for cash we hold'}
               description={
-                <>
-                  Online UPI and hub COD. Net = bag total − order commission / slabs − claims. Monthly subscription
-                  is a separate bill.
-                </>
+                appSubTab === 'rider-pass' ? (
+                  <>
+                    Online UPI vendor-agent trips only. Pay the shop so they can pay the delivery partner — separate
+                    from goods payout.
+                  </>
+                ) : (
+                  <>
+                    Online UPI and hub COD. Net = bag total − order commission / slabs − claims. Monthly subscription
+                    is a separate bill.
+                  </>
+                )
               }
               action={
                 <Button size="sm" variant="secondary" onClick={onRefresh} disabled={loading}>
@@ -149,9 +158,15 @@ export function VendorPayoutWorkspace({
               amountLabel="Selected to pay"
               amount={netPending ? '…' : formatMoney(expectedNet)}
               amountMeta={
-                <>
-                  {selectedCount} of {payOpenCount} bags · {formatMoney(selectedGross)} gross
-                </>
+                appSubTab === 'rider-pass' ? (
+                  <>
+                    {selectedCount} of {riderPassOpenCount} trips · rider pay {formatMoney(selectedGross)}
+                  </>
+                ) : (
+                  <>
+                    {selectedCount} of {payOpenCount} bags · {formatMoney(selectedGross)} gross
+                  </>
+                )
               }
               txnFields={payoutTxnFields}
               action={
@@ -170,7 +185,17 @@ export function VendorPayoutWorkspace({
               style={appSubTab === 'pay' ? styles.subTabOn : styles.subTabOff}
               onClick={() => onAppSubTab('pay')}
             >
-              Pay bags
+              Pay goods
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={appSubTab === 'rider-pass'}
+              style={appSubTab === 'rider-pass' ? styles.subTabOn : styles.subTabOff}
+              onClick={() => onAppSubTab('rider-pass')}
+            >
+              Delivery partner
+              {riderPassOpenCount > 0 ? <span style={styles.tabBadge}>{riderPassOpenCount}</span> : null}
             </button>
             <button
               type="button"
@@ -183,7 +208,7 @@ export function VendorPayoutWorkspace({
               {needsActionCount > 0 ? <span style={styles.tabParen}> ({needsActionCount})</span> : null}
             </button>
           </nav>
-          {appSubTab === 'pay' ? workSection : payRecords}
+          {appSubTab === 'pay' || appSubTab === 'rider-pass' ? workSection : payRecords}
         </div>
       ) : null}
 

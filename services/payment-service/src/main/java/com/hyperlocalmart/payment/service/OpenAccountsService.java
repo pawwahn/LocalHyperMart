@@ -8,7 +8,9 @@ import com.hyperlocalmart.payment.dto.response.DeliverySettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SubscriptionBillView;
 import com.hyperlocalmart.payment.entity.SettlementPayeeType;
+import com.hyperlocalmart.payment.entity.VendorShopRiderPayment;
 import com.hyperlocalmart.payment.repository.CodCloseDayLineItemRepository;
+import com.hyperlocalmart.payment.repository.VendorShopRiderPaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -63,6 +65,7 @@ public class OpenAccountsService {
     private final CodCloseDayLineItemRepository closeLineRepository;
     private final HubCodCustodyService hubCodCustodyService;
     private final DriverHireTripFeeBillService driverHireTripFeeBillService;
+    private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
     private final ExecutorService workers = Executors.newFixedThreadPool(
             Math.min(16, Math.max(4, Runtime.getRuntime().availableProcessors())),
             runnable -> {
@@ -219,10 +222,6 @@ public class OpenAccountsService {
             UUID vendorId = pair.getValue();
             UUID townId = townByPair.get(pair.getKey());
             townIdByVendor.putIfAbsent(vendorId, townId);
-            boolean open = idsByPair.getOrDefault(pair.getKey(), List.of()).stream().anyMatch(id -> !settled.contains(id));
-            if (!open) {
-                continue;
-            }
             vendorsWithOpenBags.add(vendorId);
             UUID vendorTownId = townIdByVendor.get(vendorId);
             jobs.add(() -> {
@@ -306,15 +305,22 @@ public class OpenAccountsService {
         OpenWorkScope workScope = scope == null ? OpenWorkScope.ALL : scope;
         SettlementCandidateView view = listCandidatesForScan(townId, vendorId, start, end);
         List<SettlementCandidateView.Item> items = view.getItems() == null ? List.of() : view.getItems();
-        List<SettlementCandidateView.Item> open = items.stream().filter(item -> !item.isAlreadySettled()).toList();
-        if (open.isEmpty()) {
+        List<SettlementCandidateView.Item> goodsOpen = items.stream()
+                .filter(item -> !item.isAlreadySettled())
+                .toList();
+        List<SettlementCandidateView.Item> riderPassOpen = items.stream()
+                .filter(OpenAccountsService::eligibleRiderPassThroughPay)
+                .filter(item -> !item.isRiderPassThroughSettled())
+                .toList();
+        List<SettlementCandidateView.Item> riderCodLedger = riderCodLedgerPending(vendorId, items);
+        if (goodsOpen.isEmpty() && riderPassOpen.isEmpty() && riderCodLedger.isEmpty()) {
             return;
         }
-        List<SettlementCandidateView.Item> collect = open.stream()
+        List<SettlementCandidateView.Item> collect = goodsOpen.stream()
                 .filter(item -> SettlementService.vendorHoldsBuyerCash(
                         item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
                 .toList();
-        List<SettlementCandidateView.Item> pay = open.stream()
+        List<SettlementCandidateView.Item> pay = goodsOpen.stream()
                 .filter(item -> !SettlementService.vendorHoldsBuyerCash(
                         item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
                 .toList();
@@ -432,6 +438,99 @@ public class OpenAccountsService {
                         platformRetained, null, null, null, upiAppReceived, upiOrderCount, null));
             }
         }
+        if (workScope != OpenWorkScope.RECEIVE_ONLY && !riderPassOpen.isEmpty()) {
+            BigDecimal riderTotal = riderPassOpen.stream()
+                    .map(item -> money(item.getShopRiderPayAmount()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (riderTotal.signum() > 0) {
+                String extra = riderPassOpen.size() + " trip"
+                        + (riderPassOpen.size() == 1 ? "" : "s")
+                        + " · pass-through to shop for vendor agent · pay " + inr(riderTotal);
+                out.add(line(
+                        townId,
+                        "VENDOR",
+                        vendorId,
+                        shop,
+                        "PAY",
+                        "Delivery partner pass-through — shop pays rider",
+                        bagsDetail(riderPassOpen, extra),
+                        periodStart(riderPassOpen, start),
+                        periodEnd(riderPassOpen, end),
+                        riderTotal,
+                        riderPassOpen.size(),
+                        "VENDOR_DELIVERY_PARTNER",
+                        null));
+            }
+        }
+        if (workScope != OpenWorkScope.RECEIVE_ONLY && !riderCodLedger.isEmpty()) {
+            BigDecimal riderTotal = riderCodLedger.stream()
+                    .map(item -> money(item.getShopRiderPayAmount()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (riderTotal.signum() > 0) {
+                String extra = riderCodLedger.size() + " COD trip"
+                        + (riderCodLedger.size() == 1 ? "" : "s")
+                        + " · shop pays rider from COD cash · no KoyaKart bank pay · "
+                        + inr(riderTotal);
+                out.add(line(
+                        townId,
+                        "VENDOR",
+                        vendorId,
+                        shop,
+                        "INFO",
+                        "Delivery partner — pay from shop COD (no KoyaKart pay)",
+                        bagsDetail(riderCodLedger, extra),
+                        periodStart(riderCodLedger, start),
+                        periodEnd(riderCodLedger, end),
+                        riderTotal,
+                        riderCodLedger.size(),
+                        "VENDOR_DELIVERY_PARTNER_COD",
+                        null));
+            }
+        }
+    }
+
+    private List<SettlementCandidateView.Item> riderCodLedgerPending(
+            UUID vendorId, List<SettlementCandidateView.Item> items) {
+        List<SettlementCandidateView.Item> codTrips = items.stream()
+                .filter(OpenAccountsService::eligibleCodRiderLedgerItem)
+                .toList();
+        if (codTrips.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> orderIds = codTrips.stream()
+                .map(SettlementCandidateView.Item::getOrderId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Set<UUID> paidToAgent = vendorShopRiderPaymentRepository.findByVendorIdAndOrderIdIn(vendorId, orderIds)
+                .stream()
+                .map(VendorShopRiderPayment::getOrderId)
+                .collect(java.util.stream.Collectors.toSet());
+        return codTrips.stream()
+                .filter(item -> item.getOrderId() != null && !paidToAgent.contains(item.getOrderId()))
+                .toList();
+    }
+
+    private static boolean eligibleCodRiderLedgerItem(SettlementCandidateView.Item item) {
+        if (item == null || !item.isVendorAgentDelivery()) {
+            return false;
+        }
+        if (!SettlementService.vendorHoldsBuyerCash(
+                item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation())) {
+            return false;
+        }
+        return money(item.getShopRiderPayAmount()).signum() > 0;
+    }
+
+    private static boolean eligibleRiderPassThroughPay(SettlementCandidateView.Item item) {
+        if (item == null || !item.isVendorAgentDelivery()) {
+            return false;
+        }
+        if (SettlementService.vendorHoldsBuyerCash(
+                item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation())) {
+            return false;
+        }
+        return money(item.getShopRiderPayAmount()).signum() > 0;
     }
 
     private void appendUnsentSubscription(

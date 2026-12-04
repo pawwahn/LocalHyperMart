@@ -35,7 +35,9 @@ import {
   quoteMyFees,
   resolveCashHolder,
   settlementClaimAmount,
+  settlementIsDeliveryPartnerPassThrough,
   settlementOtherChargesAmount,
+  settlementRiderPassLines,
   summarizeSettlements,
   type OrderCashHolder,
   type OrderPayout,
@@ -2475,6 +2477,8 @@ export function PayoutsPage() {
                         const t = (l.lineType ?? '').toUpperCase();
                         return t === 'OTHER_CHARGE' || t === 'PENALTY' || t === 'CANCELLATION_PENALTY';
                       });
+                      const riderPass = settlementIsDeliveryPartnerPassThrough(s);
+                      const riderLines = settlementRiderPassLines(s);
                       const orderLines = (s.lines ?? []).filter((l) => {
                         const t = (l.lineType ?? '').toUpperCase();
                         return t === 'ORDER' || t === '';
@@ -2492,7 +2496,21 @@ export function PayoutsPage() {
                           </div>
                           <div style={styles.sub}>
                             {s.periodType ? `${s.periodType} · ` : ''}
-                            {orderLines.length > 0 ? (
+                            {riderPass ? (
+                              <>
+                                <strong>Rider pass-through from KoyaKart</strong>
+                                {' · '}
+                                <button
+                                  type="button"
+                                  style={styles.linkBtn}
+                                  aria-expanded={expanded}
+                                  onClick={() => setExpandedSettlementId(expanded ? null : s.id)}
+                                >
+                                  {expanded ? 'Hide' : 'Show'} {riderLines.length} trip
+                                  {riderLines.length === 1 ? '' : 's'}
+                                </button>
+                              </>
+                            ) : orderLines.length > 0 ? (
                               <button
                                 type="button"
                                 style={styles.linkBtn}
@@ -2665,6 +2683,16 @@ export function PayoutsPage() {
                       {expanded ? (
                         <tr>
                           <td colSpan={11} style={styles.detailCell}>
+                            {riderPass ? (
+                              <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+                                {riderLines.map((l) => (
+                                  <li key={l.id}>
+                                    {formatMoney(l.amount)} · {l.orderNumber ?? l.subOrderNumber ?? 'Trip'}
+                                    {l.description ? ` — ${l.description}` : ''}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
                             <table style={styles.innerTable}>
                               <thead>
                                 <tr>
@@ -2706,6 +2734,7 @@ export function PayoutsPage() {
                     })}
                   </tbody>
                             </table>
+                            )}
                           </td>
                         </tr>
                       ) : null}

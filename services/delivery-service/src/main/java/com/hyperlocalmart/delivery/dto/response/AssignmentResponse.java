@@ -22,6 +22,7 @@ public class AssignmentResponse {
     private String subOrderNumber;
     private UUID townId;
     private UUID hubId;
+    private UUID vendorId;
     private UUID agentId;
     private AssignmentLegType legType;
     private AssignmentStatus status;
@@ -39,8 +40,10 @@ public class AssignmentResponse {
     private String destinationPhone;
     private String destinationAddress;
 
-    /** Laundry: vendor shop name for the agent. */
+    /** Shop that assigned this trip (vendor-direct / laundry). */
     private String sourceShopName;
+    /** Shop contact shown to agent as “assigned by”. */
+    private String sourceShopPhone;
     /** PICKUP_FROM_CUSTOMER or DROP_TO_CUSTOMER */
     private String laundryTripKind;
 

@@ -32,7 +32,10 @@ export type SettlementCandidate = {
   membershipFee?: number | null;
   /** Glam pay-at-parlour booking fee on shop-held cash. */
   parlourPaymentFee?: number | null;
+  shopRiderPayAmount?: number | null;
+  buyerDeliveryFee?: number | null;
   alreadySettled: boolean;
+  riderPassThroughSettled?: boolean;
 };
 
 export type PendingSettlementClaim = {
@@ -117,6 +120,21 @@ export type SettlementVm = {
   lines: SettlementLine[];
 };
 
+/** KoyaKart → shop for vendor-agent rider pass-through only (no goods lines). */
+export function settlementIsDeliveryPartnerPassThrough(s: {
+  lines?: { lineType?: string | null }[] | null;
+}): boolean {
+  const lines = s.lines ?? [];
+  if (lines.length === 0) return false;
+  const hasRider = lines.some((l) => (l.lineType ?? '').toUpperCase() === 'VENDOR_AGENT_RIDER');
+  const hasGoods = lines.some((l) => (l.lineType ?? '').toUpperCase() === 'ORDER');
+  return hasRider && !hasGoods;
+}
+
+export function settlementRiderPassLines(s: { lines?: { lineType?: string | null }[] | null }) {
+  return (s.lines ?? []).filter((l) => (l.lineType ?? '').toUpperCase() === 'VENDOR_AGENT_RIDER');
+}
+
 export function settlementClaimAmount(s: SettlementVm): number {
   const fromLines = (s.lines ?? [])
     .filter((l) => (l.lineType ?? '').toUpperCase() === 'ADJUSTMENT')
@@ -146,6 +164,7 @@ export type CreateSettlementInput = {
   periodEnd: string;
   periodType: 'DAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
   direction?: 'PAYOUT' | 'COLLECTION';
+  vendorPayoutScope?: 'GOODS' | 'DELIVERY_PARTNER';
   subOrderIds: string[];
   commissionAmount?: number;
   markPaid?: boolean;
@@ -201,12 +220,38 @@ export function formatMoney(value: number | null | undefined): string {
   return money(value);
 }
 
+function normalizeSettlementCandidate(
+  raw: SettlementCandidate & Record<string, unknown>,
+): SettlementCandidate {
+  const snake = raw as Record<string, unknown>;
+  return {
+    ...raw,
+    shopRiderPayAmount: asOptionalFee(raw.shopRiderPayAmount ?? snake.shop_rider_pay_amount),
+    buyerDeliveryFee: asOptionalFee(raw.buyerDeliveryFee ?? snake.buyer_delivery_fee),
+    riderPassThroughSettled: Boolean(
+      raw.riderPassThroughSettled ?? snake.rider_pass_through_settled ?? false,
+    ),
+  };
+}
+
+function asOptionalFee(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 export async function fetchSettlementCandidates(
   token: string,
   params: { townId: string; vendorId: string; from: string; to: string },
 ): Promise<SettlementCandidates> {
   const q = new URLSearchParams(params);
-  return apiRequest<SettlementCandidates>(`/api/v1/payments/settlements/candidates?${q}`, { token });
+  const data = await apiRequest<SettlementCandidates>(`/api/v1/payments/settlements/candidates?${q}`, { token });
+  return {
+    ...data,
+    items: (data.items ?? []).map((item) =>
+      normalizeSettlementCandidate(item as SettlementCandidate & Record<string, unknown>),
+    ),
+  };
 }
 
 export type DeliveryPayeeType = 'HUB' | 'AGENT';
@@ -275,6 +320,27 @@ export async function listSettlements(
     { token },
   );
   return (data.items ?? []).map((item) => normalizeSettlement(item as SettlementVm & Record<string, unknown>));
+}
+
+export type TxnReferenceUse = {
+  settlementId: string;
+  payeeType?: string | null;
+  payeeName?: string | null;
+  payeeId?: string | null;
+  direction?: string | null;
+  netAmount?: number | null;
+  paidAt?: string | null;
+  payoutScopeHint?: string | null;
+};
+
+export async function fetchTxnReferenceUses(
+  token: string,
+  reference: string,
+  excludeSettlementId?: string,
+): Promise<{ reference: string; useCount: number; uses: TxnReferenceUse[] }> {
+  const q = new URLSearchParams({ reference: reference.trim() });
+  if (excludeSettlementId) q.set('excludeSettlementId', excludeSettlementId);
+  return apiRequest(`/api/v1/payments/settlements/admin/txn-reference-uses?${q}`, { token });
 }
 
 export async function createSettlement(

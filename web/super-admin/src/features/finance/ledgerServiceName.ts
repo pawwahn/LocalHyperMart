@@ -19,6 +19,8 @@ const BY_CATEGORY: Record<string, string> = {
   VENDOR_FEE_COLLECTION: 'Vendor platform fees',
   HUB_COLLECTION: 'Hub collections',
   VENDOR_PAYOUT: 'Marketplace — shop orders',
+  VENDOR_DELIVERY_PARTNER_PAYOUT: 'Vendor-agent rider pass-through',
+  SHOP_RIDER_PAY: 'Shop paid delivery partner',
   AGENT_DELIVERY_PAYOUT: 'Delivery payouts',
   HUB_DELIVERY_PAYOUT: 'Delivery payouts',
   BUYER_REFUND: 'Refunds',
@@ -32,6 +34,7 @@ const BY_SOURCE: Record<string, string> = {
   WALLET: 'Wallet',
   COD_HUB_REMITTANCE: 'COD delivery',
   SETTLEMENT: 'Settlements',
+  SHOP_RIDER_PAYMENT: 'Shop paid delivery partner',
   REFUND: 'Refunds',
 };
 

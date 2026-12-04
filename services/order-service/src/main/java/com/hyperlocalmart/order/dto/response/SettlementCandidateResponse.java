@@ -55,5 +55,9 @@ public class SettlementCandidateResponse {
         BigDecimal onlineRemittanceAmount;
         /** Store credit on the parent order allocated to this bag (reduces buyer cash / UPI). */
         BigDecimal storeCreditApplied;
+        /** Snapshotted rider pay for vendor-agent delivery (town rate at deliver). */
+        BigDecimal shopRiderPayAmount;
+        /** Buyer delivery fee allocated to this bag (vendor-agent margin vs rider pay). */
+        BigDecimal buyerDeliveryFee;
     }
 }

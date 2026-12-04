@@ -62,6 +62,30 @@ public interface SettlementLineItemRepository extends JpaRepository<SettlementLi
             @Param("statuses") Collection<SettlementStatus> statuses);
 
     @Query("""
+            SELECT li.subOrderId FROM SettlementLineItem li
+            JOIN li.settlement s
+            WHERE li.subOrderId IN :subOrderIds
+              AND li.lineType = 'VENDOR_AGENT_RIDER'
+              AND s.status IN :statuses
+            """)
+    List<UUID> findRiderPassThroughSettledSubOrderIds(
+            @Param("subOrderIds") Collection<UUID> subOrderIds,
+            @Param("statuses") Collection<SettlementStatus> statuses);
+
+    @Query("""
+            SELECT li FROM SettlementLineItem li
+            JOIN FETCH li.settlement s
+            WHERE li.lineType = 'VENDOR_AGENT_RIDER'
+              AND s.status = com.hyperlocalmart.payment.entity.SettlementStatus.PAID
+              AND s.paidAt >= :start AND s.paidAt < :endExclusive
+              AND (:townId IS NULL OR s.townId = :townId)
+            """)
+    List<SettlementLineItem> findPaidRiderPassThroughBetween(
+            @Param("start") java.time.Instant start,
+            @Param("endExclusive") java.time.Instant endExclusive,
+            @Param("townId") UUID townId);
+
+    @Query("""
             SELECT CASE WHEN COUNT(li) > 0 THEN true ELSE false END
             FROM SettlementLineItem li
             WHERE li.orderId = :orderId

@@ -21,6 +21,9 @@ import com.hyperlocalmart.delivery.dto.response.DeliveryAgentAlertResponse;
 import com.hyperlocalmart.delivery.dto.response.SubOrderAgentAlertSummaryResponse;
 import com.hyperlocalmart.delivery.service.DeliveryAgentAlertService;
 import com.hyperlocalmart.delivery.service.VendorAgentService;
+import com.hyperlocalmart.delivery.service.VendorAgentTripQueryService;
+import com.hyperlocalmart.delivery.dto.response.VendorDirectCompletedTripResponse;
+import java.time.LocalDate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +45,7 @@ public class DeliveryInternalController {
     private final DeliveryAgentAlertService deliveryAgentAlertService;
     private final HubOnboardingService hubOnboardingService;
     private final AssignmentService assignmentService;
+    private final VendorAgentTripQueryService vendorAgentTripQueryService;
 
     @GetMapping("/api/v1/internal/agents/by-user/{userId}")
     public ResponseEntity<ApiResponse<AgentMeResponse>> getAgentByUser(
@@ -130,6 +134,17 @@ public class DeliveryInternalController {
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(
                 ApiResponses.ok(httpRequest, deliveryPayoutLegService.completedDeliveryOrderIds(agentId, from, to)));
+    }
+
+    @GetMapping("/api/v1/internal/agents/{agentId}/vendor-direct-completed")
+    public ResponseEntity<ApiResponse<List<VendorDirectCompletedTripResponse>>> listVendorDirectCompleted(
+            @PathVariable UUID agentId,
+            @RequestParam LocalDate from,
+            @RequestParam LocalDate to,
+            @RequestParam(required = false) UUID vendorId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                vendorAgentTripQueryService.listCompletedVendorDirect(agentId, vendorId, from, to)));
     }
 
     @GetMapping("/api/v1/internal/orders/{orderId}/assignments")

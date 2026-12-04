@@ -37,9 +37,10 @@ public class VendorAgentService {
 
     @Transactional(readOnly = true)
     public List<AgentResponse> listAgents(UUID vendorId) {
-        return deliveryAgentRepository.findByVendorIdAndAgentTypeOrderByNameAsc(vendorId, AgentType.VENDOR).stream()
-                .filter(a -> a.getStatus() != AgentStatus.DISABLED)
-                .map(this::toResponse)
+        return agentVendorLinkRepository.findByVendorIdAndActiveTrue(vendorId).stream()
+                .map(link -> deliveryAgentRepository.findById(link.getAgentId()).orElse(null))
+                .filter(a -> a != null && a.getAgentType() == AgentType.VENDOR && a.getStatus() != AgentStatus.DISABLED)
+                .map(a -> toResponse(a, vendorId))
                 .toList();
     }
 
@@ -57,7 +58,7 @@ public class VendorAgentService {
         agent.setUpdatedBy(actorUserId);
         deliveryAgentRepository.save(agent);
         syncDiagnosticsStaff(agent);
-        return toResponse(agent);
+        return toResponse(agent, vendorId);
     }
 
     @Transactional
@@ -77,12 +78,19 @@ public class VendorAgentService {
         deliveryAgentRepository.save(agent);
         syncLoginStatus(agent);
         syncDiagnosticsStaff(agent);
-        return toResponse(agent);
+        return toResponse(agent, vendorId);
     }
 
     private DeliveryAgent requireVendorAgent(UUID vendorId, UUID agentId) {
-        return deliveryAgentRepository.findByIdAndVendorIdAndAgentType(agentId, vendorId, AgentType.VENDOR)
+        if (!agentVendorLinkRepository.existsByAgentIdAndVendorIdAndActiveTrue(agentId, vendorId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Agent not found");
+        }
+        DeliveryAgent agent = deliveryAgentRepository.findById(agentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Agent not found"));
+        if (agent.getAgentType() != AgentType.VENDOR) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Agent not found");
+        }
+        return agent;
     }
 
     private void syncLoginStatus(DeliveryAgent agent) {
@@ -104,8 +112,40 @@ public class VendorAgentService {
     public AgentResponse createAgent(UUID vendorId, UUID shopId, UUID townId, UUID actorUserId, CreateVendorAgentRequest request) {
         String phone = request.getPhone().trim();
         String name = request.getName().trim();
-        if (deliveryAgentRepository.existsByPhone(phone)) {
-            throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered for an agent");
+        var existing = deliveryAgentRepository.findByPhone(phone).orElse(null);
+        if (existing != null) {
+            if (existing.getAgentType() != AgentType.VENDOR) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Phone is registered as a hub delivery agent");
+            }
+            if (agentVendorLinkRepository.findByVendorIdAndActiveTrue(vendorId).stream()
+                    .anyMatch(link -> link.getAgentId().equals(existing.getId()))) {
+                throw new BusinessException(ErrorCode.CONFLICT, "This agent is already linked to your shop");
+            }
+            var townLink = agentVendorLinkRepository.findByAgentIdAndActiveTrue(existing.getId()).stream()
+                    .findFirst()
+                    .orElse(null);
+            if (townLink != null && !townId.equals(townLink.getTownId())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "This agent works in another town");
+            }
+            if (agentVendorLinkRepository.existsByAgentIdAndShopIdAndActiveTrue(existing.getId(), shopId)) {
+                throw new BusinessException(ErrorCode.CONFLICT, "This agent is already linked to your shop");
+            }
+            AgentVendorLink link = AgentVendorLink.builder()
+                    .agentId(existing.getId())
+                    .vendorId(vendorId)
+                    .shopId(shopId)
+                    .townId(townId)
+                    .active(true)
+                    .build();
+            link.setCreatedBy(actorUserId);
+            link.setUpdatedBy(actorUserId);
+            agentVendorLinkRepository.save(link);
+            if (name != null && !name.isBlank() && !name.equals(existing.getName())) {
+                existing.setName(name);
+                existing.setUpdatedBy(actorUserId);
+                deliveryAgentRepository.save(existing);
+            }
+            return toResponse(existing, vendorId);
         }
 
         UUID agentUserId = userClient.createDeliveryAgentUser(phone, request.getPassword(), name);
@@ -142,7 +182,7 @@ public class VendorAgentService {
             agentVendorLinkRepository.save(link);
 
             syncDiagnosticsStaff(agent);
-            return toResponse(agent);
+            return toResponse(agent, vendorId);
         } catch (RuntimeException ex) {
             throw ex;
         }
@@ -161,7 +201,13 @@ public class VendorAgentService {
     }
 
     private AgentResponse toResponse(DeliveryAgent agent) {
-        AgentVendorLink link = agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agent.getId()).orElse(null);
+        return toResponse(agent, agent.getVendorId());
+    }
+
+    private AgentResponse toResponse(DeliveryAgent agent, UUID vendorId) {
+        AgentVendorLink link = vendorId == null
+                ? agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agent.getId()).orElse(null)
+                : agentVendorLinkRepository.findFirstByAgentIdAndVendorIdAndActiveTrue(agent.getId(), vendorId).orElse(null);
         return AgentResponse.builder()
                 .agentId(agent.getId())
                 .userId(agent.getUserId())
@@ -172,8 +218,8 @@ public class VendorAgentService {
                 .phone(agent.getPhone())
                 .status(agent.getStatus())
                 .agentType(agent.getAgentType())
-                .vendorId(agent.getVendorId())
-                .shopId(agent.getShopId())
+                .vendorId(link == null ? agent.getVendorId() : link.getVendorId())
+                .shopId(link == null ? agent.getShopId() : link.getShopId())
                 .govtIdType(agent.getGovtIdType())
                 .govtIdNumber(agent.getGovtIdNumber())
                 .reference1Name(agent.getReference1Name())

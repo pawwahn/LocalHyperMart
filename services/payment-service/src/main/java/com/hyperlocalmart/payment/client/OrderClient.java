@@ -178,6 +178,47 @@ public class OrderClient {
         return response.getData();
     }
 
+    public Map<UUID, BigDecimal> shopRiderPayByOrders(UUID vendorId, Collection<UUID> orderIds) {
+        if (vendorId == null || orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        RestClient client = restClientBuilder.baseUrl(orderServiceProperties.getBaseUrl()).build();
+        ApiResponse<Map<UUID, BigDecimal>> response = client.post()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/v1/internal/orders/shop-rider-pay/by-orders")
+                        .queryParam("vendorId", vendorId)
+                        .build())
+                .body(List.copyOf(orderIds))
+                .retrieve()
+                .body(new ParameterizedTypeReference<ApiResponse<Map<UUID, BigDecimal>>>() {});
+        if (response == null || response.getData() == null) {
+            return Map.of();
+        }
+        return response.getData();
+    }
+
+    public Map<UUID, ShopRiderEconomics> shopRiderEconomicsByOrders(UUID vendorId, Collection<UUID> orderIds) {
+        if (vendorId == null || orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        RestClient client = restClientBuilder.baseUrl(orderServiceProperties.getBaseUrl()).build();
+        ApiResponse<Map<UUID, ShopRiderEconomics>> response = client.post()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/v1/internal/orders/shop-rider-pay/economics-by-orders")
+                        .queryParam("vendorId", vendorId)
+                        .build())
+                .body(List.copyOf(orderIds))
+                .retrieve()
+                .body(new ParameterizedTypeReference<ApiResponse<Map<UUID, ShopRiderEconomics>>>() {});
+        if (response == null || response.getData() == null) {
+            return Map.of();
+        }
+        return response.getData();
+    }
+
+    public record ShopRiderEconomics(java.math.BigDecimal riderPay, java.math.BigDecimal buyerDeliveryFee) {
+    }
+
     public CodDeliveredOrders getCodDelivered(UUID townId, UUID agentId, LocalDate date) {
         RestClient client = restClientBuilder.baseUrl(orderServiceProperties.getBaseUrl()).build();
         ApiResponse<CodDeliveredOrders> response = client.get()
@@ -320,7 +361,9 @@ public class OrderClient {
             BigDecimal membershipFee,
             BigDecimal parlourPaymentFee,
             BigDecimal onlineRemittanceAmount,
-            BigDecimal storeCreditApplied
+            BigDecimal storeCreditApplied,
+            BigDecimal shopRiderPayAmount,
+            BigDecimal buyerDeliveryFee
     ) {
     }
 

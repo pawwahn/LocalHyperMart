@@ -30,6 +30,7 @@ import com.hyperlocalmart.order.dto.laundry.AgentLaundryTripCompleteRequest;
 import com.hyperlocalmart.order.service.LaundryOrderService;
 import com.hyperlocalmart.order.service.OrderService;
 import com.hyperlocalmart.order.service.SettlementCandidateService;
+import com.hyperlocalmart.order.service.ShopRiderPayQueryService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +55,7 @@ public class OrderInternalController {
     private final OrderCashHolderContextService orderCashHolderContextService;
     private final OrderHistorySuggestionService orderHistorySuggestionService;
     private final DeliveryCompleteOrderService deliveryCompleteOrderService;
+    private final ShopRiderPayQueryService shopRiderPayQueryService;
     private final LaundryOrderService laundryOrderService;
 
     @GetMapping("/api/v1/internal/buyers/{buyerId}/has-delivered-order")
@@ -275,6 +277,24 @@ public class OrderInternalController {
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 settlementCandidateService.resolveSubOrders(vendorId, subOrderIds)));
+    }
+
+    @PostMapping("/api/v1/internal/orders/shop-rider-pay/by-orders")
+    public ResponseEntity<ApiResponse<java.util.Map<UUID, java.math.BigDecimal>>> shopRiderPayByOrders(
+            @RequestParam UUID vendorId,
+            @RequestBody List<UUID> orderIds,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                shopRiderPayQueryService.amountByOrderForVendor(vendorId, orderIds)));
+    }
+
+    @PostMapping("/api/v1/internal/orders/shop-rider-pay/economics-by-orders")
+    public ResponseEntity<ApiResponse<java.util.Map<UUID, ShopRiderPayQueryService.ShopRiderEconomics>>> shopRiderEconomicsByOrders(
+            @RequestParam UUID vendorId,
+            @RequestBody List<UUID> orderIds,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                shopRiderPayQueryService.economicsByOrderForVendor(vendorId, orderIds)));
     }
 
     /**

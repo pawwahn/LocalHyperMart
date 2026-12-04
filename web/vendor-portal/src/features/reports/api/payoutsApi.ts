@@ -232,6 +232,18 @@ export async function acknowledgeSettlement(
 }
 
 /** Claim deductions applied on a settlement row. */
+export function settlementIsDeliveryPartnerPassThrough(s: VendorSettlement): boolean {
+  const lines = s.lines ?? [];
+  if (lines.length === 0) return false;
+  const hasRider = lines.some((l) => (l.lineType ?? '').toUpperCase() === 'VENDOR_AGENT_RIDER');
+  const hasGoods = lines.some((l) => (l.lineType ?? '').toUpperCase() === 'ORDER');
+  return hasRider && !hasGoods;
+}
+
+export function settlementRiderPassLines(s: VendorSettlement) {
+  return (s.lines ?? []).filter((l) => (l.lineType ?? '').toUpperCase() === 'VENDOR_AGENT_RIDER');
+}
+
 export function settlementClaimAmount(s: VendorSettlement): number {
   const fromLines = (s.lines ?? [])
     .filter((l) => (l.lineType ?? '').toUpperCase() === 'ADJUSTMENT')

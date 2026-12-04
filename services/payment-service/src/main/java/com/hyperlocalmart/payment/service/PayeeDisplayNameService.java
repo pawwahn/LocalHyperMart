@@ -48,6 +48,20 @@ public class PayeeDisplayNameService {
         return resolveHub(hubId);
     }
 
+    public String forVendor(UUID vendorId) {
+        if (vendorId == null) {
+            return "Vendor";
+        }
+        return resolveVendor(vendorId);
+    }
+
+    public String forAgent(UUID agentId) {
+        if (agentId == null) {
+            return "Delivery agent";
+        }
+        return resolveAgent(agentId);
+    }
+
     private final Map<UUID, String> hubCache = new HashMap<>();
     private final Map<UUID, String> vendorCache = new HashMap<>();
     private final Map<UUID, String> agentCache = new HashMap<>();

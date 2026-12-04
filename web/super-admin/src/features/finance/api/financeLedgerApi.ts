@@ -10,7 +10,7 @@ export type FinanceLedgerEntry = {
   direction: 'IN' | 'OUT';
   category: string;
   categoryLabel: string;
-  cashNature: 'OPERATING' | 'PASS_THROUGH';
+  cashNature: 'OPERATING' | 'PASS_THROUGH' | 'SHOP_DISBURSE';
   amount: number;
   currency: string;
   counterpartyRole: string;
@@ -46,7 +46,7 @@ export type FinanceLedgerCategoryTotal = {
   category: string;
   categoryLabel: string;
   direction: 'IN' | 'OUT';
-  cashNature: 'OPERATING' | 'PASS_THROUGH';
+  cashNature: 'OPERATING' | 'PASS_THROUGH' | 'SHOP_DISBURSE';
   entryCount: number;
   amount: number;
 };
@@ -238,6 +238,50 @@ export type CompliancePack = {
     }>;
   };
 };
+
+export type DeliveryPartnerReconciliation = {
+  from: string;
+  to: string;
+  townId?: string | null;
+  platformPassThroughPaid: number;
+  shopsPaidToAgents: number;
+  deliveryMarginOnPassThrough: number;
+  vendors: {
+    vendorId: string;
+    vendorName?: string | null;
+    passThroughPaid: number;
+    shopPaidToAgents: number;
+    passThroughTrips: number;
+    shopPayTrips: number;
+    deliveryMargin: number;
+  }[];
+  issues: {
+    orderId: string;
+    orderNumber?: string | null;
+    vendorId?: string | null;
+    vendorName?: string | null;
+    kind: string;
+    kindLabel: string;
+    passThroughAmount?: number | null;
+    shopPaidAmount?: number | null;
+    buyerDeliveryFee?: number | null;
+    riderPayAmount?: number | null;
+    paymentMethod?: string | null;
+  }[];
+  issuesTruncated: boolean;
+};
+
+export async function fetchDeliveryPartnerReconciliation(
+  token: string,
+  params: { from: string; to: string; townId?: string },
+): Promise<DeliveryPartnerReconciliation> {
+  const q = new URLSearchParams({ from: params.from, to: params.to });
+  if (params.townId) q.set('townId', params.townId);
+  return apiRequest<DeliveryPartnerReconciliation>(
+    `/api/v1/payments/admin/finance-ledger/delivery-partner-reconciliation?${q}`,
+    { token },
+  );
+}
 
 export async function fetchCompliancePack(
   token: string,

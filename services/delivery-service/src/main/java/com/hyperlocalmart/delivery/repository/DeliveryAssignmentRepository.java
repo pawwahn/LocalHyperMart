@@ -160,4 +160,27 @@ public interface DeliveryAssignmentRepository extends JpaRepository<DeliveryAssi
             """)
     List<DeliveryAssignment> findCompletedByHubAndCompletedAtBetween(
             UUID hubId, UUID agentId, Instant start, Instant end);
+
+    @Query("""
+            SELECT a FROM DeliveryAssignment a
+            WHERE a.agentId = :agentId
+              AND a.legType = com.hyperlocalmart.delivery.entity.AssignmentLegType.VENDOR_DIRECT
+              AND a.status = com.hyperlocalmart.delivery.entity.AssignmentStatus.COMPLETED
+              AND a.completedAt >= :start AND a.completedAt < :end
+            ORDER BY a.completedAt DESC
+            """)
+    List<DeliveryAssignment> findCompletedVendorDirectByAgentBetween(
+            UUID agentId, Instant start, Instant end);
+
+    @Query("""
+            SELECT a FROM DeliveryAssignment a
+            WHERE a.vendorId = :vendorId
+              AND a.legType = com.hyperlocalmart.delivery.entity.AssignmentLegType.VENDOR_DIRECT
+              AND a.status = com.hyperlocalmart.delivery.entity.AssignmentStatus.COMPLETED
+              AND a.completedAt >= :start AND a.completedAt < :end
+              AND (:agentId IS NULL OR a.agentId = :agentId)
+            ORDER BY a.completedAt DESC
+            """)
+    List<DeliveryAssignment> findCompletedVendorDirectByVendorBetween(
+            UUID vendorId, UUID agentId, Instant start, Instant end);
 }
