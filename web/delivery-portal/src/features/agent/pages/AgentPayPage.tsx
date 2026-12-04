@@ -169,7 +169,7 @@ export function AgentPayPage() {
                 </div>
               </div>
               <p style={styles.rateLine}>
-                {money(data.vendorDirectOrderRate)} per delivery · set by town (super-admin → Vendor delivery)
+                {money(data.vendorDirectOrderRate ?? 0)} per delivery · set by town (super-admin → Vendor delivery)
               </p>
               <p style={styles.shopPayNote}>
                 Each shop pays you directly. When they mark a trip paid, it shows under Paid by shop.
