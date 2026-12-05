@@ -154,7 +154,7 @@ export function AgentPayPage() {
 
   const vendorShop = data?.payModel === 'VENDOR_SHOP';
   const paidByShop = vendorShop ? Number(data?.paidByShop ?? data?.paid ?? 0) : 0;
-  const earnedByDate = new Map((calendar?.days ?? []).map((d) => [d.date, d.earned]));
+  const dayByDate = new Map((calendar?.days ?? []).map((d) => [d.date, d]));
   const monthCells = vendorShop ? buildMonthGrid(shopPayMonth) : [];
   const todayIst = isoIstDate();
 
@@ -245,21 +245,24 @@ export function AgentPayPage() {
                   if (!date) {
                     return <div key={`empty-${idx}`} style={styles.calCellEmpty} aria-hidden />;
                   }
-                  const earned = earnedByDate.get(date) ?? 0;
-                  const hasEarned = earned > 0;
+                  const day = dayByDate.get(date);
+                  const earned = day?.earned ?? 0;
+                  const trips = day?.tripCount ?? 0;
+                  const hasEarnings = earned > 0;
+                  const hasTrips = trips > 0;
                   const isToday = date === todayIst;
                   return (
                     <div
                       key={date}
                       style={{
                         ...styles.calCell,
-                        ...(hasEarned ? styles.calCellEarned : {}),
+                        ...(hasEarnings || hasTrips ? styles.calCellEarned : {}),
                         ...(isToday ? styles.calCellToday : {}),
                       }}
                     >
                       <span style={styles.calDayNum}>{date.slice(8)}</span>
-                      <span style={hasEarned ? styles.calDayEarned : styles.calDayZero}>
-                        {hasEarned ? moneyDay(earned) : ''}
+                      <span style={hasEarnings || hasTrips ? styles.calDayEarned : styles.calDayZero}>
+                        {hasEarnings ? moneyDay(earned) : hasTrips ? `${trips} trip${trips === 1 ? '' : 's'}` : ''}
                       </span>
                     </div>
                   );

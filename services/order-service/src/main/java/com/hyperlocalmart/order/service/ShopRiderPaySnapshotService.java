@@ -57,6 +57,9 @@ public class ShopRiderPaySnapshotService {
         if (bag.getVendorAgentDeliveryAt() != null) {
             return true;
         }
+        if (bag.getStatus() == VendorSubOrderStatus.DELIVERY_BY_VENDOR_AGENT) {
+            return true;
+        }
         var order = bag.getOrder();
         return order != null && order.isVendorAgentDelivery() && !bag.getStatus().isClosed();
     }
