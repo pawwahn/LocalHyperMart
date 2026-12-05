@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { isDiagnosticsVendor, isGlamVendor } from '@/features/shop/hooks/useHidesListings';
@@ -26,6 +26,9 @@ import {
   upsertDiagnosticsStaff,
   type DiagnosticsStaffRow,
 } from '@/features/diagnostics/api/diagnosticsApi';
+import { ShopRiderPayPage } from './ShopRiderPayPage';
+
+type DeliveryAgentTab = 'list' | 'pay' | 'add' | 'edit';
 
 export function DeliveryAgentsPage() {
   const { session } = useAuth();
@@ -37,7 +40,8 @@ export function DeliveryAgentsPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'list' | 'add' | 'edit'>('list');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<DeliveryAgentTab>('list');
   const [editingAgent, setEditingAgent] = useState<VendorAgentDto | null>(null);
   const [editStatus, setEditStatus] = useState<AgentAvailabilityStatus>('ACTIVE');
   const [name, setName] = useState('');
@@ -59,8 +63,29 @@ export function DeliveryAgentsPage() {
   const glamVendor = isGlamVendor(session?.serviceName);
   const diagnosticsVendor = isDiagnosticsVendor(session?.serviceName);
   usePortalChrome({
-    title: glamVendor ? 'Professionals' : diagnosticsVendor ? 'Agents' : 'Delivery agents',
+    title:
+      !diagnosticsVendor && tab === 'pay'
+        ? 'Agent pay'
+        : glamVendor
+          ? 'Professionals'
+          : diagnosticsVendor
+            ? 'Agents'
+            : 'Delivery agents',
   });
+
+  useEffect(() => {
+    const fromUrl = searchParams.get('tab');
+    if (fromUrl === 'pay') setTab('pay');
+    else if (fromUrl === 'add') setTab('add');
+  }, [searchParams]);
+
+  function goTab(next: DeliveryAgentTab) {
+    resetFormFields();
+    setTab(next);
+    if (next === 'pay') setSearchParams({ tab: 'pay' }, { replace: true });
+    else if (next === 'add') setSearchParams({ tab: 'add' }, { replace: true });
+    else if (next === 'list') setSearchParams({}, { replace: true });
+  }
 
   const scope = useMemo(() => {
     if (!session || !shop?.shopId || !shop?.townId) return null;
@@ -345,8 +370,7 @@ export function DeliveryAgentsPage() {
         </p>
         {!diagnosticsVendor ? (
           <p style={styles.meta}>
-            <Link to="/shop-rider-pay">Pay delivery rider</Link>
-            {' · '}Use the same phone to link an agent who already works for another shop in your town.
+            Use the same phone to link an agent who already works for another shop in your town.
           </p>
         ) : null}
         {!diagnosticsVendor ? (
@@ -354,20 +378,21 @@ export function DeliveryAgentsPage() {
             <button
               type="button"
               style={tab === 'list' ? styles.tabOn : styles.tab}
-              onClick={() => {
-                resetFormFields();
-                setTab('list');
-              }}
+              onClick={() => goTab('list')}
             >
               Agents
             </button>
             <button
               type="button"
+              style={tab === 'pay' ? styles.tabOn : styles.tab}
+              onClick={() => goTab('pay')}
+            >
+              Agent pay
+            </button>
+            <button
+              type="button"
               style={tab === 'add' ? styles.tabOn : styles.tab}
-              onClick={() => {
-                resetFormFields();
-                setTab('add');
-              }}
+              onClick={() => goTab('add')}
             >
               Add agent
             </button>
@@ -429,6 +454,8 @@ export function DeliveryAgentsPage() {
           </div>
         )
       ) : null}
+
+      {!diagnosticsVendor && tab === 'pay' ? <ShopRiderPayPage embedded /> : null}
 
       {!diagnosticsVendor && tab === 'list' ? (
         loading ? (

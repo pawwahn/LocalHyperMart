@@ -2,11 +2,18 @@ import { useEffect, useState } from 'react';
 
 type Identifiable = { id: string; status?: string };
 
-/** Keep one assignment card expanded; prefer in-progress (or custom) when the list changes. */
+type SingleExpandedCardOptions = {
+  /** History lists: keep every card minimized until the rider taps one open. */
+  collapseByDefault?: boolean;
+};
+
+/** Keep at most one assignment card expanded; optional auto-open for in-progress work. */
 export function useSingleExpandedCard<T extends Identifiable>(
   items: T[],
   preferStatus?: string,
+  options?: SingleExpandedCardOptions,
 ): [string | null, (id: string | null) => void] {
+  const collapseByDefault = options?.collapseByDefault ?? false;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const itemKey = items.map((i) => i.id).join('|');
 
@@ -21,9 +28,10 @@ export function useSingleExpandedCard<T extends Identifiable>(
         const preferred = items.find((i) => i.status === preferStatus);
         if (preferred) return preferred.id;
       }
+      if (collapseByDefault) return null;
       return items[0].id;
     });
-  }, [itemKey, preferStatus]);
+  }, [itemKey, preferStatus, collapseByDefault]);
 
   return [expandedId, setExpandedId];
 }

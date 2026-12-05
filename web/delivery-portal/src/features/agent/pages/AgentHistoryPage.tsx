@@ -35,7 +35,9 @@ export function AgentHistoryPage() {
 
   const pickup = usePickupManifests(pickupTasks);
   const delivery = useDeliveryManifests(deliveryTasks);
-  const [expandedId, setExpandedId] = useSingleExpandedCard(assignments);
+  const [expandedId, setExpandedId] = useSingleExpandedCard(assignments, undefined, {
+    collapseByDefault: true,
+  });
 
   return (
     <AgentShell title="Done jobs" subtitle="Jobs you already finished" onRefresh={() => void reload()}>

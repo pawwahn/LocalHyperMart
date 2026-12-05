@@ -162,11 +162,14 @@ function CollapsedAssignmentCard({
     >
       <span style={{ ...styles.statusPill, ...styles.statusPillCompact, ...statusTone }}>{statusLabel}</span>
       <span style={styles.collapsedTextCol}>
-        <span style={styles.collapsedTitle}>{title}</span>
+        <span style={styles.collapsedTitleRow}>
+          <span style={styles.collapsedTitle}>{title}</span>
+          <span style={styles.collapsedOrderMono}>{orderNumber}</span>
+        </span>
         {subtitle ? <span style={styles.collapsedSub}>{subtitle}</span> : null}
       </span>
       <span style={styles.expandChevCompact} aria-hidden>
-        ›
+        ▾
       </span>
     </button>
   );
@@ -716,24 +719,26 @@ const styles: Record<string, CSSProperties> = {
       'linear-gradient(165deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--accent-soft) 18%, var(--bg-elevated)) 100%)',
   },
   cardShut: {
-    padding: '0.45rem 0.55rem',
+    padding: '0.5rem 0.6rem',
     gap: 0,
     borderRadius: 14,
     boxShadow: 'var(--shadow-card)',
+    border: '1px solid color-mix(in srgb, var(--border) 85%, transparent)',
+    background: 'var(--bg-elevated)',
   },
   collapsedRowBtn: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.45rem',
+    gap: '0.5rem',
     width: '100%',
     margin: 0,
-    padding: 0,
+    padding: '0.1rem 0',
     border: 'none',
     background: 'transparent',
     color: 'inherit',
     cursor: 'pointer',
     textAlign: 'left',
-    minHeight: 44,
+    minHeight: 48,
   },
   collapsedTextCol: {
     flex: 1,
@@ -741,13 +746,33 @@ const styles: Record<string, CSSProperties> = {
     display: 'grid',
     gap: 2,
   },
+  collapsedTitleRow: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: '0.35rem',
+    minWidth: 0,
+  },
   collapsedTitle: {
-    fontSize: '0.8rem',
+    flex: '1 1 auto',
+    minWidth: 0,
+    fontSize: '0.82rem',
     fontWeight: 800,
     fontFamily: 'var(--font-display)',
     letterSpacing: '-0.02em',
     lineHeight: 1.2,
     color: 'var(--text)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  collapsedOrderMono: {
+    flexShrink: 0,
+    fontSize: '0.62rem',
+    fontWeight: 700,
+    fontFamily: 'ui-monospace, monospace',
+    color: 'var(--text-muted)',
+    letterSpacing: '-0.02em',
+    maxWidth: '42%',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',

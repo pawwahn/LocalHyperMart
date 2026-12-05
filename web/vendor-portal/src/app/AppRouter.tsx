@@ -12,7 +12,6 @@ import { PayoutsPage } from '@/features/payouts/pages/PayoutsPage';
 import { SellersPage } from '@/features/sellers/pages/SellersPage';
 import { SettingsPage } from '@/features/settings/pages/SettingsPage';
 import { DeliveryAgentsPage } from '@/features/delivery/pages/DeliveryAgentsPage';
-import { ShopRiderPayPage } from '@/features/delivery/pages/ShopRiderPayPage';
 import { VendorCodHandoverPage } from '@/features/cod/pages/VendorCodHandoverPage';
 import { LaundryDeskPage } from '@/features/laundry/pages/LaundryDeskPage';
 import { GlamDeskPage } from '@/features/beauty/pages/GlamDeskPage';
@@ -77,7 +76,7 @@ export function AppRouter() {
                 <Route path="/diagnostics" element={<DiagnosticsDeskPage />} />
                 <Route path="/food" element={<FoodDeskPage />} />
                 <Route path="/delivery-agents" element={<DeliveryAgentsPage />} />
-                <Route path="/shop-rider-pay" element={<ShopRiderPayPage />} />
+                <Route path="/shop-rider-pay" element={<Navigate to="/delivery-agents?tab=pay" replace />} />
                 <Route path="/cod-handover" element={<VendorCodHandoverPage />} />
               </Route>
             </Route>

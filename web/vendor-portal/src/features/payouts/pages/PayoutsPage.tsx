@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -59,6 +60,8 @@ import {
   SHOP_COD_STATUS_OPEN,
   SHOP_COD_STATUS_PAY,
 } from '@/features/payouts/payoutCopy';
+import { fetchShopRiderPay } from '@/features/delivery/api/shopRiderPayApi';
+import { RIDER_PAY_UPDATED_EVENT } from '@/features/delivery/pages/ShopRiderPayPage';
 import { downloadPayoutsOrdersPdf } from '@/features/payouts/payoutsExport';
 import {
   buildSettledLineMoney,
@@ -654,6 +657,7 @@ export function PayoutsPage() {
   const [claimsOpen, setClaimsOpen] = useState(false);
   const [supplier, setSupplier] = useState<BillParty | null>(null);
   const [recipient, setRecipient] = useState<BillParty | null>(null);
+  const [riderPayTotals, setRiderPayTotals] = useState<{ due: number; paid: number } | null>(null);
   useEffect(() => {
     function onAcked(e: Event) {
       const updated = (e as CustomEvent<VendorSettlement>).detail;
@@ -914,6 +918,28 @@ export function PayoutsPage() {
       setCashHolders(holders);
       setHoldersReady(true);
       void loadBillParties(session.accessToken, session.vendorId, session.shopName, session.phone);
+      void fetchMyShop(session.accessToken, session.vendorId)
+        .then(async (shop) => {
+          if (!shop?.townId) {
+            setRiderPayTotals(null);
+            return;
+          }
+          const rider = await fetchShopRiderPay(
+            session.accessToken,
+            session.vendorId,
+            shop.townId,
+            periodFrom || undefined,
+            periodTo || undefined,
+          );
+          let due = 0;
+          let paid = 0;
+          for (const agent of rider.agents) {
+            due += Number(agent.due || 0);
+            paid += Number(agent.paid || 0);
+          }
+          setRiderPayTotals({ due, paid });
+        })
+        .catch(() => setRiderPayTotals(null));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError('Session expired — sign in again.');
@@ -933,6 +959,14 @@ export function PayoutsPage() {
 
   useEffect(() => {
     void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    function onRiderPayUpdated() {
+      void reload();
+    }
+    window.addEventListener(RIDER_PAY_UPDATED_EVENT, onRiderPayUpdated);
+    return () => window.removeEventListener(RIDER_PAY_UPDATED_EVENT, onRiderPayUpdated);
   }, [reload]);
 
   const periodSettlements = useMemo(
@@ -1403,6 +1437,31 @@ export function PayoutsPage() {
               <span style={{ ...styles.flowTag, ...styles.flowComing }}>Coming</span> {awaitingDisplayHint}
             </span>
           </button>
+
+          {riderPayTotals != null ? (
+            <div
+              style={{ ...styles.metric, borderTop: '3px solid #ea580c', gridColumn: 'span 2' }}
+              title="Pay riders from shop COD or cash you collected — not a KoyaKart bank transfer"
+            >
+              <span style={styles.metricLabel}>What you pay your rider</span>
+              <strong style={{ ...styles.metricValue, color: '#c2410c' }}>{formatMoney(riderPayTotals.due)}</strong>
+              <span style={styles.metricHint}>
+                <span style={{ ...styles.flowTag, ...styles.flowOut }}>Shop cash</span>{' '}
+                {riderPayTotals.due > 0
+                  ? 'Due to delivery agents for vendor-agent trips'
+                  : riderPayTotals.paid > 0
+                    ? `${formatMoney(riderPayTotals.paid)} marked paid in this period`
+                    : 'No rider pay due in this period'}
+              </span>
+              <span style={styles.shopCodExplain}>
+                Separate from KoyaKart bills — mark paid under{' '}
+                <Link to="/delivery-agents?tab=pay" style={styles.inlineLink}>
+                  Agents → Agent pay
+                </Link>
+                . Clears town “pay from shop COD” lines when recorded.
+              </span>
+            </div>
+          ) : null}
 
           {shopFeeOwed > 0 || openBills.length > 0 || periodSplit.shopCount > 0 ? (
             <div
@@ -3391,6 +3450,12 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 600,
     color: 'var(--text-muted)',
     lineHeight: 1.35,
+  },
+  inlineLink: {
+    color: 'var(--brand)',
+    fontWeight: 700,
+    textDecoration: 'underline',
+    textUnderlineOffset: '2px',
   },
   tfFeeParts: {
     marginTop: '0.12rem',
