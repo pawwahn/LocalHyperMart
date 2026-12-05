@@ -175,6 +175,7 @@ public class OrderClient {
                 dto.getCollectCashAmount(),
                 dto.getSubtotal(),
                 dto.getTotalItemCount(),
+                dto.getBuyerOrderItemCount(),
                 lines);
     }
 
@@ -492,6 +493,7 @@ public class OrderClient {
             java.math.BigDecimal collectCashAmount,
             java.math.BigDecimal subtotal,
             int totalItemCount,
+            Integer buyerOrderItemCount,
             java.util.List<DeliveryManifestLine> items
     ) {
     }

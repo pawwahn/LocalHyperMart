@@ -525,7 +525,7 @@ export function BuyerDeliveryCard({
           collectCashAmount={cod?.amount ?? task.collectCashAmount ?? manifest?.collectCashAmount}
           legend={
             vendorDirect && step === 'en_route' && cod
-              ? "This trip is one shop's bag — items and COD are your share of the order, not the buyer's full total."
+              ? "You deliver one shop's bag only — item count and COD are your share, not the buyer's full order."
               : undefined
           }
         />

@@ -606,6 +606,7 @@ public class AssignmentService {
                 .collectCashAmount(manifest.collectCashAmount())
                 .subtotal(manifest.subtotal())
                 .totalItemCount(manifest.totalItemCount())
+                .buyerOrderItemCount(manifest.buyerOrderItemCount())
                 .items(manifest.items().stream()
                         .map(line -> DeliveryManifestLineResponse.builder()
                                 .shopName(line.shopName())

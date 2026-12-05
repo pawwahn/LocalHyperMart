@@ -70,6 +70,7 @@ public class VendorSalesReportService {
     private final DiagnosticsOrderRepository diagnosticsOrderRepository;
     private final TownClient townClient;
     private final SuccessfulOnlineTotalLookup onlinePayments;
+    private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
 
     @Transactional(readOnly = true)
     public VendorSalesReportResponse getSalesReport(
@@ -270,7 +271,6 @@ public class VendorSalesReportService {
         }
 
         Map<UUID, CodCashAllocation.OrderBreakdown> codSplitCache = new HashMap<>();
-        Map<UUID, BigDecimal> shopRiderPayByTown = new HashMap<>();
 
         for (VendorSubOrder subOrder : subOrders) {
             statusCounts.merge(subOrder.getStatus().name(), 1L, Long::sum);
@@ -373,15 +373,7 @@ public class VendorSalesReportService {
                     && !rejected
                     && !buyerCancelled
                     && subOrder.getStatus() == VendorSubOrderStatus.DELIVERED) {
-                UUID townId = subOrder.getOrder().getTownId();
-                if (townId != null) {
-                    shopRiderPay = shopRiderPayByTown.computeIfAbsent(townId, id -> {
-                        TownClient.VendorAgentDeliverySettings cfg = townClient.getVendorAgentDeliverySettings(id);
-                        return cfg.enabled()
-                                ? cfg.vendorAgentPayoutAmount()
-                                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-                    });
-                }
+                shopRiderPay = shopRiderPaySnapshotService.resolveAmountForBag(subOrder);
             }
 
             rows.add(VendorSalesReportRow.builder()

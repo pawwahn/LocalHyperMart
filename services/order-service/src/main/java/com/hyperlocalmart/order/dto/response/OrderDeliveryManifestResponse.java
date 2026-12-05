@@ -18,6 +18,9 @@ public class OrderDeliveryManifestResponse {
     /** Cash to collect at the door for COD; null when paid online. */
     private BigDecimal collectCashAmount;
     private BigDecimal subtotal;
+    /** Units in this bag or full-order manifest. */
     private int totalItemCount;
+    /** Full buyer order unit count when this manifest is one shop bag in a multi-shop order; null otherwise. */
+    private Integer buyerOrderItemCount;
     private List<DeliveryManifestLineResponse> items;
 }

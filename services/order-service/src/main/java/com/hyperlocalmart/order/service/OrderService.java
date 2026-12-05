@@ -320,6 +320,7 @@ public class OrderService {
             }
         }
         int totalItemCount = lines.stream().mapToInt(DeliveryManifestLineResponse::getQuantity).sum();
+        int buyerOrderItemCount = countActiveOrderUnits(order);
         BigDecimal collectCash = null;
         if (order.getPaymentMethod() == PaymentMethod.COD) {
             collectCash = CodCashAllocation.split(order, order.getVendorSubOrders()).vendorSlices().stream()
@@ -328,6 +329,8 @@ public class OrderService {
                     .findFirst()
                     .orElse(BigDecimal.ZERO);
         }
+        Integer buyerUnits =
+                buyerOrderItemCount > totalItemCount ? Integer.valueOf(buyerOrderItemCount) : null;
         return OrderDeliveryManifestResponse.builder()
                 .orderId(order.getId())
                 .orderNumber(order.getOrderNumber())
@@ -335,6 +338,7 @@ public class OrderService {
                 .collectCashAmount(collectCash)
                 .subtotal(subtotal)
                 .totalItemCount(totalItemCount)
+                .buyerOrderItemCount(buyerUnits)
                 .items(lines)
                 .build();
     }
@@ -378,8 +382,30 @@ public class OrderService {
                 .collectCashAmount(collectCash)
                 .subtotal(subtotal)
                 .totalItemCount(totalItemCount)
+                .buyerOrderItemCount(null)
                 .items(lines)
                 .build();
+    }
+
+    private static int countActiveOrderUnits(Order order) {
+        if (order == null || order.getVendorSubOrders() == null) {
+            return 0;
+        }
+        int total = 0;
+        for (VendorSubOrder bag : order.getVendorSubOrders()) {
+            if (bag == null || bag.getStatus().isClosed()) {
+                continue;
+            }
+            if (bag.getItems() == null) {
+                continue;
+            }
+            for (OrderItem item : bag.getItems()) {
+                if (item.getStatus() != OrderItemStatus.CANCELLED) {
+                    total += item.getQuantity();
+                }
+            }
+        }
+        return total;
     }
 
     @Transactional(readOnly = true)

@@ -63,6 +63,7 @@ public class SettlementCandidateService {
     private final DiagnosticsOrderRepository diagnosticsOrderRepository;
     private final SuccessfulOnlineTotalLookup onlinePayments;
     private final TownClient townClient;
+    private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
 
     /**
      * Lists vendor bags eligible for payout: status must be {@code DELIVERED}
@@ -78,9 +79,8 @@ public class SettlementCandidateService {
         if (!orderIds.isEmpty()) {
             OrderSiblingBags.attach(rows, vendorSubOrderRepository.findByOrderIdIn(orderIds));
         }
-        Map<UUID, TownClient.VendorAgentDeliverySettings> townRider = new LinkedHashMap<>();
         List<SettlementCandidateResponse.Item> items = new ArrayList<>();
-        rows.stream().map(row -> toItem(row, townRider)).forEach(items::add);
+        rows.stream().map(this::toItem).forEach(items::add);
         laundryOrderRepository.findSettlementCandidates(vendorId, townId, start, end).stream()
                 .map(this::toLaundryItem)
                 .forEach(items::add);
@@ -225,9 +225,8 @@ public class SettlementCandidateService {
         Set<UUID> wanted = new HashSet<>(subOrderIds);
         List<SettlementCandidateResponse.Item> items = new ArrayList<>();
         Set<UUID> matched = new HashSet<>();
-        Map<UUID, TownClient.VendorAgentDeliverySettings> townRider = new LinkedHashMap<>();
         for (VendorSubOrder subOrder : vendorSubOrderRepository.findByVendorIdAndIdIn(vendorId, subOrderIds)) {
-            items.add(toItem(subOrder, townRider));
+            items.add(toItem(subOrder));
             matched.add(subOrder.getId());
         }
         List<UUID> laundryIds = wanted.stream().filter(id -> !matched.contains(id)).toList();
@@ -313,14 +312,9 @@ public class SettlementCandidateService {
         return activeBags <= 1;
     }
 
-    private SettlementCandidateResponse.Item toItem(
-            VendorSubOrder subOrder, Map<UUID, TownClient.VendorAgentDeliverySettings> townRider) {
-        UUID townId = subOrder.getOrder().getTownId();
-        TownClient.VendorAgentDeliverySettings riderCfg = townId == null
-                ? null
-                : townRider.computeIfAbsent(townId, id -> townClient.getVendorAgentDeliverySettings(id));
+    private SettlementCandidateResponse.Item toItem(VendorSubOrder subOrder) {
         BigDecimal shopRiderPay = isShopAgentBag(subOrder)
-                ? ShopRiderPaySnapshotService.resolveAmount(subOrder, riderCfg)
+                ? shopRiderPaySnapshotService.resolveAmountForBag(subOrder)
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         return SettlementCandidateResponse.Item.builder()
                 .subOrderId(subOrder.getId())

@@ -471,7 +471,8 @@ export function TownDuesPage() {
       );
     return {
       receive: sum(RECEIVE_ACTIONS),
-      pay: sum(['PAY']),
+      // INFO rows (e.g. shop pays rider from COD — no KK bank pay) are shop obligations on this tab.
+      pay: sum(['PAY', 'INFO']),
       sendBill: chip('SEND_BILL'),
       collect: chip('COLLECT'),
       confirm: chip('CONFIRM'),

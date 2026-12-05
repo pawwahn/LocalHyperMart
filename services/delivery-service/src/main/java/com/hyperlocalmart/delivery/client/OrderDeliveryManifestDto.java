@@ -14,6 +14,7 @@ public class OrderDeliveryManifestDto {
     private BigDecimal collectCashAmount;
     private BigDecimal subtotal;
     private int totalItemCount;
+    private Integer buyerOrderItemCount;
     private List<Line> items;
 
     @Data

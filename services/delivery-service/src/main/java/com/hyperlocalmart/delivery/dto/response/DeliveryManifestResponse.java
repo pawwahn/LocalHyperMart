@@ -18,5 +18,6 @@ public class DeliveryManifestResponse {
     private BigDecimal collectCashAmount;
     private BigDecimal subtotal;
     private int totalItemCount;
+    private Integer buyerOrderItemCount;
     private List<DeliveryManifestLineResponse> items;
 }

@@ -62,6 +62,9 @@ class SettlementCandidateServiceTest {
     @Mock
     private TownClient townClient;
 
+    @Mock
+    private ShopRiderPaySnapshotService shopRiderPaySnapshotService;
+
     private final Map<UUID, BigDecimal> onlineByOrder = new HashMap<>();
 
     private SettlementCandidateService settlementCandidateService;
@@ -71,13 +74,17 @@ class SettlementCandidateServiceTest {
         onlineByOrder.clear();
         lenient().when(townClient.getVendorAgentDeliverySettings(any()))
                 .thenReturn(new TownClient.VendorAgentDeliverySettings(false, BigDecimal.ZERO, BigDecimal.ZERO));
+        lenient()
+                .when(shopRiderPaySnapshotService.resolveAmountForBag(any()))
+                .thenReturn(BigDecimal.ZERO.setScale(2));
         settlementCandidateService = new SettlementCandidateService(
                 vendorSubOrderRepository,
                 laundryOrderRepository,
                 beautyOrderRepository,
                 diagnosticsOrderRepository,
                 orderId -> onlineByOrder.get(orderId),
-                townClient);
+                townClient,
+                shopRiderPaySnapshotService);
     }
 
     @Test

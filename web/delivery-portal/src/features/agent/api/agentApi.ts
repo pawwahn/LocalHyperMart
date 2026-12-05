@@ -400,6 +400,7 @@ export type DeliveryManifestView = {
   collectCashAmount?: number | null;
   subtotal: number;
   totalItemCount: number;
+  buyerOrderItemCount?: number | null;
   items: PickupManifestLineView[];
 };
 
@@ -501,6 +502,7 @@ export async function fetchDeliveryManifest(token: string, assignmentId: string)
     collectCashAmount?: number | null;
     subtotal: number;
     totalItemCount: number;
+    buyerOrderItemCount?: number | null;
     items: Array<{
       shopName?: string | null;
       name: string;
@@ -517,6 +519,7 @@ export async function fetchDeliveryManifest(token: string, assignmentId: string)
     collectCashAmount: data.collectCashAmount != null ? Number(data.collectCashAmount) : null,
     subtotal: Number(data.subtotal ?? 0),
     totalItemCount: data.totalItemCount,
+    buyerOrderItemCount: data.buyerOrderItemCount ?? null,
     items: (data.items ?? []).map((item) => ({
       shopName: item.shopName ?? null,
       name: item.name,

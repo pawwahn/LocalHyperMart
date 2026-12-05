@@ -89,9 +89,16 @@ export function PickupItemsList({
   }
 
   const lines = manifest.items ?? [];
-  const unitCount = lines.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0);
-  const itemLabel = `${unitCount} item${unitCount === 1 ? '' : 's'}`;
+  const bagUnitCount =
+    manifest.totalItemCount > 0
+      ? manifest.totalItemCount
+      : lines.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0);
   const delivery = isDeliveryManifest(manifest) ? manifest : null;
+  const buyerUnits = delivery?.buyerOrderItemCount;
+  const itemLabel =
+    buyerUnits != null && buyerUnits > bagUnitCount
+      ? `${bagUnitCount} in your bag · buyer order ${buyerUnits}`
+      : `${bagUnitCount} item${bagUnitCount === 1 ? '' : 's'}`;
   const resolvedMethod = paymentMethod ?? delivery?.paymentMethod;
   const methodKey = resolvedMethod?.trim().toUpperCase() ?? '';
   const isCod = methodKey === 'COD' || methodKey === 'CASH';
