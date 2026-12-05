@@ -266,10 +266,11 @@ public class AgentPayService {
 
         Map<UUID, List<DeliveryClient.VendorDirectCompletedTrip>> byVendor = new HashMap<>();
         for (DeliveryClient.VendorDirectCompletedTrip trip : trips) {
-            if (trip.vendorId() == null) {
+            UUID vendorId = trip.vendorId();
+            if (vendorId == null) {
                 continue;
             }
-            byVendor.computeIfAbsent(trip.vendorId(), ignored -> new ArrayList<>()).add(trip);
+            byVendor.computeIfAbsent(vendorId, ignored -> new ArrayList<>()).add(trip);
         }
 
         BigDecimal earned = BigDecimal.ZERO;

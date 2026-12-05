@@ -799,6 +799,7 @@ public class AssignmentService {
         assignment.setStatus(AssignmentStatus.COMPLETED);
         assignment.setCompletedAt(Instant.now());
         assignment.setUpdatedBy(agentUserId);
+        backfillVendorIdIfMissing(assignment);
         deliveryAssignmentRepository.save(assignment);
 
         Map<String, Object> metadata = new HashMap<>();
@@ -936,6 +937,20 @@ public class AssignmentService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Agent is not linked to this shop");
         }
         return agent;
+    }
+
+    private void backfillVendorIdIfMissing(DeliveryAssignment assignment) {
+        if (assignment.getVendorId() != null || assignment.getVendorSubOrderId() == null) {
+            return;
+        }
+        try {
+            UUID vendorId = orderClient.getSubOrder(assignment.getVendorSubOrderId()).vendorId();
+            if (vendorId != null) {
+                assignment.setVendorId(vendorId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Could not backfill vendor on assignment {}: {}", assignment.getId(), ex.getMessage());
+        }
     }
 
     private HubAdmin resolveActiveHubAdmin(UUID hubAdminUserId) {
