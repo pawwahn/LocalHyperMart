@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -203,27 +203,39 @@ export function ShopRiderPayPage({ embedded }: ShopRiderPayPageProps) {
     unpaidTrips.length > 0 && unpaidTrips.every((t) => selected.has(tripKey(t)));
 
   const focusDue = focusAgent ? agentDueAmount(focusAgent) : 0;
+  const paidCountFocus = focusAgent ? focusAgent.trips.filter((t) => t.paid).length : 0;
 
   return (
-    <div style={styles.shell}>
-      <aside style={styles.sidebar}>
-        <div style={styles.notice}>
-          <strong>Shop cash only</strong> — not KoyaKart bank pay. Mark trips only after you paid the rider from
-          COD / cash you hold.
-        </div>
-
-        <Stack style={styles.sidebarStats}>
-          <div style={styles.statDue}>
-            <span style={styles.statLabel}>Total due (period)</span>
-            <strong style={styles.statValueDue}>{money(totals.due)}</strong>
+    <div className="rp-root">
+      <style>{RIDER_PAY_CSS}</style>
+      <Card elevated className="rp-panel" style={styles.panel}>
+        <header className="rp-hero">
+          <div className="rp-heroCopy">
+            <p className="rp-kicker">Shop cash only · not KoyaKart bank pay</p>
+            <h2 className="rp-heroTitle">Agent pay</h2>
+            <p className="rp-heroSub">
+              Mark trips after you paid the rider from COD or cash you hold. Settled riders stay hidden so you cannot
+              pay twice.
+            </p>
           </div>
-          <div style={styles.statPaid}>
-            <span style={styles.statLabel}>Marked paid</span>
-            <strong style={styles.statValuePaid}>{money(totals.paid)}</strong>
+          <div className="rp-heroStats">
+            <div className="rp-stat rp-statDue">
+              <span className="rp-statLbl">Due this period</span>
+              <strong className="rp-statVal">{money(totals.due)}</strong>
+            </div>
+            <div className="rp-stat rp-statPaid">
+              <span className="rp-statLbl">Marked paid</span>
+              <strong className="rp-statVal">{money(totals.paid)}</strong>
+            </div>
+            <div className="rp-stat rp-statRate">
+              <span className="rp-statLbl">Town rate</span>
+              <strong className="rp-statVal">{money(data?.ratePerDelivery ?? 0)}</strong>
+              <span className="rp-statNote">per delivery</span>
+            </div>
           </div>
-        </Stack>
+        </header>
 
-        <Card style={styles.sidebarCard}>
+        <div className="rp-filters">
           <DateRangePresetBar
             preset={preset}
             from={from}
@@ -234,82 +246,92 @@ export function ShopRiderPayPage({ embedded }: ShopRiderPayPageProps) {
             maxDate={isoIstDate()}
             ariaLabel="Rider pay period"
           />
-          {data ? <p style={styles.range}>{formatIsoDateRange(data.from, data.to)} · IST</p> : null}
-          <p style={styles.meta}>
-            Town rate {money(data?.ratePerDelivery ?? 0)} / delivery{' '}
+          <div className="rp-filterMeta">
+            {data ? <span>{formatIsoDateRange(data.from, data.to)} · IST</span> : null}
             {!embedded ? (
-              <>
-                · <Link to="/delivery-agents?tab=list">All agents</Link>
-              </>
+              <Link to="/delivery-agents?tab=list">Manage all agents</Link>
             ) : null}
-          </p>
+          </div>
+        </div>
 
-          <label style={styles.selectWrap}>
-            <span style={styles.selectLabel}>Rider to pay (due only)</span>
-            <select
-              style={styles.select}
-              value={focusAgentId}
-              disabled={agentsOwing.length === 0 || loading}
-              onChange={(e) => setFocusAgentId(e.target.value)}
-              aria-label="Select rider with balance due"
-            >
-              {agentsOwing.length === 0 ? (
-                <option value="">No rider balance due</option>
-              ) : (
-                agentsOwing.map((a) => (
-                  <option key={a.agentId} value={a.agentId}>
-                    {a.agentName} · {a.agentPhone} — due {money(agentDueAmount(a))} (
-                    {a.trips.filter((t) => !t.paid).length} trip
-                    {a.trips.filter((t) => !t.paid).length === 1 ? '' : 's'})
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-          {agentsOwing.length > 0 ? (
-            <p style={styles.selectHint}>
-              Fully paid riders are hidden here so you cannot mark the same trip twice.
-            </p>
-          ) : null}
-        </Card>
-      </aside>
-
-      <main style={styles.main}>
-        {error ? <p style={styles.error}>{error}</p> : null}
-        {loading && !data ? <p style={styles.muted}>Loading…</p> : null}
+        {error ? <p className="rp-error">{error}</p> : null}
+        {loading && !data ? <p className="rp-muted rp-loading">Loading rider pay…</p> : null}
 
         {!loading && data && agentsOwing.length === 0 ? (
-          <Card style={styles.emptyHero}>
-            <p style={styles.emptyTitle}>All caught up</p>
-            <p style={styles.muted}>
-              No delivery agent needs payment in this period
-              {totals.paid > 0 ? ` — you already marked ${money(totals.paid)} paid` : ''}.
+          <div className="rp-empty">
+            <div className="rp-emptyIcon" aria-hidden>
+              ✓
+            </div>
+            <p className="rp-emptyTitle">All riders paid for this period</p>
+            <p className="rp-muted">
+              {totals.paid > 0
+                ? `You marked ${money(totals.paid)} paid. Nothing left to pay.`
+                : 'No vendor-agent trips need cash in this date range.'}
             </p>
-            <p style={styles.muted}>Change the date range to see other trips, or check Payouts for KoyaKart bills.</p>
-          </Card>
+          </div>
+        ) : null}
+
+        {agentsOwing.length > 0 ? (
+          <>
+            <p className="rp-sectionLbl">Who you still owe ({agentsOwing.length})</p>
+            <div className="rp-riderRail" role="tablist" aria-label="Riders with balance due">
+              {agentsOwing.map((a) => {
+                const due = agentDueAmount(a);
+                const dueTrips = a.trips.filter((t) => !t.paid).length;
+                const active = a.agentId === focusAgentId;
+                const initial = (a.agentName || '?').trim().charAt(0).toUpperCase();
+                return (
+                  <button
+                    key={a.agentId}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={active ? 'rp-riderChip on' : 'rp-riderChip'}
+                    onClick={() => setFocusAgentId(a.agentId)}
+                  >
+                    <span className="rp-avatar">{initial}</span>
+                    <span className="rp-riderText">
+                      <strong>{a.agentName}</strong>
+                      <em>{a.agentPhone}</em>
+                    </span>
+                    <span className="rp-riderDue">
+                      {money(due)}
+                      <small>
+                        {dueTrips} trip{dueTrips === 1 ? '' : 's'}
+                      </small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
         ) : null}
 
         {focusAgent ? (
-          <Card style={styles.detailCard}>
-            <div style={styles.detailHead}>
-              <div>
-                <h2 style={styles.agentName}>{focusAgent.agentName}</h2>
-                <p style={styles.agentPhone}>{focusAgent.agentPhone}</p>
+          <section className="rp-workspace">
+            <div className="rp-agentBar">
+              <div className="rp-agentIdentity">
+                <span className="rp-avatar rp-avatarLg">
+                  {(focusAgent.agentName || '?').trim().charAt(0).toUpperCase()}
+                </span>
+                <div>
+                  <h3 className="rp-agentName">{focusAgent.agentName}</h3>
+                  <p className="rp-agentPhone">{focusAgent.agentPhone}</p>
+                </div>
               </div>
-              <div style={styles.dueBadge}>
-                <span style={styles.dueBadgeLabel}>Pay this rider</span>
-                <strong style={styles.dueBadgeAmt}>{money(focusDue)}</strong>
-                <span style={styles.dueBadgeSub}>
-                  {unpaidTrips.length} due trip{unpaidTrips.length === 1 ? '' : 's'} · {focusAgent.deliveries} delivered
-                  in period
+              <div className="rp-payTarget">
+                <span className="rp-payLbl">Pay this rider now</span>
+                <strong className="rp-payAmt">{money(focusDue)}</strong>
+                <span className="rp-paySub">
+                  {unpaidTrips.length} due · {focusAgent.deliveries} delivered in period
                 </span>
               </div>
             </div>
 
             {selectedTrips.length > 0 ? (
-              <div style={styles.bulkBar}>
-                <span style={styles.bulkText}>
-                  {selectedTrips.length} selected · {money(selectedTotal)}
+              <div className="rp-bulk">
+                <span>
+                  <strong>{selectedTrips.length}</strong> selected · <strong>{money(selectedTotal)}</strong>
                 </span>
                 <Button size="sm" disabled={busy} onClick={() => setConfirmBulk([...selectedTrips])}>
                   Mark selected paid
@@ -321,80 +343,100 @@ export function ShopRiderPayPage({ embedded }: ShopRiderPayPageProps) {
             ) : null}
 
             {unpaidTrips.length === 0 ? (
-              <p style={styles.muted}>No due trips — this rider should drop from the list after refresh.</p>
+              <p className="rp-muted">No due trips left for this rider.</p>
             ) : (
-              <ul style={styles.list}>
-                <li style={styles.selectAllRow}>
-                  <label style={styles.checkLabel}>
-                    <input
-                      type="checkbox"
-                      checked={allUnpaidSelected}
-                      onChange={(e) => toggleAllUnpaid(e.target.checked)}
-                    />
-                    Select all due trips
-                  </label>
-                </li>
-                {unpaidTrips.map((pick) => (
-                  <li key={pick.orderId} style={styles.row}>
-                    <div style={styles.rowMain}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(tripKey(pick))}
-                        onChange={(e) => toggleTrip(pick, e.target.checked)}
-                        aria-label={`Select ${pick.orderNumber}`}
-                      />
-                      <div>
-                        <div style={styles.order}>{pick.orderNumber}</div>
-                        <div style={styles.sub}>Due to rider · {money(pick.amount)}</div>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => setConfirmOne(pick)}
-                    >
-                      Mark paid
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <div className="rp-tableWrap">
+                <table className="rp-table">
+                  <thead>
+                    <tr>
+                      <th className="rp-thCheck">
+                        <input
+                          type="checkbox"
+                          checked={allUnpaidSelected}
+                          onChange={(e) => toggleAllUnpaid(e.target.checked)}
+                          aria-label="Select all due trips"
+                        />
+                      </th>
+                      <th>Order</th>
+                      <th className="rp-thNum">Rider pay</th>
+                      <th className="rp-thAct">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {unpaidTrips.map((pick) => (
+                      <tr key={pick.orderId} className="rp-rowDue">
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selected.has(tripKey(pick))}
+                            onChange={(e) => toggleTrip(pick, e.target.checked)}
+                            aria-label={`Select ${pick.orderNumber}`}
+                          />
+                        </td>
+                        <td>
+                          <span className="rp-orderId">{pick.orderNumber}</span>
+                          <span className="rp-rowTag">Due</span>
+                        </td>
+                        <td className="rp-thNum">
+                          <strong className="rp-amt">{money(pick.amount)}</strong>
+                        </td>
+                        <td className="rp-thAct">
+                          <Button size="sm" disabled={busy} onClick={() => setConfirmOne(pick)}>
+                            Mark paid
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
 
-            {focusAgent.paid > 0 || focusAgent.trips.some((t) => t.paid) ? (
-              <Stack style={styles.paidSection}>
+            {paidCountFocus > 0 ? (
+              <div className="rp-paidBlock">
                 <button
                   type="button"
-                  style={styles.paidToggle}
+                  className="rp-paidToggle"
                   onClick={() => setShowPaidTrips((v) => !v)}
                 >
-                  {showPaidTrips ? 'Hide' : 'View'} trips already marked paid ({focusAgent.trips.filter((t) => t.paid).length})
+                  {showPaidTrips ? '▾ Hide' : '▸ View'} marked paid ({paidCountFocus})
                 </button>
                 {showPaidTrips && paidTripsForFocus.length > 0 ? (
-                  <ul style={styles.paidList}>
-                    {paidTripsForFocus.map((trip) => (
-                      <li key={trip.orderId} style={styles.rowPaid}>
-                        <div>
-                          <div style={styles.order}>{trip.orderNumber}</div>
-                          <div style={styles.sub}>Paid to rider · {money(trip.amount)}</div>
-                        </div>
-                        <span style={styles.paidPill}>Paid</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="rp-tableWrap rp-tablePaid">
+                    <table className="rp-table">
+                      <thead>
+                        <tr>
+                          <th>Order</th>
+                          <th className="rp-thNum">Paid amount</th>
+                          <th className="rp-thAct">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paidTripsForFocus.map((trip) => (
+                          <tr key={trip.orderId}>
+                            <td>
+                              <span className="rp-orderId">{trip.orderNumber}</span>
+                            </td>
+                            <td className="rp-thNum">{money(trip.amount)}</td>
+                            <td className="rp-thAct">
+                              <span className="rp-pillPaid">Paid</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="rp-paidNote">Read-only — cannot mark again here.</p>
+                  </div>
                 ) : null}
-                {showPaidTrips ? (
-                  <p style={styles.paidWarn}>Read-only — use Mark paid only on due trips above.</p>
-                ) : null}
-              </Stack>
+              </div>
             ) : null}
-          </Card>
+          </section>
         ) : null}
 
         {data && data.agents.length === 0 && !loading ? (
-          <p style={styles.muted}>No rider trips in this period. Add agents under the Agents tab.</p>
+          <p className="rp-muted rp-pad">No rider trips in this period.</p>
         ) : null}
-      </main>
+      </Card>
 
       <ConfirmDialog
         open={confirmOne != null}
@@ -456,183 +498,365 @@ export function ShopRiderPayPage({ embedded }: ShopRiderPayPageProps) {
   );
 }
 
-function Stack({ style, children }: { style?: CSSProperties; children: ReactNode }) {
-  return <div style={style}>{children}</div>;
-}
-
 const styles: Record<string, CSSProperties> = {
-  shell: {
-    display: 'grid',
-    gridTemplateColumns: 'minmax(260px, 320px) minmax(0, 1fr)',
-    gap: '0.75rem',
-    alignItems: 'start',
-    width: '100%',
-    maxWidth: 'min(1180px, 100%)',
-  },
-  sidebar: { display: 'grid', gap: '0.5rem', minWidth: 0 },
-  main: { display: 'grid', gap: '0.5rem', minWidth: 0 },
-  notice: {
-    margin: 0,
-    padding: '0.45rem 0.55rem',
-    borderRadius: 12,
-    border: '1px solid color-mix(in srgb, var(--brand, #009111) 28%, var(--border))',
-    background: 'color-mix(in srgb, var(--brand, #009111) 7%, var(--bg-elevated))',
-    fontSize: '0.72rem',
-    fontWeight: 600,
-    lineHeight: 1.4,
-  },
-  sidebarStats: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    gap: '0.4rem',
-  },
-  statDue: {
-    padding: '0.45rem 0.5rem',
-    borderRadius: 12,
-    border: '1px solid #fed7aa',
-    background: 'linear-gradient(160deg, #fff7ed 0%, #fff 85%)',
-  },
-  statPaid: {
-    padding: '0.45rem 0.5rem',
-    borderRadius: 12,
-    border: '1px solid #bbf7d0',
-    background: 'linear-gradient(160deg, #ecfdf5 0%, #fff 85%)',
-  },
-  statLabel: {
-    display: 'block',
-    fontSize: '0.62rem',
-    fontWeight: 800,
-    color: 'var(--text-muted)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
-  },
-  statValueDue: { display: 'block', fontSize: '1.1rem', fontWeight: 900, color: '#c2410c', marginTop: '0.1rem' },
-  statValuePaid: { display: 'block', fontSize: '1.1rem', fontWeight: 900, color: '#15803d', marginTop: '0.1rem' },
-  sidebarCard: { padding: '0.55rem 0.65rem', display: 'grid', gap: '0.45rem' },
-  range: { margin: 0, fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 650 },
-  meta: { margin: 0, fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' },
-  selectWrap: { display: 'grid', gap: '0.25rem' },
-  selectLabel: { fontSize: '0.7rem', fontWeight: 800, color: 'var(--text)' },
-  select: {
-    width: '100%',
-    padding: '0.45rem 0.5rem',
-    borderRadius: 10,
-    border: '1px solid var(--border)',
-    background: 'var(--bg)',
-    fontSize: '0.78rem',
-    fontWeight: 600,
-  },
-  selectHint: { margin: 0, fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600, lineHeight: 1.35 },
-  detailCard: {
-    padding: '0.75rem 0.85rem',
-    border: '1px solid var(--border)',
-    boxShadow: '0 12px 40px -28px rgba(15, 23, 20, 0.35)',
-  },
-  detailHead: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: '0.65rem',
-    marginBottom: '0.55rem',
-    paddingBottom: '0.55rem',
-    borderBottom: '1px solid var(--border)',
-  },
-  agentName: { margin: 0, fontSize: '1.05rem', fontWeight: 900 },
-  agentPhone: { margin: '0.15rem 0 0', fontSize: '0.78rem', fontWeight: 650, color: 'var(--text-muted)' },
-  dueBadge: {
-    textAlign: 'right',
-    padding: '0.45rem 0.65rem',
-    borderRadius: 14,
-    background: 'linear-gradient(145deg, #fff7ed, #ffedd5)',
-    border: '1px solid #fdba74',
-    minWidth: 140,
-  },
-  dueBadgeLabel: {
-    display: 'block',
-    fontSize: '0.62rem',
-    fontWeight: 800,
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    color: '#9a3412',
-  },
-  dueBadgeAmt: { display: 'block', fontSize: '1.45rem', fontWeight: 900, color: '#c2410c', lineHeight: 1.1 },
-  dueBadgeSub: { display: 'block', fontSize: '0.68rem', fontWeight: 600, color: '#9a3412', marginTop: '0.15rem' },
-  emptyHero: {
-    padding: '1.25rem 1rem',
-    textAlign: 'center',
-    background: 'linear-gradient(165deg, #f0fdf4, var(--bg-elevated))',
-  },
-  emptyTitle: { margin: '0 0 0.35rem', fontSize: '1.05rem', fontWeight: 900 },
-  bulkBar: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: '0.45rem',
-    padding: '0.4rem 0.5rem',
-    borderRadius: 10,
-    background: 'var(--bg-muted)',
-    border: '1px solid var(--border)',
-    marginBottom: '0.45rem',
-  },
-  bulkText: { flex: 1, fontSize: '0.78rem', fontWeight: 700 },
-  error: { margin: 0, color: 'var(--danger)', fontWeight: 650, fontSize: '0.78rem' },
-  muted: { margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 },
-  list: { margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: '0.35rem' },
-  selectAllRow: {
-    padding: '0.2rem 0.35rem',
-    fontSize: '0.72rem',
-    fontWeight: 650,
-    color: 'var(--text-muted)',
-  },
-  checkLabel: { display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' },
-  row: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: '0.5rem',
-    padding: '0.5rem 0.55rem',
-    borderRadius: 10,
-    border: '1px solid var(--border)',
-    background: 'var(--bg)',
-  },
-  rowMain: { display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 },
-  order: { fontSize: '0.8rem', fontWeight: 800 },
-  sub: { fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' },
-  paidSection: { marginTop: '0.65rem', paddingTop: '0.5rem', borderTop: '1px dashed var(--border)' },
-  paidToggle: {
-    border: 'none',
-    background: 'transparent',
-    padding: 0,
-    fontSize: '0.72rem',
-    fontWeight: 700,
-    color: 'var(--brand)',
-    cursor: 'pointer',
-    textDecoration: 'underline',
-    textUnderlineOffset: '2px',
-  },
-  paidList: { margin: '0.35rem 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: '0.3rem' },
-  rowPaid: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: '0.5rem',
-    padding: '0.4rem 0.5rem',
-    borderRadius: 8,
-    background: 'color-mix(in srgb, #f0fdf4 55%, var(--bg))',
-    opacity: 0.95,
-  },
-  paidPill: {
-    fontSize: '0.65rem',
-    fontWeight: 800,
-    padding: '0.2rem 0.5rem',
-    borderRadius: 999,
-    background: '#dcfce7',
-    color: '#15803d',
-  },
-  paidWarn: { margin: '0.35rem 0 0', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 },
+  panel: { padding: 0, overflow: 'hidden', width: '100%' },
   confirmBody: { display: 'grid', gap: '0.35rem', textAlign: 'left' },
   confirmLead: { margin: 0, fontSize: '0.88rem', lineHeight: 1.45 },
   confirmSub: { margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' },
   confirmList: { margin: 0, paddingLeft: '1.1rem', fontSize: '0.8rem', fontWeight: 600 },
 };
+
+const RIDER_PAY_CSS = `
+.rp-root { width: 100%; min-width: 0; }
+.rp-panel { border-radius: var(--radius-lg); }
+.rp-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75rem 1.25rem;
+  padding: 1rem 1.1rem 1.05rem;
+  background: linear-gradient(128deg, #034d12 0%, #0a7a22 42%, #0d9488 100%);
+  color: #f0fdf4;
+}
+.rp-kicker {
+  margin: 0 0 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.88;
+}
+.rp-heroTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.rp-heroSub {
+  margin: 0.35rem 0 0;
+  max-width: 36rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0.92;
+}
+.rp-heroStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.rp-stat {
+  min-width: 7.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(6px);
+}
+.rp-statLbl {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.85;
+}
+.rp-statVal {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 900;
+  margin-top: 0.12rem;
+}
+.rp-statNote { font-size: 0.62rem; font-weight: 700; opacity: 0.8; }
+.rp-statDue .rp-statVal { color: #fde68a; }
+.rp-statPaid .rp-statVal { color: #bbf7d0; }
+.rp-filters {
+  padding: 0.65rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--bg-muted) 0%, var(--bg-elevated) 100%);
+}
+.rp-filterMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+.rp-filterMeta a {
+  color: var(--brand);
+  font-weight: 800;
+  text-decoration: none;
+}
+.rp-filterMeta a:hover { text-decoration: underline; }
+.rp-error {
+  margin: 0.5rem 1rem 0;
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+.rp-muted {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.rp-loading, .rp-pad { padding: 0.75rem 1rem 1rem; }
+.rp-empty {
+  margin: 0.75rem 1rem 1rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  border: 1px dashed color-mix(in srgb, var(--brand) 35%, var(--border));
+  background: linear-gradient(165deg, #ecfdf5, var(--bg-elevated));
+}
+.rp-emptyIcon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 0.5rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #15803d;
+  background: #bbf7d0;
+}
+.rp-emptyTitle {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+.rp-sectionLbl {
+  margin: 0.65rem 1rem 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.rp-riderRail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0 1rem 0.65rem;
+}
+.rp-riderChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.55rem 0.4rem 0.4rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+.rp-riderChip:hover {
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--border));
+  box-shadow: 0 6px 20px -12px rgba(0, 0, 0, 0.35);
+}
+.rp-riderChip.on {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 9%, var(--bg-elevated));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.rp-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(145deg, #0a7a22, #14b8a6);
+  flex-shrink: 0;
+}
+.rp-avatarLg { width: 44px; height: 44px; font-size: 1rem; }
+.rp-riderText {
+  display: grid;
+  gap: 0.05rem;
+  min-width: 0;
+}
+.rp-riderText strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.rp-riderText em {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.rp-riderDue {
+  display: grid;
+  text-align: right;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #c2410c;
+  padding-left: 0.35rem;
+  border-left: 1px solid var(--border);
+}
+.rp-riderDue small {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.rp-workspace {
+  margin: 0 1rem 1rem;
+  padding: 0.65rem 0.75rem 0.75rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+}
+.rp-agentBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.55rem;
+  margin-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border);
+}
+.rp-agentIdentity { display: flex; align-items: center; gap: 0.55rem; }
+.rp-agentName {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+.rp-agentPhone { margin: 0.1rem 0 0; font-size: 0.75rem; font-weight: 650; color: var(--text-muted); }
+.rp-payTarget {
+  text-align: right;
+  padding: 0.45rem 0.7rem;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #fff7ed, #ffedd5);
+  border: 1px solid #fdba74;
+}
+.rp-payLbl {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #9a3412;
+}
+.rp-payAmt {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: #c2410c;
+  line-height: 1.05;
+}
+.rp-paySub {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #9a3412;
+}
+.rp-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  margin-bottom: 0.45rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand) 8%, var(--bg-muted));
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--border));
+  font-size: 0.78rem;
+}
+.rp-tableWrap {
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.rp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.rp-table thead th {
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--bg-muted);
+  border-bottom: 1px solid var(--border);
+}
+.rp-table tbody td {
+  padding: 0.5rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.rp-table tbody tr:last-child td { border-bottom: none; }
+.rp-rowDue:hover td { background: color-mix(in srgb, var(--brand) 5%, var(--bg-elevated)); }
+.rp-thCheck { width: 2.25rem; }
+.rp-thNum { text-align: right; width: 6.5rem; }
+.rp-thAct { text-align: right; width: 7.5rem; white-space: nowrap; }
+.rp-orderId { font-weight: 800; font-variant-numeric: tabular-nums; }
+.rp-rowTag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #9a3412;
+  background: #ffedd5;
+  vertical-align: middle;
+}
+.rp-amt { font-family: var(--font-display); font-size: 0.95rem; color: #c2410c; }
+.rp-paidBlock { margin-top: 0.65rem; }
+.rp-paidToggle {
+  border: none;
+  background: transparent;
+  padding: 0.25rem 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--brand);
+  cursor: pointer;
+  font-family: inherit;
+}
+.rp-tablePaid { margin-top: 0.35rem; opacity: 0.92; }
+.rp-pillPaid {
+  display: inline-block;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #15803d;
+  background: #dcfce7;
+}
+.rp-paidNote {
+  margin: 0.35rem 0.45rem 0.5rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .rp-hero { padding: 0.85rem; }
+  .rp-heroTitle { font-size: 1.15rem; }
+  .rp-workspace { margin: 0 0.55rem 0.75rem; }
+  .rp-filters { padding: 0.55rem; }
+  .rp-riderRail { padding: 0 0.55rem 0.55rem; }
+}
+`;
