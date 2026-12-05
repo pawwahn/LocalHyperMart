@@ -430,10 +430,20 @@ public class TownClient {
     }
 
     public VendorAgentDeliverySettings getVendorAgentDeliverySettings(UUID townId) {
+        return getVendorAgentDeliverySettings(townId, null);
+    }
+
+    public VendorAgentDeliverySettings getVendorAgentDeliverySettings(UUID townId, java.time.Instant asOf) {
         try {
             RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
             ApiResponse<Map<String, Object>> response = client.get()
-                    .uri("/api/v1/internal/towns/{townId}/vendor-agent-delivery-config", townId)
+                    .uri(uriBuilder -> {
+                        var b = uriBuilder.path("/api/v1/internal/towns/{townId}/vendor-agent-delivery-config");
+                        if (asOf != null) {
+                            b = b.queryParam("asOf", asOf.toString());
+                        }
+                        return b.build(townId);
+                    })
                     .retrieve()
                     .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
             if (response == null || response.getData() == null) {

@@ -1,6 +1,5 @@
 package com.hyperlocalmart.order.service;
 
-import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.entity.VendorSubOrder;
 import com.hyperlocalmart.order.repository.VendorSubOrderRepository;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,15 +18,14 @@ import java.util.UUID;
 public class ShopRiderPayQueryService {
 
     private final VendorSubOrderRepository vendorSubOrderRepository;
-    private final TownClient townClient;
+    private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Map<UUID, BigDecimal> amountByOrderForVendor(UUID vendorId, Collection<UUID> orderIds) {
         if (vendorId == null || orderIds == null || orderIds.isEmpty()) {
             return Map.of();
         }
         List<VendorSubOrder> bags = vendorSubOrderRepository.findByVendorIdAndOrderIdIn(vendorId, orderIds);
-        Map<UUID, TownClient.VendorAgentDeliverySettings> townCfg = new LinkedHashMap<>();
         Map<UUID, BigDecimal> out = new HashMap<>();
         for (VendorSubOrder bag : bags) {
             if (bag.getOrder() == null) {
@@ -38,22 +35,18 @@ public class ShopRiderPayQueryService {
             if (!orderIds.contains(orderId)) {
                 continue;
             }
-            UUID townId = bag.getOrder().getTownId();
-            TownClient.VendorAgentDeliverySettings cfg = townId == null
-                    ? null
-                    : townCfg.computeIfAbsent(townId, id -> townClient.getVendorAgentDeliverySettings(id));
-            out.putIfAbsent(orderId, ShopRiderPaySnapshotService.resolveAmount(bag, cfg));
+            BigDecimal amount = lockAndResolveAmount(bag);
+            out.putIfAbsent(orderId, amount);
         }
         return out;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Map<UUID, ShopRiderEconomics> economicsByOrderForVendor(UUID vendorId, Collection<UUID> orderIds) {
         if (vendorId == null || orderIds == null || orderIds.isEmpty()) {
             return Map.of();
         }
         List<VendorSubOrder> bags = vendorSubOrderRepository.findByVendorIdAndOrderIdIn(vendorId, orderIds);
-        Map<UUID, TownClient.VendorAgentDeliverySettings> townCfg = new LinkedHashMap<>();
         Map<UUID, ShopRiderEconomics> out = new HashMap<>();
         for (VendorSubOrder bag : bags) {
             if (bag.getOrder() == null) {
@@ -63,15 +56,20 @@ public class ShopRiderPayQueryService {
             if (!orderIds.contains(orderId) || out.containsKey(orderId)) {
                 continue;
             }
-            UUID townId = bag.getOrder().getTownId();
-            TownClient.VendorAgentDeliverySettings cfg = townId == null
-                    ? null
-                    : townCfg.computeIfAbsent(townId, id -> townClient.getVendorAgentDeliverySettings(id));
-            BigDecimal rider = ShopRiderPaySnapshotService.resolveAmount(bag, cfg);
+            BigDecimal rider = lockAndResolveAmount(bag);
             BigDecimal buyerDelivery = OrderBuyerFeeShare.deliveryFee(bag);
             out.put(orderId, new ShopRiderEconomics(rider, buyerDelivery));
         }
         return out;
+    }
+
+    /** Resolves historical rate at delivery time and persists snapshot when missing. */
+    private BigDecimal lockAndResolveAmount(VendorSubOrder bag) {
+        if (bag.getShopRiderPayAmount() == null && ShopRiderPaySnapshotService.usesVendorAgentDelivery(bag)) {
+            shopRiderPaySnapshotService.snapshotForBag(bag);
+            vendorSubOrderRepository.save(bag);
+        }
+        return shopRiderPaySnapshotService.resolveAmountForBag(bag);
     }
 
     public record ShopRiderEconomics(BigDecimal riderPay, BigDecimal buyerDeliveryFee) {

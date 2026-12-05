@@ -57,6 +57,23 @@ public class TownVendorAgentDeliveryConfigService {
                 .orElseGet(this::defaultConfig);
     }
 
+    /** Rate/settings that applied at a delivery timestamp (past days keep their rate). */
+    @Transactional(readOnly = true)
+    public TownVendorAgentDeliveryConfigResponse getAsOf(UUID townId, Instant at) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        Instant point = at == null ? Instant.now() : at;
+        return townConfigRepository
+                .findByTownIdAndConfigKeyAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        townId, CONFIG_KEY, point)
+                .stream()
+                .filter(row -> row.getEffectiveTo() == null || row.getEffectiveTo().isAfter(point))
+                .findFirst()
+                .map(row -> fromMap(row.getConfigValue()))
+                .orElseGet(this::defaultConfig);
+    }
+
     @Transactional
     public TownVendorAgentDeliveryConfigResponse replace(UUID townId, TownVendorAgentDeliveryConfigResponse request, UUID actorId) {
         if (!townRepository.existsById(townId)) {
