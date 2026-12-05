@@ -2,6 +2,7 @@ package com.hyperlocalmart.delivery.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.common.security.PlatformAdminRoles;
 import com.hyperlocalmart.delivery.client.TownClient;
 import com.hyperlocalmart.delivery.client.UserClient;
 import com.hyperlocalmart.delivery.dto.request.CreateAgentRequest;
@@ -332,6 +333,46 @@ public class AgentService {
                     (agent.getName() == null ? "Agent" : agent.getName()) + " → " + agent.getStatus().name(),
                     actorUserId,
                     hub == null ? null : hub.getTownId(),
+                    agentId);
+        }
+        return toResponse(agent, hub);
+    }
+
+    @Transactional
+    public AgentResponse resetLoginPassword(UUID actorUserId, List<String> roles, UUID agentId, String newPassword) {
+        String password = newPassword == null ? "" : newPassword.trim();
+        if (password.length() < 8 || password.length() > 72) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Password must be 8–72 characters");
+        }
+        DeliveryAgent agent = deliveryAgentRepository.findById(agentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Agent not found"));
+        if (agent.getUserId() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "This agent has no login");
+        }
+        boolean platformWrite = PlatformAdminRoles.canWriteConfig(roles);
+        if (!platformWrite) {
+            if (roles == null || !roles.contains("HUB_ADMIN")) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Not allowed to reset this login");
+            }
+            HubAdmin hubAdmin = resolveActiveHubAdmin(actorUserId);
+            ensureAgentLinkedToHub(agentId, hubAdmin.getHubId());
+        }
+        userClient.setUserPassword(agent.getUserId(), password);
+        UUID hubId = resolveHubIdForAgent(agentId);
+        DeliveryHub hub = hubId == null ? null : deliveryHubRepository.findById(hubId).orElse(null);
+        if (platformWrite) {
+            UUID townId = hub == null ? null : hub.getTownId();
+            if (townId == null && agent.getAgentType() == AgentType.VENDOR) {
+                townId = agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agentId)
+                        .map(AgentVendorLink::getTownId)
+                        .orElse(null);
+            }
+            townClient.appendAdminAudit(
+                    "agents",
+                    "RESET_AGENT_LOGIN",
+                    "Reset delivery login for " + agent.getPhone(),
+                    actorUserId,
+                    townId,
                     agentId);
         }
         return toResponse(agent, hub);

@@ -243,6 +243,7 @@ export function DeliveryAgentsPage() {
     const role = normalizeLabAgentTitle(agent.labTitle);
     setLabTitle(role);
     setCollectionCapable(agent.collectionCapable ?? defaultCollectionCapable(role));
+    setPassword('');
     setTab('edit');
   }
 
@@ -254,6 +255,11 @@ export function DeliveryAgentsPage() {
   async function onSaveEdit(e: FormEvent) {
     e.preventDefault();
     if (!scope || !editingAgent) return;
+    const nextPassword = password.trim();
+    if (nextPassword && nextPassword.length < 8) {
+      setError('New login password must be at least 8 characters.');
+      return;
+    }
     setSavingEdit(true);
     setError(null);
     setNotice(null);
@@ -266,13 +272,14 @@ export function DeliveryAgentsPage() {
         reference1Phone: showOptional ? reference1Phone.trim() || undefined : undefined,
         reference2Name: showOptional ? reference2Name.trim() || undefined : undefined,
         reference2Phone: showOptional ? reference2Phone.trim() || undefined : undefined,
+        ...(nextPassword ? { password: nextPassword } : {}),
         ...labRolePayload(),
       });
       const priorStatus = editingAgent.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
       if (editStatus !== priorStatus) {
         await updateVendorDeliveryAgentStatus(scope, editingAgent.agentId, editStatus);
       }
-      setNotice(`Updated ${updated.name}.`);
+      setNotice(nextPassword ? `Updated ${updated.name} and reset login password.` : `Updated ${updated.name}.`);
       resetFormFields();
       setTab('list');
       await reload();
@@ -568,6 +575,14 @@ export function DeliveryAgentsPage() {
           </p>
           <form style={styles.form} onSubmit={(e) => void onSaveEdit(e)}>
             <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
+            <TextField
+              label="Reset login password (optional)"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <p style={styles.hint}>Leave blank to keep the current password. Min 8 characters.</p>
             {diagnosticsVendor ? (
               <>
                 <label style={styles.selectWrap}>

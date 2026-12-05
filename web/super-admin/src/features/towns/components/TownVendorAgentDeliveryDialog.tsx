@@ -27,6 +27,7 @@ type Props = {
   onClose: () => void;
   onSaved: (message: string) => void;
   embedded?: boolean;
+  readOnly?: boolean;
   onEmbeddedState?: (state: VendorAgentEmbeddedState) => void;
   onOpenChangeLog?: () => void;
 };
@@ -35,9 +36,24 @@ function money(n: number): string {
   return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
+function OnOff({ on, onClick, disabled }: { on: boolean; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={disabled}
+      style={on ? styles.switchOn : styles.switchOff}
+      onClick={onClick}
+    >
+      <span style={on ? styles.knobOn : styles.knobOff} />
+    </button>
+  );
+}
+
 export const TownVendorAgentDeliveryDialog = forwardRef<VendorAgentDeliveryHandle, Props>(
   function TownVendorAgentDeliveryDialog(
-    { town, token, onClose, onSaved, embedded, onEmbeddedState, onOpenChangeLog },
+    { town, token, onClose, onSaved, embedded, readOnly = false, onEmbeddedState, onOpenChangeLog },
     ref,
   ) {
     const [loading, setLoading] = useState(true);
@@ -82,6 +98,7 @@ export const TownVendorAgentDeliveryDialog = forwardRef<VendorAgentDeliveryHandl
     }, [embedded, onEmbeddedState, busy, loading, editing]);
 
     function startEdit() {
+      if (readOnly) return;
       baselineRef.current = { ...cfg };
       setEditing(true);
       setError(null);
@@ -120,81 +137,117 @@ export const TownVendorAgentDeliveryDialog = forwardRef<VendorAgentDeliveryHandl
         cancel: cancelEdit,
         startEdit,
       }),
-      [cfg, editing, token, town.id],
+      [cfg, editing, token, town.id, readOnly],
     );
 
     const content = loading ? (
       <p style={styles.muted}>Loading…</p>
     ) : editing ? (
-      <section style={styles.card}>
-        <label style={styles.row}>
-          <input
-            type="checkbox"
-            checked={cfg.enabled}
-            onChange={(e) => setCfg((c) => ({ ...c, enabled: e.target.checked }))}
+      <section style={styles.card} className="vendor-agent-delivery-card">
+        <div style={styles.ruleHead}>
+          <div>
+            <span style={styles.ruleTitle}>Delivery by my agent</span>
+            <p style={styles.ruleHint}>Vendor&apos;s rider delivers; payouts are per completed order.</p>
+          </div>
+          <OnOff
+            on={cfg.enabled}
+            disabled={readOnly}
+            onClick={() => setCfg((c) => ({ ...c, enabled: !c.enabled }))}
           />
-          Enable “Delivery by my agent” for vendors in this town
-        </label>
+        </div>
         {cfg.enabled ? (
-          <div style={styles.grid}>
-            <label style={styles.field}>
-              Pay vendor&apos;s agent (₹)
-              <input
-                type="number"
-                min={0}
-                step={1}
-                value={cfg.vendorAgentPayoutAmount}
-                onChange={(e) =>
-                  setCfg((c) => ({
-                    ...c,
-                    vendorAgentPayoutAmount: Math.max(0, Number(e.target.value) || 0),
-                  }))
-                }
-              />
+          <div className="vendor-agent-amount-grid" style={styles.amountGrid}>
+            <label style={styles.moneyField}>
+              <span style={styles.miniLabel}>Pay vendor&apos;s agent</span>
+              <span style={styles.dealField}>
+                <span style={styles.dealPrefix}>₹</span>
+                <input
+                  style={styles.dealInput}
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={cfg.vendorAgentPayoutAmount}
+                  onChange={(e) =>
+                    setCfg((c) => ({
+                      ...c,
+                      vendorAgentPayoutAmount: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                />
+              </span>
             </label>
-            <label style={styles.field}>
-              Pay hub (₹)
-              <input
-                type="number"
-                min={0}
-                step={1}
-                value={cfg.hubPayoutAmount}
-                onChange={(e) =>
-                  setCfg((c) => ({
-                    ...c,
-                    hubPayoutAmount: Math.max(0, Number(e.target.value) || 0),
-                  }))
-                }
-              />
+            <label style={styles.moneyField}>
+              <span style={styles.miniLabel}>Pay hub</span>
+              <span style={styles.dealField}>
+                <span style={styles.dealPrefix}>₹</span>
+                <input
+                  style={styles.dealInput}
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={cfg.hubPayoutAmount}
+                  onChange={(e) =>
+                    setCfg((c) => ({
+                      ...c,
+                      hubPayoutAmount: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                />
+              </span>
             </label>
           </div>
-        ) : null}
+        ) : (
+          <p style={styles.offHint}>Off — vendors cannot use shop riders for delivery in this town.</p>
+        )}
       </section>
     ) : (
-      <section style={styles.card}>
-        <dl style={styles.viewList}>
-          <div style={styles.viewRow}>
-            <dt style={styles.viewLabel}>Delivery by my agent</dt>
-            <dd style={styles.viewValue}>{cfg.enabled ? 'Enabled' : 'Disabled'}</dd>
+      <section style={styles.card} className="vendor-agent-delivery-card">
+        <div style={styles.statusHero}>
+          <div>
+            <span style={styles.miniLabel}>Delivery by my agent</span>
+            <strong style={styles.statusValue}>{cfg.enabled ? 'Enabled' : 'Disabled'}</strong>
           </div>
-          {cfg.enabled ? (
-            <>
-              <div style={styles.viewRow}>
-                <dt style={styles.viewLabel}>Pay vendor&apos;s agent</dt>
-                <dd style={styles.viewValue}>{money(cfg.vendorAgentPayoutAmount)}</dd>
-              </div>
-              <div style={styles.viewRow}>
-                <dt style={styles.viewLabel}>Pay hub</dt>
-                <dd style={styles.viewValue}>{money(cfg.hubPayoutAmount)}</dd>
-              </div>
-            </>
-          ) : null}
-        </dl>
+          <span style={cfg.enabled ? styles.pillOn : styles.pillOff}>{cfg.enabled ? 'On' : 'Off'}</span>
+        </div>
+        {cfg.enabled ? (
+          <div className="vendor-agent-amount-grid" style={styles.readGrid}>
+            <div style={styles.readCell}>
+              <span style={styles.miniLabel}>Pay vendor&apos;s agent</span>
+              <strong style={styles.readAmount}>{money(cfg.vendorAgentPayoutAmount)}</strong>
+              <span style={styles.readPer}>per completed order</span>
+            </div>
+            <div style={styles.readCell}>
+              <span style={styles.miniLabel}>Pay hub</span>
+              <strong style={styles.readAmount}>{money(cfg.hubPayoutAmount)}</strong>
+              <span style={styles.readPer}>per completed order</span>
+            </div>
+          </div>
+        ) : (
+          <p style={styles.offHint}>Vendors use hub delivery only until you enable this and set ₹ amounts.</p>
+        )}
       </section>
     );
 
     const body = (
-      <div style={embedded ? styles.embedded : styles.panel} role={embedded ? undefined : 'dialog'}>
+      <div
+        style={embedded ? styles.embedded : styles.panel}
+        className={embedded ? 'vendor-agent-delivery-embed' : undefined}
+        role={embedded ? undefined : 'dialog'}
+      >
+        <style>{`
+          .vendor-agent-delivery-embed {
+            max-width: 42rem;
+          }
+          @media (min-width: 560px) {
+            .vendor-agent-amount-grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 0.4rem;
+            }
+          }
+        `}</style>
         {!embedded ? (
           <h2 style={styles.title}>Delivery by vendor agent — {town.displayName}</h2>
         ) : null}
@@ -221,7 +274,7 @@ export const TownVendorAgentDeliveryDialog = forwardRef<VendorAgentDeliveryHandl
                 <Button variant="ghost" onClick={cancelEdit} disabled={busy}>
                   Cancel
                 </Button>
-                <Button onClick={() => void onSave()} disabled={busy || loading}>
+                <Button onClick={() => void onSave()} disabled={busy || loading || readOnly}>
                   {busy ? 'Saving…' : 'Save'}
                 </Button>
               </>
@@ -230,7 +283,7 @@ export const TownVendorAgentDeliveryDialog = forwardRef<VendorAgentDeliveryHandl
                 <Button variant="ghost" onClick={onClose} disabled={busy}>
                   Close
                 </Button>
-                <Button onClick={startEdit} disabled={loading}>
+                <Button onClick={startEdit} disabled={loading || readOnly}>
                   Edit
                 </Button>
               </>
@@ -272,26 +325,102 @@ const styles: Record<string, CSSProperties> = {
   },
   title: { margin: 0, fontSize: '1.05rem', fontWeight: 800 },
   muted: { margin: 0, color: 'var(--text-muted)' },
-  row: { display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.9rem' },
-  grid: { display: 'grid', gap: '0.55rem', marginTop: '0.25rem' },
-  field: { display: 'grid', gap: '0.25rem', fontSize: '0.85rem', fontWeight: 600 },
   actions: { display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.25rem' },
-  embedded: { display: 'grid', gap: '0.5rem' },
+  embedded: { display: 'grid', gap: '0.4rem' },
   card: {
     display: 'grid',
-    gap: '0.5rem',
-    padding: '0.7rem 0.75rem',
+    gap: '0.4rem',
+    padding: '0.55rem 0.6rem',
     border: '1px solid var(--border)',
     borderRadius: 10,
     background: 'var(--bg)',
+    borderLeft: '3px solid color-mix(in srgb, var(--accent) 55%, var(--border))',
   },
-  viewList: { margin: 0, display: 'grid', gap: '0.5rem' },
-  viewRow: {
+  ruleHead: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+  },
+  ruleTitle: { fontSize: '0.82rem', fontWeight: 800 },
+  ruleHint: { margin: '0.12rem 0 0', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.3 },
+  amountGrid: { display: 'grid', gap: '0.4rem' },
+  moneyField: { display: 'grid', gap: '0.15rem', minWidth: 0 },
+  miniLabel: { fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)' },
+  dealField: {
+    display: 'flex',
+    alignItems: 'center',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    background: 'var(--bg-elevated)',
+    overflow: 'hidden',
+  },
+  dealPrefix: { padding: '0 0.35rem', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.78rem' },
+  dealInput: {
+    border: 'none',
+    background: 'transparent',
+    width: '100%',
+    minWidth: 0,
+    padding: '0.36rem 0.4rem 0.36rem 0',
+    fontWeight: 700,
+    font: 'inherit',
+  },
+  offHint: { margin: 0, fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.35 },
+  statusHero: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+  },
+  statusValue: { display: 'block', fontSize: '0.95rem', fontWeight: 800, marginTop: '0.08rem' },
+  pillOn: {
+    fontSize: '0.65rem',
+    fontWeight: 800,
+    padding: '0.18rem 0.45rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+    color: 'var(--accent)',
+  },
+  pillOff: {
+    fontSize: '0.65rem',
+    fontWeight: 800,
+    padding: '0.18rem 0.45rem',
+    borderRadius: 999,
+    background: 'var(--bg-elevated)',
+    color: 'var(--text-muted)',
+    border: '1px solid var(--border)',
+  },
+  readGrid: { display: 'grid', gap: '0.4rem' },
+  readCell: {
     display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1fr) auto',
-    gap: '0.75rem',
-    alignItems: 'baseline',
+    gap: '0.1rem',
+    padding: '0.35rem 0.45rem',
+    borderRadius: 8,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
   },
-  viewLabel: { margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 },
-  viewValue: { margin: 0, fontSize: '0.92rem', fontWeight: 800, textAlign: 'right' },
+  readAmount: { fontSize: '0.95rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums' },
+  readPer: { fontSize: '0.64rem', fontWeight: 600, color: 'var(--text-muted)' },
+  switchOn: {
+    width: 42,
+    height: 24,
+    borderRadius: 999,
+    border: 'none',
+    background: 'var(--accent)',
+    position: 'relative',
+    cursor: 'pointer',
+    flexShrink: 0,
+  },
+  switchOff: {
+    width: 42,
+    height: 24,
+    borderRadius: 999,
+    border: 'none',
+    background: 'var(--border)',
+    position: 'relative',
+    cursor: 'pointer',
+    flexShrink: 0,
+  },
+  knobOn: { position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: '50%', background: '#fff' },
+  knobOff: { position: 'absolute', top: 3, left: 3, width: 18, height: 18, borderRadius: '50%', background: '#fff' },
 };

@@ -287,6 +287,7 @@ export type DeliverySettlementCandidates = {
   to: string;
   hubPayoutModel: string;
   franchise?: DeliveryFranchiseDue | null;
+  hubAllowance?: DeliveryFranchiseDue | null;
   items: DeliverySettlementCandidate[];
 };
 
@@ -298,7 +299,7 @@ export type CreateDeliverySettlementInput = {
   periodStart: string;
   periodEnd: string;
   periodType: 'DAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
-  kind: 'PER_ORDER' | 'FRANCHISE';
+  kind: 'PER_ORDER' | 'FRANCHISE' | 'HUB_ALLOWANCE';
   orderIds?: string[];
   markPaid?: boolean;
   payoutMethod?: string;

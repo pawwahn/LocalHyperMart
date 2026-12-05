@@ -190,6 +190,7 @@ class TownDuesServiceTest {
                         true,
                         null,
                         new TownClient.DeliveryPayoutConfig.Franchise(
-                                true, "MONTHLY", new BigDecimal("1000.00"), "2026-10-01")));
+                                true, "MONTHLY", new BigDecimal("1000.00"), "2026-10-01"),
+                        null));
     }
 }

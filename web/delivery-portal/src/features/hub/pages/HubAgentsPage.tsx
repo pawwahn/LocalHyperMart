@@ -7,6 +7,7 @@ import {
   createHubAgent,
   fetchHubAgents,
   fetchMyHub,
+  resetHubAgentPassword,
   updateHubAgentStatus,
   type AgentDto,
   type CreateAgentInput,
@@ -45,6 +46,9 @@ export function HubAgentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [ratingsAgent, setRatingsAgent] = useState<AgentDto | null>(null);
+  const [resetTarget, setResetTarget] = useState<AgentDto | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
   const [tab, setTab] = useState<'list' | 'add'>('list');
 
   const reload = useCallback(async () => {
@@ -121,6 +125,29 @@ export function HubAgentsPage() {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not create delivery agent');
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function onResetPassword(e: FormEvent) {
+    e.preventDefault();
+    if (!session || !resetTarget) return;
+    const next = resetPassword.trim();
+    if (next.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+    setResetBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await resetHubAgentPassword(session.accessToken, resetTarget.agentId, next);
+      setNotice(`Login password updated for ${resetTarget.name}. Share it once.`);
+      setResetTarget(null);
+      setResetPassword('');
+    } catch (err) {
+      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not reset password');
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -330,6 +357,37 @@ export function HubAgentsPage() {
             </div>
           ) : null}
         </div>
+        {resetTarget ? (
+          <form style={styles.resetBar} onSubmit={(e) => void onResetPassword(e)}>
+            <TextField
+              compact
+              label={`New password · ${resetTarget.name}`}
+              type="password"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              disabled={resetBusy}
+            />
+            <div style={styles.resetActions}>
+              <Button type="submit" size="sm" disabled={resetBusy || resetPassword.trim().length < 8}>
+                {resetBusy ? 'Saving…' : 'Update'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={resetBusy}
+                onClick={() => {
+                  setResetTarget(null);
+                  setResetPassword('');
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : null}
         {loading ? (
           <p style={styles.muted}>Loading…</p>
         ) : agents.length === 0 ? (
@@ -380,6 +438,20 @@ export function HubAgentsPage() {
                     <Button size="sm" variant="ghost" onClick={() => setRatingsAgent(agent)}>
                       ★ Ratings
                     </Button>
+                    {disabled ? null : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={resetBusy}
+                        onClick={() => {
+                          setError(null);
+                          setResetPassword('');
+                          setResetTarget(agent);
+                        }}
+                      >
+                        Reset login
+                      </Button>
+                    )}
                     {disabled ? (
                       <span style={styles.mutedSmall}>Contact platform admin</span>
                     ) : (
@@ -540,7 +612,15 @@ const styles: Record<string, CSSProperties> = {
     background: 'var(--bg)',
   },
   rowMain: { display: 'grid', gap: '0.12rem', minWidth: 0 },
-  rowActions: { display: 'flex', gap: '0.4rem', alignItems: 'center' },
+  rowActions: { display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' },
+  resetBar: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    gap: '0.45rem',
+    alignItems: 'end',
+    marginBottom: '0.55rem',
+  },
+  resetActions: { display: 'flex', gap: '0.35rem', alignItems: 'center' },
   name: { fontSize: '0.92rem' },
   meta: { color: 'var(--text-muted)', fontSize: '0.78rem', fontWeight: 600 },
   badgeOn: {

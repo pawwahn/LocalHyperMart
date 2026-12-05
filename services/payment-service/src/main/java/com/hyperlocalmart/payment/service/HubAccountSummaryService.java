@@ -245,9 +245,11 @@ public class HubAccountSummaryService {
     }
 
     private HubAccountSummaryResponse.MoneyMovement toPayoutMovement(SettlementResponse row) {
+        boolean allowance = row.getLines() != null && row.getLines().stream()
+                .anyMatch(l -> "HUB_ALLOWANCE".equalsIgnoreCase(l.getLineType()));
         return HubAccountSummaryResponse.MoneyMovement.builder()
                 .settlementId(row.getId())
-                .kind("COMMISSION")
+                .kind(allowance ? "HUB_ALLOWANCE" : "COMMISSION")
                 .status(row.getStatus() == null ? "" : row.getStatus().name())
                 .periodStart(row.getPeriodStart() == null ? null : row.getPeriodStart().toString())
                 .periodEnd(row.getPeriodEnd() == null ? null : row.getPeriodEnd().toString())

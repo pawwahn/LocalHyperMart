@@ -53,6 +53,14 @@ export async function permanentlyDisableAgent(token: string, agentId: string): P
   });
 }
 
+export async function resetAgentLoginPassword(token: string, agentId: string, password: string): Promise<void> {
+  await apiRequest(`/api/v1/delivery/agents/${agentId}/login-password`, {
+    method: 'PUT',
+    token,
+    body: { password: password.trim() },
+  });
+}
+
 export async function restoreAgent(token: string, agentId: string): Promise<AdminAgentVm> {
   return apiRequest<AdminAgentVm>(`/api/v1/delivery/agents/${agentId}/status`, {
     method: 'PATCH',

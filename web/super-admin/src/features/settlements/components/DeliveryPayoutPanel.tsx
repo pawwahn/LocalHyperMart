@@ -57,6 +57,14 @@ function isFranchiseSettlement(s: SettlementVm): boolean {
   });
 }
 
+function isHubAllowanceSettlement(s: SettlementVm): boolean {
+  return (s.lines ?? []).some((l) => (l.lineType ?? '').toUpperCase() === 'HUB_ALLOWANCE');
+}
+
+function hubPerOrderEnabled(model: string): boolean {
+  return model === 'PER_ORDER' || model === 'BOTH' || model.includes('PER_ORDER');
+}
+
 function periodOverlaps(s: SettlementVm, from: string, to: string): boolean {
   const start = s.periodStart ?? '';
   const end = s.periodEnd ?? '';
@@ -94,6 +102,7 @@ export function DeliveryPayoutPanel({
   const [periodType, setPeriodType] = useState<SettlementPeriodKind>(settlementPeriodKind('week'));
   const [items, setItems] = useState<DeliverySettlementCandidate[]>([]);
   const [franchise, setFranchise] = useState<DeliveryFranchiseDue | null>(null);
+  const [hubAllowance, setHubAllowance] = useState<DeliveryFranchiseDue | null>(null);
   const [model, setModel] = useState('PER_ORDER');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [history, setHistory] = useState<SettlementVm[]>([]);
@@ -105,7 +114,7 @@ export function DeliveryPayoutPanel({
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [confirmKind, setConfirmKind] = useState<'PER_ORDER' | 'FRANCHISE' | null>(null);
+  const [confirmKind, setConfirmKind] = useState<'PER_ORDER' | 'FRANCHISE' | 'HUB_ALLOWANCE' | null>(null);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderPage, setOrderPage] = useState(0);
   const [orderPageSize, setOrderPageSize] = useState(DEFAULT_ORDER_PAGE_SIZE);
@@ -116,6 +125,8 @@ export function DeliveryPayoutPanel({
   const [recordPageSize, setRecordPageSize] = useState(25);
   const [franchiseRecordPage, setFranchiseRecordPage] = useState(0);
   const [franchiseRecordPageSize, setFranchiseRecordPageSize] = useState(25);
+  const [allowanceRecordPage, setAllowanceRecordPage] = useState(0);
+  const [allowanceRecordPageSize, setAllowanceRecordPageSize] = useState(25);
   const [correctId, setCorrectId] = useState<string | null>(null);
   const [correctMethod, setCorrectMethod] = useState('UPI');
   const [correctRef, setCorrectRef] = useState('');
@@ -239,6 +250,7 @@ export function DeliveryPayoutPanel({
     if (!token || !townId || !payeeId) {
       setItems([]);
       setFranchise(null);
+      setHubAllowance(null);
       setSelected(new Set());
       setModel('PER_ORDER');
       return;
@@ -253,6 +265,7 @@ export function DeliveryPayoutPanel({
     const rows = data.items ?? [];
     setItems(rows);
     setFranchise(data.franchise ?? null);
+    setHubAllowance(data.hubAllowance ?? null);
     setModel(data.hubPayoutModel ?? 'PER_ORDER');
     setSelected(new Set(rows.filter((i) => !i.alreadySettled && !i.skipReason && Number(i.amount) > 0).map((i) => i.orderId)));
   }, [token, townId, payeeId, payeeType, from, to]);
@@ -337,7 +350,7 @@ export function DeliveryPayoutPanel({
     return true;
   }
 
-  function requestConfirm(kind: 'PER_ORDER' | 'FRANCHISE') {
+  function requestConfirm(kind: 'PER_ORDER' | 'FRANCHISE' | 'HUB_ALLOWANCE') {
     if (!transactionReference.trim()) {
       setError('Txn ref is required (UTR / UPI / cheque number)');
       return;
@@ -346,10 +359,11 @@ export function DeliveryPayoutPanel({
     setConfirmKind(kind);
   }
 
-  async function submit(kind: 'PER_ORDER' | 'FRANCHISE') {
+  async function submit(kind: 'PER_ORDER' | 'FRANCHISE' | 'HUB_ALLOWANCE') {
     if (!token || !townId || !payeeId || !requireTxn()) return;
     if (kind === 'PER_ORDER' && selected.size === 0) return;
     if (kind === 'FRANCHISE' && (!franchise?.enabled || franchise.alreadyCollected)) return;
+    if (kind === 'HUB_ALLOWANCE' && (!hubAllowance?.enabled || hubAllowance.alreadyCollected)) return;
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -359,9 +373,19 @@ export function DeliveryPayoutPanel({
         payeeType,
         payeeId,
         payeeName: payeeName || undefined,
-        periodStart: kind === 'FRANCHISE' ? franchise!.periodStart : from,
-        periodEnd: kind === 'FRANCHISE' ? franchise!.periodEnd : to,
-        periodType: kind === 'FRANCHISE' ? 'CUSTOM' : periodType,
+        periodStart:
+          kind === 'FRANCHISE'
+            ? franchise!.periodStart
+            : kind === 'HUB_ALLOWANCE'
+              ? hubAllowance!.periodStart
+              : from,
+        periodEnd:
+          kind === 'FRANCHISE'
+            ? franchise!.periodEnd
+            : kind === 'HUB_ALLOWANCE'
+              ? hubAllowance!.periodEnd
+              : to,
+        periodType: kind === 'PER_ORDER' ? periodType : 'CUSTOM',
         kind,
         orderIds: kind === 'PER_ORDER' ? Array.from(selected) : [],
         markPaid: true,
@@ -372,6 +396,8 @@ export function DeliveryPayoutPanel({
       const who = payeeName || (isHub ? 'hub' : 'agent');
       if (kind === 'FRANCHISE') {
         setSuccess(`Received ${formatMoney(created.netAmount)} franchise from ${who} · ${created.payoutMethod} · ref ${transactionReference.trim()}`);
+      } else if (kind === 'HUB_ALLOWANCE') {
+        setSuccess(`Paid ${formatMoney(created.netAmount)} fixed allowance to ${who} · ${created.payoutMethod} · ref ${transactionReference.trim()}`);
       } else {
         setSuccess(`Paid ${formatMoney(created.netAmount)} to ${who} · ${selected.size} order${selected.size === 1 ? '' : 's'} · ref ${transactionReference.trim()}`);
       }
@@ -397,8 +423,16 @@ export function DeliveryPayoutPanel({
     !franchise.alreadyCollected &&
     Number(franchise.amount) > 0 &&
     transactionReference.trim().length > 0;
+  const canPayAllowance =
+    !saving &&
+    !!townId &&
+    !!payeeId &&
+    !!hubAllowance?.enabled &&
+    !hubAllowance.alreadyCollected &&
+    Number(hubAllowance.amount) > 0 &&
+    transactionReference.trim().length > 0;
 
-  const showOrders = model === 'PER_ORDER' || model === 'BOTH' || !isHub;
+  const showOrders = !isHub || hubPerOrderEnabled(model);
   const showFranchise = isHub && !!franchise?.enabled;
   const hubRefreshCombined = codRefreshTick + refreshTick + hubPaymentRefreshTick;
 
@@ -409,8 +443,16 @@ export function DeliveryPayoutPanel({
     if (hubTab === 'hub-to-app') {
       return dated.filter((s) => isCollection(s) && !isFranchiseSettlement(s));
     }
-    return dated.filter((s) => !isCollection(s));
+    return dated.filter((s) => !isCollection(s) && !isHubAllowanceSettlement(s));
   }, [history, isHub, hubTab, from, to]);
+
+  const allowancePayouts = useMemo(
+    () =>
+      history.filter(
+        (s) => (s.direction ?? '').toUpperCase() === 'PAYOUT' && isHubAllowanceSettlement(s),
+      ),
+    [history],
+  );
 
   const franchiseCollections = useMemo(
     () =>
@@ -427,6 +469,10 @@ export function DeliveryPayoutPanel({
   useEffect(() => {
     setFranchiseRecordPage(0);
   }, [franchiseCollections.length, franchiseRecordPageSize, townId, payeeId]);
+
+  useEffect(() => {
+    setAllowanceRecordPage(0);
+  }, [allowancePayouts.length, allowanceRecordPageSize, townId, payeeId]);
 
   function settlementRowsTable(
     rows: SettlementVm[],
@@ -624,6 +670,16 @@ export function DeliveryPayoutPanel({
       setFranchiseRecordPage(0);
     },
   );
+  const allowanceRecordsTable = settlementRowsTable(
+    allowancePayouts,
+    allowanceRecordPage,
+    allowanceRecordPageSize,
+    setAllowanceRecordPage,
+    (size) => {
+      setAllowanceRecordPageSize(size);
+      setAllowanceRecordPage(0);
+    },
+  );
 
   const ordersTableCard = showOrders ? (
     <Card padding="sm" style={styles.cardPad}>
@@ -741,7 +797,9 @@ export function DeliveryPayoutPanel({
     </Card>
   ) : (
     <Card padding="sm" style={styles.cardPad}>
-      <p style={styles.muted}>Per-order pay is off for this town. Turn it on in Towns → Incentives, or collect franchise only.</p>
+      <p style={styles.muted}>
+        Per-order pay is off for this town. Turn it on in Towns → Pay rules, or pay the fixed hub allowance only.
+      </p>
     </Card>
   );
 
@@ -941,29 +999,45 @@ export function DeliveryPayoutPanel({
                 refreshTick={hubRefreshCombined}
                 onPaymentReviewed={() => setHubPaymentRefreshTick((t) => t + 1)}
                 franchise={franchise}
+                hubAllowance={hubAllowance}
                 selectedTotal={selectedTotal}
                 selectedCount={selected.size}
                 openCount={openItems.length}
                 loading={loading}
                 onMarkPaid={() => requestConfirm('PER_ORDER')}
                 onMarkFranchise={() => requestConfirm('FRANCHISE')}
+                onMarkAllowance={() => requestConfirm('HUB_ALLOWANCE')}
                 canPayOrders={canPayOrders}
                 canCollectFranchise={canCollectFranchise}
+                canPayAllowance={canPayAllowance}
                 saving={saving}
                 payOrdersHint={hubPayOrdersHint}
                 payoutTxnFields={hubPayoutTxnFields}
                 commissionSection={ordersTableCard}
                 payoutRecords={
-                  <SettlementAuditSection
-                    historyCount={auditHistory.length}
-                    historyTabLabel="KK → Hub payouts"
-                    historyHint="Commission paid to hub (not franchise/COD)."
-                    historyEmpty="No commission payouts to hub in this range."
-                    changeLog={{ ...changeLog, townId: townId || changeLog.townId }}
-                    historyContent={hubRecordsTable}
-                  />
+                  <>
+                    <SettlementAuditSection
+                      historyCount={auditHistory.length}
+                      historyTabLabel="KK → Hub payouts"
+                      historyHint="Per-order commission (not fixed allowance / franchise / COD)."
+                      historyEmpty="No commission payouts to hub in this range."
+                      changeLog={{ ...changeLog, townId: townId || changeLog.townId }}
+                      historyContent={hubRecordsTable}
+                    />
+                    {allowancePayouts.length > 0 ? (
+                      <SettlementAuditSection
+                        collapsible={false}
+                        historyCount={allowancePayouts.length}
+                        historyTabLabel="Fixed allowances"
+                        historyHint="Periodic allowance paid to hub."
+                        historyEmpty="No fixed allowance payouts yet."
+                        changeLog={{ ...changeLog, townId: townId || changeLog.townId }}
+                        historyContent={allowanceRecordsTable}
+                      />
+                    ) : null}
+                  </>
                 }
-                payoutRecordCount={auditHistory.length}
+                payoutRecordCount={auditHistory.length + allowancePayouts.length}
                 completedOrderCount={items.length}
                 onSubTabChange={setHubPaysTab}
                 recordsSection={
@@ -1109,6 +1183,19 @@ export function DeliveryPayoutPanel({
           if (!saving) setConfirmKind(null);
         }}
         onConfirm={() => void submit('FRANCHISE')}
+      />
+      <ConfirmDialog
+        open={confirmKind === 'HUB_ALLOWANCE'}
+        title="Confirm hub allowance payout?"
+        description={`Pay ${formatMoney(hubAllowance?.amount)} to ${payeeName || 'hub'} (${hubAllowance?.label ?? 'allowance period'}).\n\n${payoutMethod} · ref ${transactionReference.trim()}\n\nThis cannot be undone from here. Check amount and reference first.`}
+        confirmLabel="Yes, mark paid"
+        cancelLabel="Cancel"
+        danger={false}
+        busy={saving}
+        onClose={() => {
+          if (!saving) setConfirmKind(null);
+        }}
+        onConfirm={() => void submit('HUB_ALLOWANCE')}
       />
 
       {isHub ? null : (

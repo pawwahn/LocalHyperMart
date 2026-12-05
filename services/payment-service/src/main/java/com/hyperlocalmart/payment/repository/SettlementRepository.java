@@ -75,6 +75,54 @@ public interface SettlementRepository extends JpaRepository<Settlement, UUID> {
             @Param("to") LocalDate to,
             @Param("statuses") List<SettlementStatus> statuses);
 
+    @Query("""
+            SELECT s FROM Settlement s
+            JOIN s.lineItems l
+            WHERE s.payeeType = :payeeType
+              AND s.payeeId = :payeeId
+              AND s.direction = com.hyperlocalmart.payment.entity.SettlementDirection.PAYOUT
+              AND s.status IN :statuses
+              AND l.lineType = 'HUB_ALLOWANCE'
+              AND s.periodStart = :periodStart
+              AND s.periodEnd = :periodEnd
+            """)
+    List<Settlement> findHubAllowancePayouts(
+            @Param("payeeType") SettlementPayeeType payeeType,
+            @Param("payeeId") UUID payeeId,
+            @Param("periodStart") LocalDate periodStart,
+            @Param("periodEnd") LocalDate periodEnd,
+            @Param("statuses") List<SettlementStatus> statuses);
+
+    @Query("""
+            SELECT s FROM Settlement s
+            JOIN s.lineItems l
+            WHERE s.payeeType = :payeeType
+              AND s.payeeId = :payeeId
+              AND s.direction = com.hyperlocalmart.payment.entity.SettlementDirection.PAYOUT
+              AND s.status IN :statuses
+              AND l.lineType = 'HUB_ALLOWANCE'
+            """)
+    List<Settlement> findAnyHubAllowancePayouts(
+            @Param("payeeType") SettlementPayeeType payeeType,
+            @Param("payeeId") UUID payeeId,
+            @Param("statuses") List<SettlementStatus> statuses);
+
+    @Query("""
+            SELECT DISTINCT s.payeeId, s.periodStart
+            FROM Settlement s
+            JOIN s.lineItems l
+            WHERE s.payeeType = com.hyperlocalmart.payment.entity.SettlementPayeeType.HUB
+              AND s.direction = com.hyperlocalmart.payment.entity.SettlementDirection.PAYOUT
+              AND s.status IN :statuses
+              AND l.lineType = 'HUB_ALLOWANCE'
+              AND s.periodStart >= :from
+              AND s.periodStart <= :to
+            """)
+    List<Object[]> findHubAllowancePeriodStarts(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("statuses") List<SettlementStatus> statuses);
+
     @Query("SELECT DISTINCT s FROM Settlement s LEFT JOIN FETCH s.lineItems WHERE s.id = :id")
     Optional<Settlement> findDetailedById(@Param("id") UUID id);
 

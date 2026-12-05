@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
 import type { AgentDto } from '../api/hubApi';
 
 type Props = {
@@ -72,7 +73,12 @@ export function AgentPickDialog({
         <p style={styles.description}>{description}</p>
 
         {options.length === 0 ? (
-          <p style={styles.empty}>No delivery agents available right now.</p>
+          <p style={styles.empty}>
+            This hub has no delivery agents yet. Shop riders cannot take hub trips.{' '}
+            <Link to="/hub/boys" style={styles.emptyLink} onClick={onClose}>
+              Add a delivery agent
+            </Link>
+          </p>
         ) : (
           <div style={styles.list} role="listbox" aria-label="Delivery agents">
             {options.map((agent) => {
@@ -156,6 +162,7 @@ const styles: Record<string, CSSProperties> = {
     color: 'var(--text-muted)',
     fontWeight: 700,
   },
+  emptyLink: { color: 'var(--accent)', fontWeight: 800 },
   list: { display: 'grid', gap: '0.5rem' },
   agent: {
     textAlign: 'left',

@@ -53,6 +53,7 @@ final class DeliveryPayoutAuditFormat {
         diffSlabs(partyLabel, asMap(before.get("slabs")), asMap(after.get("slabs")), lines);
         if ("Hub".equals(partyLabel)) {
             diffFranchise(asMap(before.get("franchise")), asMap(after.get("franchise")), lines);
+            diffHubAllowance(asMap(before.get("hubAllowance")), asMap(after.get("hubAllowance")), lines);
         }
     }
 
@@ -155,6 +156,19 @@ final class DeliveryPayoutAuditFormat {
         diffMoneyLine(lines, "Hub franchise ₹", before.get("amount"), after.get("amount"));
         diffPlainLine(lines, "Hub franchise cadence", before.get("cadence"), after.get("cadence"));
         diffPlainLine(lines, "Hub franchise billing start", before.get("effectiveFrom"), after.get("effectiveFrom"));
+    }
+
+    private static void diffHubAllowance(Map<String, Object> before, Map<String, Object> after, List<String> lines) {
+        if (!Objects.equals(before.get("enabled"), after.get("enabled"))) {
+            lines.add(
+                    "We pay hub (fixed): "
+                            + onOff(before.get("enabled"))
+                            + " → "
+                            + onOff(after.get("enabled")));
+        }
+        diffMoneyLine(lines, "We pay hub ₹", before.get("amount"), after.get("amount"));
+        diffPlainLine(lines, "Hub allowance cadence", before.get("cadence"), after.get("cadence"));
+        diffPlainLine(lines, "Hub allowance billing start", before.get("effectiveFrom"), after.get("effectiveFrom"));
     }
 
     private static void diffMoneyLine(List<String> lines, String label, Object before, Object after) {

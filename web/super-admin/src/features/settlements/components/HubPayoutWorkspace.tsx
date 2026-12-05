@@ -46,14 +46,17 @@ type Props = {
   refreshTick: number;
   onPaymentReviewed: () => void;
   franchise: DeliveryFranchiseDue | null;
+  hubAllowance: DeliveryFranchiseDue | null;
   selectedTotal: number;
   selectedCount: number;
   openCount: number;
   loading: boolean;
   onMarkPaid: () => void;
   onMarkFranchise: () => void;
+  onMarkAllowance: () => void;
   canPayOrders: boolean;
   canCollectFranchise: boolean;
+  canPayAllowance: boolean;
   saving: boolean;
   payOrdersHint?: string | null;
   payoutTxnFields?: ReactNode;
@@ -80,14 +83,17 @@ export function HubPayoutWorkspace({
   refreshTick,
   onPaymentReviewed,
   franchise,
+  hubAllowance,
   selectedTotal,
   selectedCount,
   openCount,
   loading: _loading,
   onMarkPaid,
   onMarkFranchise: _onMarkFranchise,
+  onMarkAllowance,
   canPayOrders,
   canCollectFranchise: _canCollectFranchise,
+  canPayAllowance,
   saving,
   payOrdersHint,
   payoutTxnFields,
@@ -184,8 +190,8 @@ export function HubPayoutWorkspace({
         <div style={styles.panel}>
           <Card padding="sm" style={styles.scopeCardApp}>
             <SettlementScopeHeader
-              title="Delivery commission only"
-              description="Pay the hub for completed trips in the date range above. Franchise and COD are on the other tab."
+              title="KoyaKart → hub"
+              description="Fixed allowance (if enrolled) and per-order commission for the date range. Franchise and COD are on the other tab."
             />
             <SettlementPayStrip
               amountLabel="Selected to pay"
@@ -204,6 +210,42 @@ export function HubPayoutWorkspace({
               hint={payOrdersHint}
             />
           </Card>
+          {hubAllowance?.enabled ? (
+            <Card padding="sm" style={styles.scopeCardApp}>
+              <div style={styles.tableHead}>
+                <h3 style={styles.allowanceTitle}>Fixed allowance to hub</h3>
+                <span style={hubAllowance.alreadyCollected ? styles.franchiseOk : styles.franchiseDue}>
+                  {hubAllowance.alreadyCollected ? 'Paid' : 'Due'}
+                </span>
+              </div>
+              <p style={styles.allowanceMuted}>
+                {hubAllowance.label} · window uses the billing period of the To date
+                {hubAllowance.cadence === 'LIFETIME' ? ' · once ever' : ''}.
+              </p>
+              <SettlementPayStrip
+                amountLabel="Allowance"
+                amount={formatMoney(hubAllowance.amount)}
+                amountMeta={hubAllowance.alreadyCollected ? 'Already paid for this period' : 'Pay once per period'}
+                txnFields={payoutTxnFields}
+                action={
+                  <Button
+                    size="sm"
+                    disabled={!canPayAllowance || saving || hubAllowance.alreadyCollected}
+                    onClick={onMarkAllowance}
+                  >
+                    {saving ? 'Saving…' : `Mark paid · ${formatMoney(hubAllowance.amount)}`}
+                  </Button>
+                }
+                hint={
+                  hubAllowance.alreadyCollected
+                    ? 'This period is already on record.'
+                    : !canPayAllowance
+                      ? 'Enter Txn ref above to enable Mark paid'
+                      : null
+                }
+              />
+            </Card>
+          ) : null}
           <nav style={styles.subTabs} role="tablist" aria-label="Hub payout work">
             <button
               type="button"
@@ -544,6 +586,9 @@ const styles: Record<string, CSSProperties> = {
   scopeHero: { display: 'grid', gap: '0.12rem' },
   scopeLabel: { fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)' },
   scopeAmount: { fontSize: '1.35rem', fontWeight: 900, fontVariantNumeric: 'tabular-nums' },
+  tableHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' },
+  allowanceTitle: { margin: 0, fontSize: '0.88rem', fontWeight: 800 },
+  allowanceMuted: { margin: '0 0 0.35rem', fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.35 },
   franchiseOk: {
     padding: '0.45rem 0.5rem',
     borderRadius: 10,

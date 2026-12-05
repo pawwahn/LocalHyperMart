@@ -6,6 +6,7 @@ import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import {
   GOVT_ID_OPTIONS,
   deleteHub,
+  resetHubLoginPassword,
   updateHub,
   type AdminHubVm,
   type GovtIdType,
@@ -39,6 +40,10 @@ export function HubDetailDialog({
   const [panel, setPanel] = useState<'edit' | 'log'>('edit');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [historyTick, setHistoryTick] = useState(0);
@@ -57,7 +62,7 @@ export function HubDetailDialog({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key === 'Escape' && !busy && !resetOpen && !confirmDelete) onClose();
     }
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -66,7 +71,29 @@ export function HubDetailDialog({
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [busy, onClose]);
+  }, [busy, confirmDelete, onClose, resetOpen]);
+
+  async function onResetPassword() {
+    const next = resetPassword.trim();
+    if (next.length < 8) {
+      setResetError('Password must be at least 8 characters');
+      return;
+    }
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      await resetHubLoginPassword(token, hub.hubId, next);
+      setResetOpen(false);
+      setResetPassword('');
+      setSavedNotice(`Hub portal password updated for ${hub.name}. Share it once.`);
+      setError(null);
+      setHistoryTick((n) => n + 1);
+    } catch (err) {
+      setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not reset password');
+    } finally {
+      setResetBusy(false);
+    }
+  }
 
   async function onSave() {
     if (!/^[6-9]\d{9}$/.test(phone.trim())) {
@@ -314,6 +341,20 @@ export function HubDetailDialog({
                 <span />
               )}
               <div style={styles.footerActions}>
+                {!readOnly ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy || resetBusy}
+                    onClick={() => {
+                      setResetPassword('');
+                      setResetError(null);
+                      setResetOpen(true);
+                    }}
+                  >
+                    Reset login
+                  </Button>
+                ) : null}
                 <Button variant="ghost" disabled={busy} onClick={onClose}>
                   Close
                 </Button>
@@ -348,6 +389,39 @@ export function HubDetailDialog({
         onConfirm={() => void onConfirmDelete()}
         onClose={() => {
           if (!busy) setConfirmDelete(false);
+        }}
+      />
+      <ConfirmDialog
+        open={resetOpen}
+        title="Reset hub login?"
+        description={
+          <div style={{ display: 'grid', gap: '0.4rem' }}>
+            <p style={{ margin: 0 }}>
+              New password for the hub admin login (<strong>{hub.name}</strong>).
+            </p>
+            {resetError ? <Banner tone="danger">{resetError}</Banner> : null}
+            <TextField
+              label="New password"
+              type="password"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              autoComplete="new-password"
+              disabled={resetBusy}
+            />
+          </div>
+        }
+        confirmLabel="Update password"
+        cancelLabel="Cancel"
+        danger={false}
+        busy={resetBusy}
+        confirmDisabled={resetPassword.trim().length < 8}
+        onConfirm={() => void onResetPassword()}
+        onClose={() => {
+          if (!resetBusy) {
+            setResetOpen(false);
+            setResetPassword('');
+            setResetError(null);
+          }
         }}
       />
     </div>,

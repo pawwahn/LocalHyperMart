@@ -35,11 +35,19 @@ import { BuyerAlertsProvider } from '@/features/shop/hooks/useBuyerAlerts';
 import { ScratchCardHost } from '@/features/shop/components/ScratchCardHost';
 import { NativeAppBridge } from '@hlm-native';
 import { BuyerPushBridge } from '@/shared/native/BuyerPushBridge';
-
-const BUYER_TAB_ROOTS = ['/shop', '/categories', '/cart', '/wallet', '/more'] as const;
 import { CookieNotice, LegalDocumentPage, OpenSourceNoticesPage } from '@hlm-legal';
 import { PrivacyDataPage } from '@/features/shop/pages/PrivacyDataPage';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+
+const BUYER_TAB_ROOTS = ['/shop', '/categories', '/cart', '/wallet', '/more'] as const;
+
+/** Buyer catch-all must not swallow /hub /vendor /admin when nginx misses the slash. */
+function PortalPathRedirect({ to }: { to: string }) {
+  useEffect(() => {
+    window.location.replace(to);
+  }, [to]);
+  return null;
+}
 
 /** Shared default theme until login; then personal preference from this browser. */
 function AuthBoundTheme({ children }: { children: ReactNode }) {
@@ -98,6 +106,9 @@ export function AppRouter() {
                     <Route path="/invite" element={<InviteFriendsPage />} />
                     <Route path="/privacy" element={<PrivacyDataPage />} />
                   </Route>
+                  <Route path="/hub" element={<PortalPathRedirect to="/hub/" />} />
+                  <Route path="/vendor" element={<PortalPathRedirect to="/vendor/" />} />
+                  <Route path="/admin" element={<PortalPathRedirect to="/admin/" />} />
                   <Route path="*" element={<Navigate to="/shop" replace />} />
                   </Routes>
                   <ScratchCardHost />

@@ -20,6 +20,7 @@ public class DeliverySettlementCandidateView {
     String to;
     String hubPayoutModel;
     FranchiseDue franchise;
+    FranchiseDue hubAllowance;
     @Builder.Default
     List<Item> items = new ArrayList<>();
 

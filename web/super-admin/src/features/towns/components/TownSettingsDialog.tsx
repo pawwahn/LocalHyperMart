@@ -559,10 +559,13 @@ export function TownSettingsDialog({
   const panelClass = [
     'town-settings-panel',
     section === 'hub-pay' ? 'town-settings-panel--hub-pay' : '',
+    section === 'vendor-delivery' ? 'town-settings-panel--vendor-delivery' : '',
     embedded ? 'town-settings-panel--page' : '',
   ]
     .filter(Boolean)
     .join(' ');
+
+  const embeddedFormSection = section === 'vendor-delivery' || section === 'hub-pay';
 
   const settingsPanel = (
       <div
@@ -637,6 +640,60 @@ export function TownSettingsDialog({
                   />
                 ) : null}
               </div>
+            ) : embeddedFormSection ? (
+              <div style={styles.mainHeadWithActions}>
+                <h3 style={styles.mainTitle}>{sectionHeading}</h3>
+                <div style={styles.mainHeadActions}>
+                  {section === 'vendor-delivery' &&
+                  !vendorDeliveryUi.loading &&
+                  !vendorDeliveryUi.editing ? (
+                    <Button disabled={readOnly} onClick={() => vendorDeliveryRef.current?.startEdit()}>
+                      Edit
+                    </Button>
+                  ) : null}
+                  {section === 'vendor-delivery' &&
+                  vendorDeliveryUi.editing &&
+                  !vendorDeliveryUi.loading ? (
+                    <>
+                      <Button
+                        variant="ghost"
+                        disabled={vendorDeliveryUi.busy}
+                        onClick={() => vendorDeliveryRef.current?.cancel()}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        disabled={vendorDeliveryUi.busy || readOnly}
+                        onClick={() => vendorDeliveryRef.current?.save()}
+                      >
+                        {vendorDeliveryUi.busy ? 'Saving…' : 'Save'}
+                      </Button>
+                    </>
+                  ) : null}
+                  {section === 'hub-pay' &&
+                  !hubPayUi.loading &&
+                  hubPayUi.panel === 'edit' &&
+                  !hubPayUi.editing ? (
+                    <Button disabled={readOnly} onClick={() => hubPayRef.current?.startEdit()}>
+                      Edit
+                    </Button>
+                  ) : null}
+                  {section === 'hub-pay' && !hubPayUi.loading && hubPayUi.editing ? (
+                    <>
+                      <Button
+                        variant="ghost"
+                        disabled={hubPayUi.busy}
+                        onClick={() => hubPayRef.current?.cancel()}
+                      >
+                        Cancel
+                      </Button>
+                      <Button disabled={hubPayUi.busy || readOnly} onClick={() => hubPayRef.current?.save()}>
+                        {hubPayUi.busy ? 'Saving…' : 'Save'}
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
             ) : (
               <div style={styles.mainHeadCompact}>
                 <h3 style={styles.mainTitle}>{sectionHeading}</h3>
@@ -647,7 +704,9 @@ export function TownSettingsDialog({
 
             <div
               ref={bodyRef}
-              className={`town-settings-scroll${section === 'hub-pay' ? ' town-settings-scroll--hub-pay' : ''}`}
+              className={`town-settings-scroll${
+                section === 'hub-pay' || section === 'vendor-delivery' ? ' town-settings-scroll--embedded-form' : ''
+              }`}
             >
         {isConfigSection && !loading && section === 'shop' ? (
           <section style={cardStyle}>
@@ -1351,6 +1410,7 @@ export function TownSettingsDialog({
           <TownVendorAgentDeliveryDialog
             ref={vendorDeliveryRef}
             embedded
+            readOnly={readOnly}
             town={town}
             token={token}
             onClose={onClose}
@@ -1432,50 +1492,6 @@ export function TownSettingsDialog({
                   <Button disabled={busy || readOnly} onClick={() => void onSave()}>
                     {busy ? 'Saving…' : section === 'services' ? 'Save services' : 'Save checkout settings'}
                   </Button>
-                ) : null}
-                {section === 'vendor-delivery' &&
-                !vendorDeliveryUi.loading &&
-                !vendorDeliveryUi.editing ? (
-                  <Button disabled={readOnly} onClick={() => vendorDeliveryRef.current?.startEdit()}>Edit</Button>
-                ) : null}
-                {section === 'vendor-delivery' &&
-                vendorDeliveryUi.editing &&
-                !vendorDeliveryUi.loading ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      disabled={vendorDeliveryUi.busy}
-                      onClick={() => vendorDeliveryRef.current?.cancel()}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      disabled={vendorDeliveryUi.busy || readOnly}
-                      onClick={() => vendorDeliveryRef.current?.save()}
-                    >
-                      {vendorDeliveryUi.busy ? 'Saving…' : 'Save'}
-                    </Button>
-                  </>
-                ) : null}
-                {section === 'hub-pay' &&
-                !hubPayUi.loading &&
-                hubPayUi.panel === 'edit' &&
-                !hubPayUi.editing ? (
-                  <Button disabled={readOnly} onClick={() => hubPayRef.current?.startEdit()}>Edit</Button>
-                ) : null}
-                {section === 'hub-pay' && !hubPayUi.loading && hubPayUi.editing ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      disabled={hubPayUi.busy}
-                      onClick={() => hubPayRef.current?.cancel()}
-                    >
-                      Cancel
-                    </Button>
-                    <Button disabled={hubPayUi.busy || readOnly} onClick={() => hubPayRef.current?.save()}>
-                      {hubPayUi.busy ? 'Saving…' : 'Save'}
-                    </Button>
-                  </>
                 ) : null}
                 <Button
                   variant="ghost"
@@ -1614,13 +1630,18 @@ const PANEL_CSS = `
     overflow: auto;
     padding: 0 0.65rem 0.65rem;
   }
-  .town-settings-scroll--hub-pay {
+  .town-settings-scroll--embedded-form {
     flex: 0 0 auto;
     overflow: visible;
     min-height: auto;
   }
-  .town-settings-panel--hub-pay .town-settings-main {
+  .town-settings-panel--hub-pay .town-settings-main,
+  .town-settings-panel--vendor-delivery .town-settings-main {
     overflow: visible;
+  }
+  .town-settings-panel--page.town-settings-panel--hub-pay .town-settings-layout,
+  .town-settings-panel--page.town-settings-panel--vendor-delivery .town-settings-layout {
+    min-height: auto;
   }
   .town-settings-panel input[type='color'] {
     width: 28px;
@@ -1714,6 +1735,23 @@ const styles: Record<string, CSSProperties> = {
     padding: '0.55rem 0.65rem 0.25rem',
     borderBottom: '1px solid var(--border)',
     flexShrink: 0,
+  },
+  mainHeadWithActions: {
+    padding: '0.55rem 0.65rem 0.4rem',
+    borderBottom: '1px solid var(--border)',
+    flexShrink: 0,
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.45rem 0.65rem',
+  },
+  mainHeadActions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '0.4rem',
+    alignItems: 'center',
+    marginLeft: 'auto',
   },
   mainTitle: {
     margin: 0,

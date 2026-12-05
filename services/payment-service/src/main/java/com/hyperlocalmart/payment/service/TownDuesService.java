@@ -200,6 +200,7 @@ public class TownDuesService {
         drafts.addAll(openHubBills(from, to));
         drafts.addAll(openSettlements(from, to));
         drafts.addAll(unbilledFranchise(from, to));
+        drafts.addAll(unbilledHubAllowance(from, to));
         return drafts;
     }
 
@@ -371,9 +372,13 @@ public class TownDuesService {
             String what;
             if (!collection) {
                 action = "PAY";
+                boolean hubAllowance = row.getPayeeType() == SettlementPayeeType.HUB
+                        && row.getLineItems() != null
+                        && row.getLineItems().stream()
+                                .anyMatch(line -> "HUB_ALLOWANCE".equalsIgnoreCase(line.getLineType()));
                 what = switch (row.getPayeeType()) {
                     case VENDOR -> "Vendor goods payout";
-                    case HUB -> "Hub commission payout";
+                    case HUB -> hubAllowance ? "Hub fixed allowance payout" : "Hub commission payout";
                     case AGENT -> "Delivery agent payout";
                     case HIRE_DRIVER -> "Driver trip fee payout";
                 };
@@ -500,6 +505,98 @@ public class TownDuesService {
             }
         }
         return out;
+    }
+
+    private List<Draft> unbilledHubAllowance(LocalDate from, LocalDate to) {
+        List<YearMonth> months = franchiseMonths(from, to);
+        if (months.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<UUID>> hubsByTown = new HashMap<>();
+        for (Object[] row : closeLineRepository.distinctHubTowns()) {
+            UUID townId = uuid(row[0]);
+            UUID hubId = uuid(row[1]);
+            if (townId == null || hubId == null) {
+                continue;
+            }
+            hubsByTown.computeIfAbsent(townId, k -> new ArrayList<>());
+            if (!hubsByTown.get(townId).contains(hubId)) {
+                hubsByTown.get(townId).add(hubId);
+            }
+        }
+        Set<String> paid = paidHubAllowanceKeys(months);
+        List<Draft> out = new ArrayList<>();
+        for (Map.Entry<UUID, List<UUID>> entry : hubsByTown.entrySet()) {
+            TownClient.DeliveryPayoutConfig config;
+            try {
+                config = townClient.deliveryPayoutConfig(entry.getKey());
+            } catch (RuntimeException ex) {
+                log.warn("Hub allowance terms unavailable for town {}", entry.getKey());
+                continue;
+            }
+            TownClient.DeliveryPayoutConfig.Franchise allowance = config == null || config.hub() == null
+                    ? null
+                    : config.hub().hubAllowance();
+            if (allowance == null || !allowance.enabled() || allowance.amount() == null
+                    || allowance.amount().signum() <= 0) {
+                continue;
+            }
+            LocalDate billingStart = parseDate(allowance.effectiveFrom());
+            if (billingStart == null) {
+                continue;
+            }
+            YearMonth startMonth = YearMonth.from(billingStart);
+            for (UUID hubId : entry.getValue()) {
+                for (YearMonth month : months) {
+                    if (month.isBefore(startMonth)) {
+                        continue;
+                    }
+                    LocalDate start = month.atDay(1);
+                    LocalDate end = month.atEndOfMonth();
+                    if (paid.contains(hubId + "|" + start)) {
+                        continue;
+                    }
+                    out.add(new Draft(
+                            entry.getKey(),
+                            "HUB",
+                            hubId,
+                            null,
+                            "PAY",
+                            "Hub allowance " + month.format(MONTH) + " — pay the hub",
+                            start,
+                            end,
+                            money(allowance.amount()),
+                            1,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null));
+                }
+            }
+        }
+        return out;
+    }
+
+    private Set<String> paidHubAllowanceKeys(List<YearMonth> months) {
+        LocalDate from = months.get(0).atDay(1);
+        LocalDate to = months.get(months.size() - 1).atEndOfMonth();
+        Set<String> keys = new HashSet<>();
+        for (Object[] row : settlementRepository.findHubAllowancePeriodStarts(from, to, FRANCHISE_SETTLED)) {
+            addFranchiseKey(keys, uuid(row[0]), date(row[1]));
+        }
+        return keys;
     }
 
     private Set<String> billedFranchiseKeys(List<YearMonth> months) {

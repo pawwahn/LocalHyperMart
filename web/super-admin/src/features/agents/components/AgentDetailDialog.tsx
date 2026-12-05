@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, ConfirmDialog, TextField } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import {
   listAgentAssignments,
   listAgentRatings,
+  resetAgentLoginPassword,
   type AdminAgentVm,
   type AgentAssignmentVm,
   type AgentRatingListVm,
@@ -18,6 +19,7 @@ type Props = {
   townLabel: string;
   token: string;
   busy?: boolean;
+  canResetPassword?: boolean;
   onClose: () => void;
   onDisable: () => void;
   onRestore: () => void;
@@ -97,6 +99,7 @@ export function AgentDetailDialog({
   townLabel,
   token,
   busy,
+  canResetPassword = false,
   onClose,
   onDisable,
   onRestore,
@@ -117,6 +120,31 @@ export function AgentDetailDialog({
   const [ratingsLoading, setRatingsLoading] = useState(false);
   const [ratingsError, setRatingsError] = useState<string | null>(null);
   const [ratingsPage, setRatingsPage] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+
+  async function onResetPassword() {
+    const next = resetPassword.trim();
+    if (next.length < 8) {
+      setResetError('Password must be at least 8 characters');
+      return;
+    }
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      await resetAgentLoginPassword(token, agent.agentId, next);
+      setResetOpen(false);
+      setResetPassword('');
+      setNotice(`Portal password updated for ${agent.phone}. Share it once.`);
+    } catch (err) {
+      setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not reset password');
+    } finally {
+      setResetBusy(false);
+    }
+  }
 
   const fromIso = useMemo(() => parseYmd(fromYmd).toISOString(), [fromYmd]);
 
@@ -307,6 +335,7 @@ export function AgentDetailDialog({
         </div>
 
         <div style={styles.body}>
+        {notice ? <Banner tone="success">{notice}</Banner> : null}
         {error && panel === 'deliveries' ? <Banner tone="danger">{error}</Banner> : null}
 
         {panel === 'deliveries' ? (
@@ -501,6 +530,20 @@ export function AgentDetailDialog({
         </div>
 
         <div style={styles.footer}>
+          {canResetPassword ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy || resetBusy}
+              onClick={() => {
+                setResetPassword('');
+                setResetError(null);
+                setResetOpen(true);
+              }}
+            >
+              Reset login
+            </Button>
+          ) : null}
           {agent.status === 'DISABLED' ? (
             <Button size="sm" disabled={busy} onClick={onRestore}>
               {busy ? '…' : 'Restore'}
@@ -515,6 +558,39 @@ export function AgentDetailDialog({
           </Button>
         </div>
       </div>
+      <ConfirmDialog
+        open={resetOpen}
+        title="Reset agent login?"
+        description={
+          <div style={{ display: 'grid', gap: '0.4rem' }}>
+            <p style={{ margin: 0 }}>
+              New password for <strong>{agent.phone}</strong> ({agent.name}).
+            </p>
+            {resetError ? <Banner tone="danger">{resetError}</Banner> : null}
+            <TextField
+              label="New password"
+              type="password"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              autoComplete="new-password"
+              disabled={resetBusy}
+            />
+          </div>
+        }
+        confirmLabel="Update password"
+        cancelLabel="Cancel"
+        danger={false}
+        busy={resetBusy}
+        confirmDisabled={resetPassword.trim().length < 8}
+        onConfirm={() => void onResetPassword()}
+        onClose={() => {
+          if (!resetBusy) {
+            setResetOpen(false);
+            setResetPassword('');
+            setResetError(null);
+          }
+        }}
+      />
     </div>,
     document.body,
   );
@@ -734,7 +810,7 @@ const styles: Record<string, CSSProperties> = {
   avgStars: { fontWeight: 800, fontSize: '1.2rem', color: '#92400E', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' },
   rateStarsCell: { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' },
   log: { display: 'grid', gap: '0.45rem' },
-  footer: { display: 'flex', justifyContent: 'flex-end', gap: '0.4rem', flexWrap: 'wrap' },
+  footer: { display: 'flex', justifyContent: 'flex-end', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' },
   pillOn: {
     fontSize: '0.68rem',
     fontWeight: 800,

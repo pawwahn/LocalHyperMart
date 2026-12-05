@@ -82,6 +82,14 @@ export async function updateHub(token: string, hubId: string, input: UpdateHubIn
   });
 }
 
+export async function resetHubLoginPassword(token: string, hubId: string, password: string): Promise<void> {
+  await apiRequest(`/api/v1/delivery/admin/hubs/${hubId}/login-password`, {
+    method: 'PUT',
+    token,
+    body: { password: password.trim() },
+  });
+}
+
 export async function deleteHub(token: string, hubId: string): Promise<void> {
   await apiRequest(`/api/v1/delivery/admin/hubs/${hubId}`, {
     method: 'DELETE',

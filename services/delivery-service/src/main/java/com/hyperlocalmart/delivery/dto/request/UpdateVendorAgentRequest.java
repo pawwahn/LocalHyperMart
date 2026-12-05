@@ -33,4 +33,8 @@ public class UpdateVendorAgentRequest {
     private String labTitle;
 
     private Boolean collectionCapable;
+
+    /** Optional. When set, replaces the agent portal password. */
+    @Size(max = 72)
+    private String password;
 }

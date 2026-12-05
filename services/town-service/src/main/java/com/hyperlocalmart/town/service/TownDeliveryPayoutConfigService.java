@@ -78,6 +78,7 @@ public class TownDeliveryPayoutConfigService {
                 .map(row -> fromMap(row.getConfigValue()))
                 .orElseGet(this::defaultConfig);
         fillMissingHubFranchiseBillingStart(cfg);
+        fillMissingHubAllowanceBillingStart(cfg);
         return cfg;
     }
 
@@ -96,6 +97,7 @@ public class TownDeliveryPayoutConfigService {
         TownDeliveryPayoutConfigResponse before = get(townId);
         TownDeliveryPayoutConfigResponse normalized = normalizeFull(request);
         mergeFranchiseEffectiveFrom(before.getHub(), normalized.getHub());
+        mergeHubAllowanceEffectiveFrom(before.getHub(), normalized.getHub());
         save(townId, normalized);
         adminAuditService.record(
                 "town-incentives",
@@ -264,6 +266,11 @@ public class TownDeliveryPayoutConfigService {
                         .cadence("MONTHLY")
                         .amount(BigDecimal.ZERO)
                         .build())
+                .hubAllowance(FranchiseTerms.builder()
+                        .enabled(false)
+                        .cadence("MONTHLY")
+                        .amount(BigDecimal.ZERO)
+                        .build())
                 .build();
     }
 
@@ -307,6 +314,11 @@ public class TownDeliveryPayoutConfigService {
         } else {
             base.setFranchise(FranchiseTerms.builder().enabled(false).cadence("MONTHLY").amount(BigDecimal.ZERO).build());
         }
+        if ("Hub".equals(label) && in.getHubAllowance() != null) {
+            base.setHubAllowance(normalizeHubAllowance(in.getHubAllowance()));
+        } else {
+            base.setHubAllowance(FranchiseTerms.builder().enabled(false).cadence("MONTHLY").amount(BigDecimal.ZERO).build());
+        }
         return base;
     }
 
@@ -320,6 +332,20 @@ public class TownDeliveryPayoutConfigService {
                 .enabled(in.isEnabled())
                 .cadence(cadence)
                 .amount(money(in.getAmount(), "Hub franchise ₹"))
+                .effectiveFrom(effectiveFrom)
+                .build();
+    }
+
+    private FranchiseTerms normalizeHubAllowance(FranchiseTerms in) {
+        String cadence = in.getCadence() == null ? "MONTHLY" : in.getCadence().trim().toUpperCase();
+        if (!List.of("MONTHLY", "QUARTERLY", "YEARLY", "LIFETIME").contains(cadence)) {
+            cadence = "MONTHLY";
+        }
+        String effectiveFrom = normalizeFranchiseEffectiveFrom(in.getEffectiveFrom());
+        return FranchiseTerms.builder()
+                .enabled(in.isEnabled())
+                .cadence(cadence)
+                .amount(money(in.getAmount(), "Hub allowance ₹"))
                 .effectiveFrom(effectiveFrom)
                 .build();
     }
@@ -340,6 +366,22 @@ public class TownDeliveryPayoutConfigService {
         fr.setEffectiveFrom(defaultFranchiseEffectiveFrom());
     }
 
+    private void mergeHubAllowanceEffectiveFrom(PayoutPartyConfig before, PayoutPartyConfig after) {
+        if (after == null || after.getHubAllowance() == null || !after.getHubAllowance().isEnabled()) {
+            return;
+        }
+        FranchiseTerms allowance = after.getHubAllowance();
+        if (allowance.getEffectiveFrom() != null && !allowance.getEffectiveFrom().isBlank()) {
+            return;
+        }
+        FranchiseTerms prev = before != null ? before.getHubAllowance() : null;
+        if (prev != null && prev.isEnabled() && prev.getEffectiveFrom() != null && !prev.getEffectiveFrom().isBlank()) {
+            allowance.setEffectiveFrom(prev.getEffectiveFrom());
+            return;
+        }
+        allowance.setEffectiveFrom(defaultFranchiseEffectiveFrom());
+    }
+
     /** Hub franchise can be enabled in DB without billing start; APIs still need a month for payment-service. */
     private void fillMissingHubFranchiseBillingStart(TownDeliveryPayoutConfigResponse cfg) {
         if (cfg == null || cfg.getHub() == null) {
@@ -353,6 +395,20 @@ public class TownDeliveryPayoutConfigService {
             return;
         }
         fr.setEffectiveFrom(defaultFranchiseEffectiveFrom());
+    }
+
+    private void fillMissingHubAllowanceBillingStart(TownDeliveryPayoutConfigResponse cfg) {
+        if (cfg == null || cfg.getHub() == null) {
+            return;
+        }
+        FranchiseTerms allowance = cfg.getHub().getHubAllowance();
+        if (allowance == null || !allowance.isEnabled()) {
+            return;
+        }
+        if (allowance.getEffectiveFrom() != null && !allowance.getEffectiveFrom().isBlank()) {
+            return;
+        }
+        allowance.setEffectiveFrom(defaultFranchiseEffectiveFrom());
     }
 
     private static String defaultFranchiseEffectiveFrom() {
@@ -436,12 +492,12 @@ public class TownDeliveryPayoutConfigService {
     private Map<String, Object> toMap(TownDeliveryPayoutConfigResponse cfg) {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("townAdminCanEditAgentRates", cfg.isTownAdminCanEditAgentRates());
-        value.put("agent", partyMap(cfg.getAgent()));
-        value.put("hub", partyMap(cfg.getHub()));
+        value.put("agent", partyMap(cfg.getAgent(), false));
+        value.put("hub", partyMap(cfg.getHub(), true));
         return value;
     }
 
-    private Map<String, Object> partyMap(PayoutPartyConfig party) {
+    private Map<String, Object> partyMap(PayoutPartyConfig party, boolean hubParty) {
         PayoutPartyConfig p = party == null ? defaultParty() : party;
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("enabled", p.isEnabled());
@@ -482,6 +538,17 @@ public class TownDeliveryPayoutConfigService {
             franchise.put("effectiveFrom", f.getEffectiveFrom());
         }
         map.put("franchise", franchise);
+        if (hubParty) {
+            FranchiseTerms a = p.getHubAllowance() == null ? defaultParty().getHubAllowance() : p.getHubAllowance();
+            Map<String, Object> hubAllowance = new LinkedHashMap<>();
+            hubAllowance.put("enabled", a.isEnabled());
+            hubAllowance.put("cadence", a.getCadence() == null ? "MONTHLY" : a.getCadence());
+            hubAllowance.put("amount", a.getAmount() == null ? BigDecimal.ZERO : a.getAmount());
+            if (a.getEffectiveFrom() != null && !a.getEffectiveFrom().isBlank()) {
+                hubAllowance.put("effectiveFrom", a.getEffectiveFrom());
+            }
+            map.put("hubAllowance", hubAllowance);
+        }
         return map;
     }
 
@@ -557,6 +624,20 @@ public class TownDeliveryPayoutConfigService {
                     .enabled(asBool(fr.get("enabled"), false))
                     .cadence(cadence)
                     .amount(asMoney(fr.get("amount")))
+                    .effectiveFrom(effectiveFrom == null || effectiveFrom.isBlank() ? null : effectiveFrom)
+                    .build());
+        }
+        if (map.get("hubAllowance") instanceof Map<?, ?> allowanceRaw) {
+            Map<String, Object> ha = (Map<String, Object>) allowanceRaw;
+            String cadence = String.valueOf(ha.getOrDefault("cadence", "MONTHLY")).trim().toUpperCase();
+            if (!List.of("MONTHLY", "QUARTERLY", "YEARLY", "LIFETIME").contains(cadence)) {
+                cadence = "MONTHLY";
+            }
+            String effectiveFrom = ha.get("effectiveFrom") == null ? null : String.valueOf(ha.get("effectiveFrom")).trim();
+            party.setHubAllowance(FranchiseTerms.builder()
+                    .enabled(asBool(ha.get("enabled"), false))
+                    .cadence(cadence)
+                    .amount(asMoney(ha.get("amount")))
                     .effectiveFrom(effectiveFrom == null || effectiveFrom.isBlank() ? null : effectiveFrom)
                     .build());
         }

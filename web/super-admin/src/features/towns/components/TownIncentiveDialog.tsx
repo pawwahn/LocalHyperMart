@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/shared/api/http';
@@ -48,8 +49,6 @@ type Props = {
   onOpenChangeLog?: () => void;
 };
 
-type HubPlan = 'NONE' | 'FRANCHISE' | 'PER_ORDER' | 'BOTH';
-
 function money(n: number): string {
   return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
@@ -67,13 +66,11 @@ function cadenceWord(c: string): string {
   }
 }
 
-function hubPlanOf(party: PayoutPartyConfig): HubPlan {
-  const fee = Boolean(party.franchise?.enabled);
-  const perOrder = party.enabled && party.perOrder.enabled;
-  if (fee && perOrder) return 'BOTH';
-  if (fee) return 'FRANCHISE';
-  if (perOrder) return 'PER_ORDER';
-  return 'NONE';
+function syncHubEnabled(party: PayoutPartyConfig): PayoutPartyConfig {
+  const franchiseOn = Boolean(party.franchise?.enabled);
+  const allowanceOn = Boolean(party.hubAllowance?.enabled);
+  const perOrderOn = Boolean(party.perOrder?.enabled);
+  return { ...party, enabled: franchiseOn || allowanceOn || perOrderOn };
 }
 
 function offRetainers(party: PayoutPartyConfig): PayoutPartyConfig {
@@ -83,20 +80,6 @@ function offRetainers(party: PayoutPartyConfig): PayoutPartyConfig {
     perMonth: { ...party.perMonth, enabled: false },
     slabs: { ...party.slabs, enabled: false },
   };
-}
-
-function applyHubPlan(party: PayoutPartyConfig, plan: HubPlan): PayoutPartyConfig {
-  const franchiseOn = plan === 'FRANCHISE' || plan === 'BOTH';
-  const perOrderOn = plan === 'PER_ORDER' || plan === 'BOTH';
-  const prevFr = party.franchise ?? { cadence: 'MONTHLY' as const, amount: 0, enabled: false };
-  const effectiveFrom =
-    franchiseOn && !prevFr.enabled ? istMonthStartIso() : franchiseOn ? (prevFr.effectiveFrom ?? null) : null;
-  return offRetainers({
-    ...party,
-    enabled: plan !== 'NONE',
-    franchise: { ...prevFr, enabled: franchiseOn, effectiveFrom: franchiseOn ? effectiveFrom : null },
-    perOrder: { ...party.perOrder, enabled: perOrderOn },
-  });
 }
 
 function perOrderUnit(p: PerOrderIncentive): number {
@@ -116,21 +99,17 @@ function ensureHubFranchiseBillingStart(party: PayoutPartyConfig): PayoutPartyCo
   return { ...party, franchise: { ...fr, effectiveFrom: istMonthStartIso() } };
 }
 
-function withFranchiseBillingDefaults(cfg: TownPayoutConfig): TownPayoutConfig {
-  return { ...cfg, hub: ensureHubFranchiseBillingStart(cfg.hub) };
+function ensureHubAllowanceBillingStart(party: PayoutPartyConfig): PayoutPartyConfig {
+  const ha = party.hubAllowance;
+  if (!ha?.enabled) return party;
+  if (ha.effectiveFrom?.trim()) return party;
+  return { ...party, hubAllowance: { ...ha, effectiveFrom: istMonthStartIso() } };
 }
 
-function hubPlanLabel(plan: HubPlan): string {
-  switch (plan) {
-    case 'FRANCHISE':
-      return 'Hub pays us';
-    case 'PER_ORDER':
-      return 'We pay per order';
-    case 'BOTH':
-      return 'Both';
-    default:
-      return 'Off';
-  }
+function withHubBillingDefaults(cfg: TownPayoutConfig): TownPayoutConfig {
+  let hub = ensureHubFranchiseBillingStart(cfg.hub);
+  hub = ensureHubAllowanceBillingStart(hub);
+  return { ...cfg, hub };
 }
 
 function cadenceShort(c: string): string {
@@ -147,19 +126,23 @@ function cadenceShort(c: string): string {
 }
 
 function HubPayReadOnlyView({ cfg }: { cfg: TownPayoutConfig }) {
-  const hubPlan = hubPlanOf(cfg.hub);
   const fee = cfg.hub.franchise;
+  const allowance = cfg.hub.hubAllowance;
   const agentOn = cfg.agent.enabled && cfg.agent.perOrder.enabled;
+  const anyHubPay =
+    Boolean(fee?.enabled) || Boolean(allowance?.enabled) || (cfg.hub.perOrder.enabled);
 
   return (
     <div className="hub-pay-readonly" style={styles.readonlyGrid}>
       <section style={styles.card} className="hub-pay-card">
         <h3 style={styles.sectionTitle}>Hub</h3>
         <dl style={styles.viewList}>
-          <div style={styles.viewRow}>
-            <dt style={styles.viewLabel}>Model</dt>
-            <dd style={styles.viewValue}>{hubPlanLabel(hubPlan)}</dd>
-          </div>
+          {!anyHubPay ? (
+            <div style={styles.viewRow}>
+              <dt style={styles.viewLabel}>Model</dt>
+              <dd style={styles.viewValue}>Off</dd>
+            </div>
+          ) : null}
           {fee?.enabled ? (
             <>
               <div style={styles.viewRow}>
@@ -172,7 +155,19 @@ function HubPayReadOnlyView({ cfg }: { cfg: TownPayoutConfig }) {
               </div>
             </>
           ) : null}
-          {cfg.hub.enabled && cfg.hub.perOrder.enabled ? (
+          {allowance?.enabled ? (
+            <>
+              <div style={styles.viewRow}>
+                <dt style={styles.viewLabel}>How often we pay hub</dt>
+                <dd style={styles.viewValue}>{cadenceShort(allowance.cadence ?? 'MONTHLY')}</dd>
+              </div>
+              <div style={styles.viewRow}>
+                <dt style={styles.viewLabel}>We pay hub ₹</dt>
+                <dd style={styles.viewValue}>{money(allowance.amount)}</dd>
+              </div>
+            </>
+          ) : null}
+          {cfg.hub.perOrder.enabled ? (
             <>
               <div style={styles.viewRow}>
                 <dt style={styles.viewLabel}>To customer</dt>
@@ -251,7 +246,7 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
     void getTownPayoutConfig(token, town.id)
       .then((data) => {
         if (!cancelled) {
-          const normalized = withFranchiseBillingDefaults(data);
+          const normalized = withHubBillingDefaults(data);
           setCfg(normalized);
           baselineRef.current = clonePayoutConfig(normalized);
         }
@@ -311,12 +306,16 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
     const hubUnit = cfg.hub.enabled && cfg.hub.perOrder.enabled ? perOrderUnit(cfg.hub.perOrder) : 0;
     const agentUnit = cfg.agent.enabled && cfg.agent.perOrder.enabled ? perOrderUnit(cfg.agent.perOrder) : 0;
     const rent = cfg.hub.franchise?.enabled ? Math.max(0, cfg.hub.franchise.amount) : 0;
+    const allowance = cfg.hub.hubAllowance?.enabled ? Math.max(0, cfg.hub.hubAllowance.amount) : 0;
     return {
       rent,
+      allowance,
+      allowanceCadence: cfg.hub.hubAllowance?.cadence ?? 'MONTHLY',
       cadence: cfg.hub.franchise?.cadence ?? 'MONTHLY',
       hubUnit,
       agentUnit,
-      hubPay: n * hubUnit,
+      hubPay: n * hubUnit + allowance,
+      hubOrderPay: n * hubUnit,
       agentPay: n * agentUnit,
     };
   }, [cfg, n]);
@@ -330,9 +329,9 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
     setBusy(true);
     setError(null);
     try {
-      const payload = withFranchiseBillingDefaults({
+      const payload = withHubBillingDefaults({
         ...cfg,
-        hub: offRetainers(cfg.hub),
+        hub: syncHubEnabled(offRetainers(cfg.hub)),
         agent: offRetainers(cfg.agent),
       });
       await saveTownPayoutConfig(token, town.id, payload);
@@ -387,6 +386,23 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
         <style>{`
           @media (max-width: 640px) {
             .pay-row3, .pay-math-grid { grid-template-columns: 1fr 1fr !important; }
+            .hub-cadence-amount-row {
+              grid-template-columns: 1fr 1fr !important;
+            }
+          }
+          .hub-cadence-pill-row {
+            display: grid !important;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 3px;
+            flex-wrap: nowrap;
+          }
+          .hub-cadence-pill-row button {
+            padding: 0.2rem 0.15rem !important;
+            font-size: 0.64rem !important;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
           }
           .hub-pay-embedded-body .hub-pay-card {
             padding: 0.45rem 0.55rem;
@@ -394,11 +410,24 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
           .hub-pay-embedded-body .hub-pay-math {
             padding: 0.45rem 0.55rem;
           }
+          .hub-pay-rules-grid {
+            display: grid;
+            gap: 0.4rem;
+            grid-template-columns: 1fr;
+          }
+          @media (min-width: 640px) {
+            .hub-pay-rules-grid {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .hub-pay-rule--wide {
+              grid-column: 1 / -1;
+            }
+          }
           @media (min-width: 720px) {
             .hub-pay-embedded-grid {
               display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 0.4rem;
+              grid-template-columns: minmax(0, 1.15fr) minmax(12rem, 0.85fr);
+              gap: 0.45rem;
               align-items: start;
             }
             .hub-pay-embedded-grid .hub-pay-math {
@@ -409,6 +438,10 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
               display: grid;
               grid-template-columns: 1fr 1fr;
               gap: 0.4rem;
+            }
+            .hub-pay-card--agent {
+              position: sticky;
+              top: 0;
             }
           }
         `}</style>
@@ -526,9 +559,21 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
                       </strong>
                     </div>
                     <div>
-                      <span style={styles.mathLabel}>We pay hub</span>
+                      <span style={styles.mathLabel}>We pay hub (fixed)</span>
                       <strong style={styles.mathValue}>
-                        {math.hubUnit > 0 ? `${n} × ${money(math.hubUnit)} = ${money(math.hubPay)}` : '—'}
+                        {math.allowance > 0
+                          ? `${money(math.allowance)} ${cadenceWord(math.allowanceCadence)}`
+                          : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span style={styles.mathLabel}>We pay hub (per order)</span>
+                      <strong style={styles.mathValue}>
+                        {math.hubUnit > 0
+                          ? `${n} × ${money(math.hubUnit)} = ${money(math.hubOrderPay)}`
+                          : math.hubPay > 0
+                            ? money(math.hubPay)
+                            : '—'}
                       </strong>
                     </div>
                     <div>
@@ -626,6 +671,92 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
   );
 });
 
+function CadenceFields({
+  terms,
+  amountLabel,
+  onChange,
+}: {
+  terms: FranchiseTerms;
+  amountLabel: string;
+  onChange: (next: FranchiseTerms) => void;
+}) {
+  return (
+    <div style={styles.cadenceRowStack}>
+      <div className="hub-cadence-pills" style={styles.cadencePills}>
+        <span style={styles.miniLabel}>Cadence</span>
+        <PillRow
+          className="hub-cadence-pill-row"
+          value={terms.cadence}
+          options={[
+            { id: 'MONTHLY', label: 'Month' },
+            { id: 'QUARTERLY', label: '3 mo' },
+            { id: 'YEARLY', label: 'Year' },
+            { id: 'LIFETIME', label: 'Once' },
+          ]}
+          onChange={(cadence) =>
+            onChange({ ...terms, enabled: true, cadence: cadence as FranchiseTerms['cadence'] })
+          }
+        />
+      </div>
+      <div className="hub-cadence-amount-row" style={styles.cadenceAmountRow}>
+        <Money label={amountLabel} value={terms.amount} onChange={(n) => onChange({ ...terms, enabled: true, amount: n })} />
+        <label style={styles.monthFieldCompact}>
+          <span style={styles.miniLabel}>Billing from</span>
+          <input
+            type="month"
+            value={(terms.effectiveFrom ?? istMonthStartIso()).slice(0, 7)}
+            onChange={(e) => {
+              const ym = e.target.value;
+              onChange({ ...terms, enabled: true, effectiveFrom: ym ? `${ym}-01` : null });
+            }}
+            style={styles.monthInputCompact}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function HubRuleBlock({
+  title,
+  hint,
+  accent,
+  enabled,
+  onToggle,
+  wide,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  accent: string;
+  enabled: boolean;
+  onToggle: () => void;
+  wide?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={wide ? 'hub-pay-rule--wide' : undefined}
+      style={{
+        ...styles.hubRule,
+        borderLeftColor: accent,
+        background: enabled
+          ? `color-mix(in srgb, ${accent} 6%, var(--bg-elevated))`
+          : 'var(--bg-elevated)',
+      }}
+    >
+      <div style={styles.hubRuleHead}>
+        <div style={styles.hubRuleTitles}>
+          <span style={styles.hubRuleTitle}>{title}</span>
+          {hint ? <span style={styles.hubRuleHint}>{hint}</span> : null}
+        </div>
+        <OnOff on={enabled} onClick={onToggle} />
+      </div>
+      {enabled ? <div style={styles.hubRuleBody}>{children}</div> : null}
+    </div>
+  );
+}
+
 function HubCard({
   party,
   onChange,
@@ -633,74 +764,82 @@ function HubCard({
   party: PayoutPartyConfig;
   onChange: (next: PayoutPartyConfig) => void;
 }) {
-  const plan = hubPlanOf(party);
   const fee = party.franchise ?? { enabled: false, cadence: 'MONTHLY' as const, amount: 0 };
-  const showFee = plan === 'FRANCHISE' || plan === 'BOTH';
-  const showPerOrder = plan === 'PER_ORDER' || plan === 'BOTH';
+  const allowance = party.hubAllowance ?? { enabled: false, cadence: 'MONTHLY' as const, amount: 0 };
+  const perOrderOn = party.perOrder.enabled;
+
+  const patch = (next: PayoutPartyConfig) => onChange(syncHubEnabled(next));
 
   return (
-    <section style={styles.card} className="hub-pay-card">
-      <h3 style={styles.sectionTitle}>Hub</h3>
-      <PillRow
-        value={plan}
-        options={[
-          { id: 'NONE', label: 'Off' },
-          { id: 'FRANCHISE', label: 'Hub pays us' },
-          { id: 'PER_ORDER', label: 'We pay per order' },
-          { id: 'BOTH', label: 'Both' },
-        ]}
-        onChange={(id) => onChange(applyHubPlan(party, id as HubPlan))}
-      />
+    <section style={styles.card} className="hub-pay-card hub-pay-card--hub">
+      <div style={styles.hubCardHead}>
+        <h3 style={styles.sectionTitle}>Hub</h3>
+        <span style={styles.hubCardLegend}>
+          <span style={styles.legendIn}>In</span>
+          <span style={styles.legendOut}>Out</span>
+          <span style={styles.legendTrip}>Per trip</span>
+        </span>
+      </div>
 
-      {showFee ? (
-        <div className="pay-row3" style={styles.row3}>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <span style={styles.miniLabel}>How often hub pays us</span>
-            <PillRow
-              value={fee.cadence}
-              options={[
-                { id: 'MONTHLY', label: 'Month' },
-                { id: 'QUARTERLY', label: '3 months' },
-                { id: 'YEARLY', label: 'Year' },
-                { id: 'LIFETIME', label: 'Once' },
-              ]}
-              onChange={(cadence) =>
-                onChange({
-                  ...party,
-                  franchise: { ...fee, enabled: true, cadence: cadence as FranchiseTerms['cadence'] },
-                })
-              }
-            />
-          </div>
-          <Money
-            label="Hub pays ₹"
-            value={fee.amount}
-            onChange={(n) => onChange({ ...party, franchise: { ...fee, enabled: true, amount: n } })}
+      <div className="hub-pay-rules-grid">
+        <HubRuleBlock
+          title="Hub pays us"
+          hint="Franchise fee we collect"
+          accent="#d97706"
+          enabled={fee.enabled}
+          onToggle={() => {
+            const on = !fee.enabled;
+            const effectiveFrom =
+              on && !fee.enabled ? istMonthStartIso() : on ? (fee.effectiveFrom ?? null) : null;
+            patch({
+              ...party,
+              franchise: { ...fee, enabled: on, effectiveFrom: on ? effectiveFrom : null },
+            });
+          }}
+        >
+          <CadenceFields
+            terms={fee}
+            amountLabel="Hub pays"
+            onChange={(franchise) => patch({ ...party, franchise })}
           />
-          <label style={styles.monthField}>
-            Billing starts (month)
-            <input
-              type="month"
-              value={(fee.effectiveFrom ?? istMonthStartIso()).slice(0, 7)}
-              onChange={(e) => {
-                const ym = e.target.value;
-                onChange({
-                  ...party,
-                  franchise: { ...fee, enabled: true, effectiveFrom: ym ? `${ym}-01` : null },
-                });
-              }}
-              style={styles.monthInput}
-            />
-          </label>
-        </div>
-      ) : null}
+        </HubRuleBlock>
 
-      {showPerOrder ? (
-        <PerOrderRow
-          value={party.perOrder}
-          onChange={(perOrder) => onChange({ ...party, enabled: true, perOrder: { ...perOrder, enabled: true } })}
-        />
-      ) : null}
+        <HubRuleBlock
+          title="We pay hub"
+          hint="Fixed allowance"
+          accent="#059669"
+          enabled={allowance.enabled}
+          onToggle={() => {
+            const on = !allowance.enabled;
+            const effectiveFrom =
+              on && !allowance.enabled ? istMonthStartIso() : on ? (allowance.effectiveFrom ?? null) : null;
+            patch({
+              ...party,
+              hubAllowance: { ...allowance, enabled: on, effectiveFrom: on ? effectiveFrom : null },
+            });
+          }}
+        >
+          <CadenceFields
+            terms={allowance}
+            amountLabel="We pay"
+            onChange={(hubAllowance) => patch({ ...party, hubAllowance })}
+          />
+        </HubRuleBlock>
+
+        <HubRuleBlock
+          title="Per completed order"
+          hint="Trip / delivery commission"
+          accent="#2563eb"
+          enabled={perOrderOn}
+          wide
+          onToggle={() => patch({ ...party, perOrder: { ...party.perOrder, enabled: !perOrderOn } })}
+        >
+          <PerOrderRow
+            value={party.perOrder}
+            onChange={(perOrder) => patch({ ...party, perOrder: { ...perOrder, enabled: true } })}
+          />
+        </HubRuleBlock>
+      </div>
     </section>
   );
 }
@@ -718,7 +857,7 @@ function AgentCard({
 }) {
   const on = party.enabled && party.perOrder.enabled;
   return (
-    <section style={styles.card} className="hub-pay-card">
+    <section style={styles.card} className="hub-pay-card hub-pay-card--agent">
       <div style={styles.switchRow}>
         <h3 style={styles.sectionTitle}>Agent</h3>
         <OnOff
@@ -805,13 +944,15 @@ function PillRow({
   value,
   options,
   onChange,
+  className,
 }: {
   value: string;
   options: Array<{ id: string; label: string }>;
   onChange: (id: string) => void;
+  className?: string;
 }) {
   return (
-    <div style={styles.modeRow}>
+    <div className={className} style={styles.modeRow}>
       {options.map((opt) => (
         <button
           key={opt.id}
@@ -942,11 +1083,59 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: 12,
     padding: '0.5rem 0.6rem',
     display: 'grid',
-    gap: '0.4rem',
+    gap: '0.35rem',
     background: 'var(--bg)',
   },
   sectionTitle: { margin: 0, fontSize: '0.9rem', fontWeight: 800 },
   blockTitle: { fontSize: '0.8rem', fontWeight: 800 },
+  hubCardHead: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.35rem 0.65rem',
+  },
+  hubCardLegend: { display: 'flex', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.62rem', fontWeight: 800 },
+  legendIn: {
+    padding: '0.12rem 0.38rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, #d97706 14%, transparent)',
+    color: '#9a3412',
+  },
+  legendOut: {
+    padding: '0.12rem 0.38rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, #059669 14%, transparent)',
+    color: '#14532d',
+  },
+  legendTrip: {
+    padding: '0.12rem 0.38rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, #2563eb 12%, transparent)',
+    color: '#1e40af',
+  },
+  hubRule: {
+    border: '1px solid var(--border)',
+    borderLeftWidth: 3,
+    borderRadius: 10,
+    padding: '0.38rem 0.45rem 0.42rem',
+    display: 'grid',
+    gap: '0.3rem',
+    minWidth: 0,
+  },
+  hubRuleHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.45rem' },
+  hubRuleTitles: { display: 'grid', gap: '0.1rem', minWidth: 0 },
+  hubRuleTitle: { fontSize: '0.78rem', fontWeight: 800, lineHeight: 1.25 },
+  hubRuleHint: { fontSize: '0.65rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.25 },
+  hubRuleBody: { minWidth: 0 },
+  cadenceRowStack: { display: 'grid', gap: '0.3rem', minWidth: 0 },
+  cadenceAmountRow: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(5rem, 6.5rem) minmax(0, 1fr)',
+    gap: '0.35rem',
+    alignItems: 'end',
+  },
+  cadencePills: { display: 'grid', gap: '0.15rem', minWidth: 0, width: '100%' },
   switchRow: { display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' },
   hint: { margin: 0, color: 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 600, lineHeight: 1.35 },
   row3: {
@@ -956,21 +1145,20 @@ const styles: Record<string, CSSProperties> = {
   },
   moneyLabel: { display: 'grid', gap: 2, minWidth: 0 },
   miniLabel: { fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)' },
-  monthField: {
+  monthFieldCompact: {
     display: 'grid',
-    gap: '0.2rem',
-    fontSize: '0.68rem',
-    fontWeight: 700,
-    color: 'var(--text-muted)',
-    gridColumn: '1 / -1',
+    gap: '0.15rem',
+    minWidth: 0,
   },
-  monthInput: {
+  monthInputCompact: {
     font: 'inherit',
-    fontSize: '0.78rem',
-    padding: '0.35rem 0.45rem',
+    fontSize: '0.76rem',
+    padding: '0.34rem 0.4rem',
     borderRadius: 8,
     border: '1px solid var(--border)',
-    maxWidth: '11rem',
+    width: '100%',
+    minWidth: 0,
+    background: 'var(--bg)',
   },
   dealField: {
     display: 'flex',

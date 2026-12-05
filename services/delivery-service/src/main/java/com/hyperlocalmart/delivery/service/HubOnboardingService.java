@@ -222,6 +222,23 @@ public class HubOnboardingService {
         return toResponse(hub, admin, hub.getPhone(), null);
     }
 
+    @Transactional
+    public void resetHubAdminPassword(UUID actorId, UUID hubId, String newPassword) {
+        String password = requireLoginPassword(newPassword);
+        DeliveryHub hub = deliveryHubRepository.findById(hubId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Hub not found"));
+        HubAdmin admin = hubAdminRepository.findByHubId(hubId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Hub admin login not found"));
+        userClient.setUserPassword(admin.getUserId(), password);
+        townClient.appendAdminAudit(
+                "hubs",
+                "RESET_HUB_LOGIN",
+                "Reset hub portal login for " + hub.getName(),
+                actorId,
+                hub.getTownId(),
+                hub.getId());
+    }
+
     /**
      * Removes a hub when the town has no vendors and no delivery assignment rows.
      * Disables the hub-admin login; agent links for this hub are removed.
@@ -293,6 +310,14 @@ public class HubOnboardingService {
 
     private static String nvl(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private static String requireLoginPassword(String raw) {
+        String password = raw == null ? "" : raw.trim();
+        if (password.length() < 8 || password.length() > 72) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Password must be 8–72 characters");
+        }
+        return password;
     }
 
     private static AdminHubResponse toResponse(

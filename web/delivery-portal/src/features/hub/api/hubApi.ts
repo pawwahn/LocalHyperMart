@@ -621,6 +621,14 @@ export async function createHubAgent(token: string, body: CreateAgentInput): Pro
   });
 }
 
+export async function resetHubAgentPassword(token: string, agentId: string, password: string): Promise<void> {
+  await apiRequest(`/api/v1/delivery/agents/${agentId}/login-password`, {
+    method: 'PUT',
+    token,
+    body: { password: password.trim() },
+  });
+}
+
 export async function updateHubAgentStatus(
   token: string,
   agentId: string,

@@ -171,7 +171,7 @@ public class TownClient {
     }
 
     public record DeliveryPayoutConfig(Party agent, Party hub) {
-        public record Party(boolean enabled, PerOrder perOrder, Franchise franchise) {
+        public record Party(boolean enabled, PerOrder perOrder, Franchise franchise, Franchise hubAllowance) {
         }
 
         public record PerOrder(

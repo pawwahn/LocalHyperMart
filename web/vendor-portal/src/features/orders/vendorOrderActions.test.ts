@@ -18,15 +18,28 @@ describe('My agent delivers — when the button must show', () => {
     expect(canOfferVendorAgentDelivery({ ...base, status: 'READY_FOR_PICKUP' })).toBe(true);
   });
 
-  it('hides on Ready while another shop bag is still active and hub is on', () => {
+  it('hides on Ready while another shop bag is still packing and hub is on', () => {
     expect(
       canOfferVendorAgentDelivery({
         ...base,
         status: 'READY_FOR_PICKUP',
         wholeOrderForShop: false,
         townHubEnabled: true,
+        siblingShops: [{ status: 'PLACED' }],
       }),
     ).toBe(false);
+  });
+
+  it('shows on a split bag when a sibling already sent their shop agent', () => {
+    expect(
+      canOfferVendorAgentDelivery({
+        ...base,
+        status: 'READY_FOR_PICKUP',
+        wholeOrderForShop: false,
+        townHubEnabled: true,
+        siblingShops: [{ status: 'DELIVERY_BY_VENDOR_AGENT' }],
+      }),
+    ).toBe(true);
   });
 
   it('shows on a split bag if the town has no hub', () => {

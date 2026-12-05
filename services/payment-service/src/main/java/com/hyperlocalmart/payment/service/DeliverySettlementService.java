@@ -68,16 +68,15 @@ public class DeliverySettlementService {
                 payeeType == SettlementPayeeType.HUB ? config.hub() : config.agent();
 
         DeliverySettlementCandidateView.FranchiseDue franchise = null;
+        DeliverySettlementCandidateView.FranchiseDue hubAllowance = null;
         String model = "PER_ORDER";
         if (payeeType == SettlementPayeeType.HUB) {
             franchise = franchiseDue(townId, payeeId, from, to, config.hub());
+            hubAllowance = hubAllowanceDue(townId, payeeId, from, to, config.hub());
             boolean perOrderOn = party != null && party.enabled() && party.perOrder() != null && party.perOrder().enabled();
             boolean franchiseOn = franchise != null && franchise.isEnabled();
-            if (franchiseOn && perOrderOn) {
-                model = "BOTH";
-            } else if (franchiseOn) {
-                model = "FRANCHISE";
-            }
+            boolean allowanceOn = hubAllowance != null && hubAllowance.isEnabled();
+            model = hubPayoutModel(perOrderOn, franchiseOn, allowanceOn);
         }
 
         TownClient.VendorAgentDeliveryConfig vendorAgentCfg = loadVendorAgentConfig(townId);
@@ -97,6 +96,7 @@ public class DeliverySettlementService {
                 .to(to.toString())
                 .hubPayoutModel(model)
                 .franchise(franchise)
+                .hubAllowance(hubAllowance)
                 .items(items)
                 .build();
     }
@@ -114,8 +114,11 @@ public class DeliverySettlementService {
         if ("FRANCHISE".equals(kind)) {
             return createFranchise(actorId, request);
         }
+        if ("HUB_ALLOWANCE".equals(kind)) {
+            return createHubAllowance(actorId, request);
+        }
         if (!"PER_ORDER".equals(kind)) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "kind must be PER_ORDER or FRANCHISE");
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "kind must be PER_ORDER, FRANCHISE, or HUB_ALLOWANCE");
         }
         return createPerOrder(actorId, request);
     }
@@ -171,6 +174,67 @@ public class DeliverySettlementService {
                 "settlements",
                 "FRANCHISE_COLLECT",
                 "Collected franchise ₹" + saved.getNetAmount(),
+                actorId,
+                request.getTownId(),
+                saved.getId());
+        return saved;
+    }
+
+    private SettlementResponse createHubAllowance(UUID actorId, CreateDeliverySettlementRequest request) {
+        if (request.getPayeeType() != SettlementPayeeType.HUB) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Hub allowance payout is only for hubs");
+        }
+        TownClient.DeliveryPayoutConfig config = townClient.deliveryPayoutConfig(request.getTownId());
+        DeliverySettlementCandidateView.FranchiseDue due = hubAllowanceDue(
+                request.getTownId(),
+                request.getPayeeId(),
+                request.getPeriodStart(),
+                request.getPeriodEnd(),
+                config.hub());
+        if (due == null || !due.isEnabled()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Hub allowance is not enabled for this town");
+        }
+        if (due.isAlreadyCollected()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Hub allowance already paid for this period");
+        }
+        if (due.getAmount() == null || due.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Hub allowance amount must be more than ₹0");
+        }
+        LocalDate start = LocalDate.parse(due.getPeriodStart());
+        LocalDate end = LocalDate.parse(due.getPeriodEnd());
+        Settlement settlement = Settlement.builder()
+                .townId(request.getTownId())
+                .payeeType(SettlementPayeeType.HUB)
+                .direction(SettlementDirection.PAYOUT)
+                .payeeId(request.getPayeeId())
+                .payeeName(request.getPayeeName())
+                .periodStart(start)
+                .periodEnd(end)
+                .periodType(franchisePeriodType(due.getCadence()))
+                .grossAmount(due.getAmount())
+                .commissionAmount(BigDecimal.ZERO)
+                .netAmount(due.getAmount())
+                .status(SettlementStatus.DRAFT)
+                .build();
+        settlement.setCreatedBy(actorId);
+        settlement.setUpdatedBy(actorId);
+        SettlementLineItem line = SettlementLineItem.builder()
+                .settlement(settlement)
+                .lineType("HUB_ALLOWANCE")
+                .amount(due.getAmount())
+                .description(due.getLabel())
+                .build();
+        line.setCreatedBy(actorId);
+        line.setUpdatedBy(actorId);
+        settlement.getLineItems().add(line);
+        if (request.isMarkPaid()) {
+            applyPaid(settlement, actorId, request);
+        }
+        SettlementResponse saved = settlementService.get(settlementRepository.save(settlement).getId());
+        townClient.appendAdminAudit(
+                "settlements",
+                "HUB_ALLOWANCE_PAY",
+                "Paid hub allowance ₹" + saved.getNetAmount(),
                 actorId,
                 request.getTownId(),
                 saved.getId());
@@ -528,6 +592,90 @@ public class DeliverySettlementService {
                 .build();
     }
 
+    private DeliverySettlementCandidateView.FranchiseDue hubAllowanceDue(
+            UUID townId,
+            UUID hubId,
+            LocalDate from,
+            LocalDate to,
+            TownClient.DeliveryPayoutConfig.Party hub) {
+        TownClient.DeliveryPayoutConfig.Franchise terms =
+                hub == null || hub.hubAllowance() == null ? null : hub.hubAllowance();
+        if (terms == null || !terms.enabled()) {
+            return DeliverySettlementCandidateView.FranchiseDue.builder()
+                    .enabled(false)
+                    .cadence("MONTHLY")
+                    .amount(BigDecimal.ZERO)
+                    .periodStart(from.toString())
+                    .periodEnd(to.toString())
+                    .alreadyCollected(false)
+                    .label("Hub allowance off")
+                    .build();
+        }
+        String cadence = terms.cadence() == null ? "MONTHLY" : terms.cadence().toUpperCase(Locale.ROOT);
+        LocalDate[] window = franchiseWindow(cadence, from, to);
+        LocalDate billingStart = resolveFranchiseBillingStart(hubId, terms.effectiveFrom());
+        if (billingStart == null) {
+            return DeliverySettlementCandidateView.FranchiseDue.builder()
+                    .enabled(false)
+                    .cadence(cadence)
+                    .amount(BigDecimal.ZERO)
+                    .periodStart(window[0].toString())
+                    .periodEnd(window[1].toString())
+                    .alreadyCollected(false)
+                    .label("Set hub allowance billing start in Town → Pay rules")
+                    .build();
+        }
+        if (!franchisePeriodEligible(window[0], billingStart)) {
+            return DeliverySettlementCandidateView.FranchiseDue.builder()
+                    .enabled(false)
+                    .cadence(cadence)
+                    .amount(scale(terms.amount()))
+                    .periodStart(window[0].toString())
+                    .periodEnd(window[1].toString())
+                    .alreadyCollected(false)
+                    .label("Hub allowance billing starts " + YearMonth.from(billingStart))
+                    .build();
+        }
+        boolean paid;
+        if ("LIFETIME".equals(cadence)) {
+            paid = !settlementRepository.findAnyHubAllowancePayouts(
+                    SettlementPayeeType.HUB, hubId, BLOCKING).isEmpty();
+        } else {
+            paid = !settlementRepository.findHubAllowancePayouts(
+                    SettlementPayeeType.HUB, hubId, window[0], window[1], BLOCKING).isEmpty();
+        }
+        BigDecimal amount = terms.amount() == null ? BigDecimal.ZERO : terms.amount();
+        return DeliverySettlementCandidateView.FranchiseDue.builder()
+                .enabled(true)
+                .cadence(cadence)
+                .amount(amount)
+                .periodStart(window[0].toString())
+                .periodEnd(window[1].toString())
+                .alreadyCollected(paid)
+                .label(hubAllowanceLabel(cadence, window[0], window[1], amount))
+                .build();
+    }
+
+    private static String hubPayoutModel(boolean perOrderOn, boolean franchiseOn, boolean allowanceOn) {
+        java.util.List<String> parts = new ArrayList<>();
+        if (franchiseOn) {
+            parts.add("FRANCHISE");
+        }
+        if (allowanceOn) {
+            parts.add("HUB_ALLOWANCE");
+        }
+        if (perOrderOn) {
+            parts.add("PER_ORDER");
+        }
+        if (parts.isEmpty()) {
+            return "NONE";
+        }
+        if (parts.size() == 2 && parts.contains("FRANCHISE") && parts.contains("PER_ORDER")) {
+            return "BOTH";
+        }
+        return String.join("+", parts);
+    }
+
     private LocalDate resolveFranchiseBillingStart(UUID hubId, String configuredEffectiveFrom) {
         if (configuredEffectiveFrom != null && !configuredEffectiveFrom.isBlank()) {
             try {
@@ -576,6 +724,10 @@ public class DeliverySettlementService {
 
     private static String franchiseLabel(String cadence, LocalDate start, LocalDate end, BigDecimal amount) {
         return "Franchise " + cadence.toLowerCase(Locale.ROOT) + " " + start + " → " + end + " · ₹" + amount;
+    }
+
+    private static String hubAllowanceLabel(String cadence, LocalDate start, LocalDate end, BigDecimal amount) {
+        return "Hub allowance " + cadence.toLowerCase(Locale.ROOT) + " " + start + " → " + end + " · ₹" + amount;
     }
 
     private static SettlementPeriodType franchisePeriodType(String cadence) {

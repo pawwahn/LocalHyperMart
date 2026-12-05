@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.util.HashMap;
@@ -58,6 +60,26 @@ public class UserClient {
                     .toBodilessEntity();
         } catch (RestClientResponseException ex) {
             throw mapClientError(ex, "Could not update agent login status");
+        }
+    }
+
+    public void setUserPassword(UUID userId, String newPassword) {
+        RestClient client = restClientBuilder.baseUrl(userServiceProperties.getBaseUrl()).build();
+        try {
+            client.patch()
+                    .uri("/api/v1/internal/users/{userId}/password", userId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("newPassword", newPassword))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            throw mapClientError(ex, "Could not set user password");
+        } catch (ResourceAccessException ex) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "User service is not reachable — start user-service and try again");
+        } catch (RestClientException ex) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Could not reach user service to set password");
         }
     }
 

@@ -55,6 +55,7 @@ public class VendorAgentService {
         agent.setReference2Name(blankToNull(request.getReference2Name()));
         agent.setReference2Phone(blankToNull(request.getReference2Phone()));
         applyLabRole(agent, request.getLabTitle(), request.getCollectionCapable());
+        applyLoginPassword(agent, request.getPassword());
         agent.setUpdatedBy(actorUserId);
         deliveryAgentRepository.save(agent);
         syncDiagnosticsStaff(agent);
@@ -91,6 +92,20 @@ public class VendorAgentService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Agent not found");
         }
         return agent;
+    }
+
+    private void applyLoginPassword(DeliveryAgent agent, String raw) {
+        String password = raw == null ? "" : raw.trim();
+        if (password.isEmpty()) {
+            return;
+        }
+        if (password.length() < 8) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Password must be at least 8 characters");
+        }
+        if (agent.getUserId() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "This agent has no login");
+        }
+        userClient.setUserPassword(agent.getUserId(), password);
     }
 
     private void syncLoginStatus(DeliveryAgent agent) {

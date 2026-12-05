@@ -6,13 +6,20 @@ export type VendorAgentOfferInput = {
   vendorAgentDelivery?: boolean;
   wholeOrderForShop?: boolean;
   townHubEnabled?: boolean;
+  siblingShops?: Array<{ status?: string | null }>;
 };
+
+export function siblingBagUsesVendorAgent(order: VendorAgentOfferInput): boolean {
+  return (order.siblingShops ?? []).some(
+    (shop) => (shop.status || '').toUpperCase() === 'DELIVERY_BY_VENDOR_AGENT',
+  );
+}
 
 export function canOfferVendorAgentDelivery(order: VendorAgentOfferInput): boolean {
   if (order.status !== 'PLACED' && order.status !== 'READY_FOR_PICKUP') return false;
   if (!order.vendorAgentDeliveryEnabled) return false;
   if (order.vendorAgentDelivery) return false;
-  return Boolean(order.wholeOrderForShop || !order.townHubEnabled);
+  return Boolean(order.wholeOrderForShop || !order.townHubEnabled || siblingBagUsesVendorAgent(order));
 }
 
 /** Hub pickup — not available when the town hub is off. */

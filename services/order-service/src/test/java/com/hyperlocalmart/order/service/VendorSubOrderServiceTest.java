@@ -296,6 +296,39 @@ class VendorSubOrderServiceTest {
     }
 
     @Test
+    void chooseDeliveryByVendorAgent_splitWithHub_siblingVendorAgent_allows() {
+        UUID vendorId = UUID.randomUUID();
+        UUID subOrderId = UUID.randomUUID();
+        VendorSubOrder subOrder = placedSubOrder(vendorId, subOrderId);
+        subOrder.setStatus(VendorSubOrderStatus.READY_FOR_PICKUP);
+        Order order = subOrder.getOrder();
+        order.getVendorSubOrders().add(VendorSubOrder.builder()
+                .id(UUID.randomUUID())
+                .order(order)
+                .vendorId(UUID.randomUUID())
+                .shopId(UUID.randomUUID())
+                .subOrderNumber("ADK/AP-011226-0003-1/2")
+                .status(VendorSubOrderStatus.DELIVERY_BY_VENDOR_AGENT)
+                .subtotal(new BigDecimal("490.00"))
+                .items(new ArrayList<>())
+                .build());
+
+        when(vendorSubOrderRepository.findDetailedByIdAndVendorId(subOrderId, vendorId))
+                .thenReturn(Optional.of(subOrder));
+        when(deliveryClient.isTownHubEnabled(order.getTownId())).thenReturn(true);
+        when(townClient.getVendorAgentDeliverySettings(order.getTownId()))
+                .thenReturn(new TownClient.VendorAgentDeliverySettings(true, BigDecimal.TEN, BigDecimal.ONE));
+        when(vendorSubOrderRepository.save(subOrder)).thenReturn(subOrder);
+        when(orderRepository.save(order)).thenReturn(order);
+
+        VendorSubOrderResponse response =
+                vendorSubOrderService.chooseDeliveryByVendorAgent(vendorId, subOrderId, UUID.randomUUID());
+
+        assertThat(response.getStatus()).isEqualTo(VendorSubOrderStatus.DELIVERY_BY_VENDOR_AGENT);
+        assertThat(order.isVendorAgentDelivery()).isTrue();
+    }
+
+    @Test
     void chooseDeliveryByVendorAgent_whenTownDisabled_throws() {
         UUID vendorId = UUID.randomUUID();
         UUID subOrderId = UUID.randomUUID();

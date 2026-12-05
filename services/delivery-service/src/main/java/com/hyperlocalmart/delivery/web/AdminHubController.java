@@ -2,6 +2,7 @@ package com.hyperlocalmart.delivery.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.delivery.dto.request.CreateHubRequest;
+import com.hyperlocalmart.delivery.dto.request.SetLoginPasswordRequest;
 import com.hyperlocalmart.delivery.dto.request.UpdateHubRequest;
 import com.hyperlocalmart.delivery.dto.response.AdminHubResponse;
 import com.hyperlocalmart.delivery.security.AuthUserPrincipal;
@@ -18,11 +19,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -69,6 +72,17 @@ public class AdminHubController {
         PlatformAdminPrincipalAuth.requireWrite(principal);
         AdminHubResponse response = hubOnboardingService.updateHub(principal.getUserId(), hubId, request);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Hub updated", response));
+    }
+
+    @PutMapping("/{hubId}/login-password")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> resetLoginPassword(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID hubId,
+            @Valid @RequestBody SetLoginPasswordRequest request,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireWrite(principal);
+        hubOnboardingService.resetHubAdminPassword(principal.getUserId(), hubId, request.getPassword());
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of("reset", true)));
     }
 
     @DeleteMapping("/{hubId}")

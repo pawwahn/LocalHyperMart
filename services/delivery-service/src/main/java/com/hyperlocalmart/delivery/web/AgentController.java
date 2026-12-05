@@ -4,6 +4,7 @@ import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.delivery.dto.request.CreateAgentRequest;
+import com.hyperlocalmart.delivery.dto.request.SetLoginPasswordRequest;
 import com.hyperlocalmart.delivery.dto.request.UpdateAgentStatusRequest;
 import com.hyperlocalmart.delivery.dto.response.AdminAgentAssignmentPage;
 import com.hyperlocalmart.delivery.dto.response.AgentResponse;
@@ -85,6 +86,18 @@ public class AgentController {
                         principal.getUserId(), principal.getRoles(), agentId, request)));
     }
 
+    @PutMapping("/api/v1/delivery/agents/{agentId}/login-password")
+    public ResponseEntity<ApiResponse<AgentResponse>> resetLoginPassword(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID agentId,
+            @Valid @RequestBody SetLoginPasswordRequest request,
+            HttpServletRequest httpRequest) {
+        requirePasswordReset(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                agentService.resetLoginPassword(
+                        principal.getUserId(), principal.getRoles(), agentId, request.getPassword())));
+    }
+
     /** Permanent disable (soft delete). Hub admins cannot call this. */
     @DeleteMapping("/api/v1/delivery/agents/{agentId}")
     public ResponseEntity<ApiResponse<AgentResponse>> permanentlyDisable(
@@ -100,6 +113,17 @@ public class AgentController {
         if (principal == null || !principal.getRoles().contains("HUB_ADMIN")) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Hub admin role required");
         }
+    }
+
+    private void requirePasswordReset(AuthUserPrincipal principal) {
+        if (principal == null || principal.getRoles() == null) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Hub admin or app admin role required");
+        }
+        if (principal.getRoles().contains("HUB_ADMIN")
+                || PlatformAdminRoles.canWriteConfig(principal.getRoles())) {
+            return;
+        }
+        throw new BusinessException(ErrorCode.FORBIDDEN, "Hub admin or app admin role required");
     }
 
     private void requireHubOrSuperAdmin(AuthUserPrincipal principal) {

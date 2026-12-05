@@ -124,7 +124,7 @@ public class VendorSubOrderService {
             throw new BusinessException(ErrorCode.CONFLICT, "Sub-order cannot switch to vendor-agent delivery");
         }
         Order order = subOrder.getOrder();
-        if (!isWholeOrderForShop(order) && deliveryClient.isTownHubEnabled(order.getTownId())) {
+        if (!canChooseVendorAgentDelivery(order, subOrder.getId())) {
             throw new BusinessException(
                     ErrorCode.CONFLICT, "Vendor-agent delivery is only allowed when the full order is from your shop");
         }
@@ -814,6 +814,26 @@ public class VendorSubOrderService {
             case "ASSIGNED", "IN_PROGRESS", "COMPLETED" -> true;
             default -> false;
         };
+    }
+
+    /**
+     * Hub-on split orders normally go through the hub. If a sibling bag already left with a shop
+     * rider, hub cannot consolidate — remaining shops may send their own agent too.
+     */
+    private boolean canChooseVendorAgentDelivery(Order order, UUID currentSubOrderId) {
+        if (isWholeOrderForShop(order) || !deliveryClient.isTownHubEnabled(order.getTownId())) {
+            return true;
+        }
+        return siblingBagUsesVendorAgent(order, currentSubOrderId);
+    }
+
+    private static boolean siblingBagUsesVendorAgent(Order order, UUID currentSubOrderId) {
+        if (order.getVendorSubOrders() == null || currentSubOrderId == null) {
+            return false;
+        }
+        return order.getVendorSubOrders().stream()
+                .filter(bag -> bag.getId() != null && !bag.getId().equals(currentSubOrderId))
+                .anyMatch(bag -> bag.getStatus() == VendorSubOrderStatus.DELIVERY_BY_VENDOR_AGENT);
     }
 
     /** Parent flag stays false until every remaining shop bag has chosen shop-agent delivery. */

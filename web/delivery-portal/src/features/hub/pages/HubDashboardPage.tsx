@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ActionTimeline } from '@/shared/components/ActionTimeline';
 import { PaginationBar } from '@/shared/components/PaginationBar';
 import { WorklistToolbar } from '@/shared/components/WorklistToolbar';
@@ -517,6 +518,13 @@ export function HubDashboardPage() {
 
       {error ? <p style={styles.error}>{error}</p> : null}
       {notice ? <p style={styles.notice}>{notice}</p> : null}
+      {agents.filter((a) => a.status === 'ACTIVE').length === 0 ? (
+        <p style={styles.agentGap}>
+          No hub delivery agents — cannot send anyone to a shop.{' '}
+          <Link to="/hub/boys">Agents → Add delivery agent</Link>
+          <span style={styles.agentGapHint}> Shop riders cannot take hub trips.</span>
+        </p>
+      ) : null}
 
       <section style={isMobile ? styles.splitMobile : styles.split}>
         {!showMobileDetail ? (
@@ -1832,6 +1840,16 @@ const styles: Record<string, CSSProperties> = {
   },
   error: { margin: 0, color: 'var(--danger)', fontWeight: 700 },
   notice: { margin: 0, color: 'var(--success)', fontWeight: 700 },
+  agentGap: {
+    margin: 0,
+    padding: '0.4rem 0.55rem',
+    borderRadius: 8,
+    background: 'var(--accent-soft)',
+    color: 'var(--text)',
+    fontWeight: 700,
+    fontSize: '0.85rem',
+  },
+  agentGapHint: { color: 'var(--text-muted)', fontWeight: 600 },
   muted: { color: 'var(--text-muted)', fontWeight: 600, fontSize: '0.78rem' },
   historyToggle: {
     margin: '0.55rem 0 0.25rem',

@@ -50,6 +50,9 @@ public class TownDeliveryPayoutConfigResponse {
         /** Hub pays the platform (franchise). Ignored on agent. */
         @Builder.Default
         private FranchiseTerms franchise = new FranchiseTerms();
+        /** Platform pays the hub on a fixed cadence. Ignored on agent. */
+        @Builder.Default
+        private FranchiseTerms hubAllowance = new FranchiseTerms();
     }
 
     @Data

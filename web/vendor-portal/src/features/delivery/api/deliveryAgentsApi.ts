@@ -27,6 +27,7 @@ export type UpdateVendorAgentInput = {
   reference2Phone?: string;
   labTitle?: string;
   collectionCapable?: boolean;
+  password?: string;
 };
 
 export type AgentAvailabilityStatus = 'ACTIVE' | 'INACTIVE';

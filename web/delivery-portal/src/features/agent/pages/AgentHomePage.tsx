@@ -113,11 +113,22 @@ export function AgentHomePage() {
   const monthPay = payByRange.month ?? null;
   const payBlank = payMiss[range] ? '—' : '…';
   const vendorShop = stats?.agentType === 'VENDOR';
-  const rate = pay
+  const liveRate = pay
     ? vendorShop
       ? Number(pay.vendorDirectOrderRate || 0)
       : Number(pay.completedOrderRate || pay.lastMileRate || 0)
     : 0;
+  const ordersCount = pay ? Number(pay.payableOrders || 0) : 0;
+  const earnedEach = ordersCount > 0 ? Number(pay?.earned || 0) / ordersCount : 0;
+  /** Never show today's town rate under Earned when trips already paid a different amount. */
+  const earnedHint =
+    earnedEach > 0
+      ? `${money(earnedEach)} each`
+      : liveRate > 0
+        ? `${money(liveRate)} / trip`
+        : vendorShop
+          ? 'from shop'
+          : 'period';
   const vendorOpenAtShop = workSummary.deliveryAtHub;
   const vendorEnRoute = workSummary.deliveryEnRoute;
   const vendorOpen = vendorOpenAtShop + vendorEnRoute;
@@ -157,7 +168,7 @@ export function AgentHomePage() {
             <Metric
               label="Earned"
               value={pay ? money(pay.earned) : payBlank}
-              hint={rate > 0 ? `${money(rate)} each` : 'period'}
+              hint={pay ? earnedHint : 'period'}
               large
             />
             <Metric label="Orders" value={pay ? String(pay.payableOrders) : String(period.homeDelivered)} hint="paid for" large />

@@ -855,6 +855,13 @@ public class PlatformFinanceLedgerService {
             cashNature = "PASS_THROUGH";
             counterpartyRole = "DELIVERY_AGENT";
             narrative = "Paid delivery agent for completed trips/orders.";
+        } else if (settlement.getLineItems() != null && settlement.getLineItems().stream()
+                .anyMatch(l -> "HUB_ALLOWANCE".equalsIgnoreCase(l.getLineType()))) {
+            category = "HUB_ALLOWANCE_PAYOUT";
+            categoryLabel = "Hub fixed allowance payout";
+            cashNature = "OPERATING";
+            counterpartyRole = "HUB";
+            narrative = "Fixed-period allowance paid to hub per town pay rules.";
         } else {
             category = "HUB_DELIVERY_PAYOUT";
             categoryLabel = "Hub delivery commission payout";

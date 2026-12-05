@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
+import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
 import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
@@ -56,6 +57,7 @@ function townsFromNetwork(agents: AdminAgentVm[], hubs: AdminHubVm[]): TownVm[] 
 
 export function AgentsPage() {
   const { session } = useAuth();
+  const { canWriteConfig } = usePlatformAdminAccess();
   const token = session?.accessToken ?? '';
   const [agents, setAgents] = useState<AdminAgentVm[]>([]);
   const [towns, setTowns] = useState<TownVm[]>([]);
@@ -390,6 +392,7 @@ export function AgentsPage() {
           }
           token={token}
           busy={busyId === openAgent.agentId}
+          canResetPassword={canWriteConfig}
           onClose={() => setOpenAgent(null)}
           onDisable={() => requestDisable(openAgent)}
           onRestore={() => requestRestore(openAgent)}

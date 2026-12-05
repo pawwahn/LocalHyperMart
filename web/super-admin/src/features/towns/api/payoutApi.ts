@@ -35,6 +35,9 @@ export type FranchiseTerms = {
   effectiveFrom?: string | null;
 };
 
+/** Platform pays hub on a fixed cadence (same shape as franchise, opposite direction). */
+export type HubAllowanceTerms = FranchiseTerms;
+
 export type PayoutPartyConfig = {
   enabled: boolean;
   perOrder: PerOrderIncentive;
@@ -42,6 +45,7 @@ export type PayoutPartyConfig = {
   perMonth: PeriodIncentive;
   slabs: VolumeSlabIncentive;
   franchise: FranchiseTerms;
+  hubAllowance: HubAllowanceTerms;
 };
 
 export type TownPayoutConfig = {
@@ -106,6 +110,10 @@ export function istMonthStartIso(): string {
   return `${y}-${m}-01`;
 }
 
+export function emptyHubAllowance(): HubAllowanceTerms {
+  return { enabled: false, cadence: 'MONTHLY', amount: 0, effectiveFrom: null };
+}
+
 export function emptyParty(): PayoutPartyConfig {
   return {
     enabled: true,
@@ -114,6 +122,7 @@ export function emptyParty(): PayoutPartyConfig {
     perMonth: emptyPeriod(),
     slabs: emptySlabs(),
     franchise: emptyFranchise(),
+    hubAllowance: emptyHubAllowance(),
   };
 }
 
@@ -188,6 +197,7 @@ function parseParty(raw: unknown): PayoutPartyConfig {
     perMonth: parsePeriod(row.perMonth),
     slabs: parseSlabs(row.slabs),
     franchise: parseFranchise(row.franchise),
+    hubAllowance: parseFranchise(row.hubAllowance),
   };
 }
 

@@ -34,7 +34,7 @@ public class CreateDeliverySettlementRequest {
 
     private SettlementPeriodType periodType = SettlementPeriodType.CUSTOM;
 
-    /** PER_ORDER or FRANCHISE */
+    /** PER_ORDER, FRANCHISE, or HUB_ALLOWANCE */
     @NotBlank
     private String kind;
 
