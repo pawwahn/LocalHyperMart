@@ -12,11 +12,52 @@ import {
 } from '../api/agentApi';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import { formatIsoDateRange } from '@hlm-dates/formatDateRange';
-import { DEFAULT_REPORT_DATE_PRESET, isoIstDate, rangeForReportPreset, type ReportDatePreset } from '@hlm-dates/istReportPresets';
+import { isoIstDate, rangeForReportPreset, type ReportDatePreset } from '@hlm-dates/istReportPresets';
 import { downloadAgentPayoutStatement } from '../agentPayoutStatement';
 
 function money(n: number): string {
   return `₹${Number(n || 0).toFixed(2).replace(/\.00$/, '')}`;
+}
+
+/** Whole rupees for calendar cells — easier to read on a phone. */
+function moneyDay(n: number): string {
+  const v = Math.round(Number(n || 0));
+  if (v <= 0) return '';
+  return `₹${v.toLocaleString('en-IN')}`;
+}
+
+const MONTH_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+function rangeForMonthYm(ym: string): { from: string; to: string } {
+  const [y, m] = ym.split('-').map(Number);
+  const from = `${ym}-01`;
+  const lastDate = new Date(y, m, 0).getDate();
+  const endOfMonth = `${ym}-${String(lastDate).padStart(2, '0')}`;
+  const today = isoIstDate();
+  return { from, to: endOfMonth < today ? endOfMonth : today };
+}
+
+function shiftMonthYm(ym: string, delta: number): string {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthTitle(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+}
+
+function buildMonthGrid(ym: string): (string | null)[] {
+  const [y, m] = ym.split('-').map(Number);
+  const firstDow = new Date(y, m - 1, 1).getDay();
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const cells: (string | null)[] = [];
+  for (let i = 0; i < firstDow; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push(`${ym}-${String(d).padStart(2, '0')}`);
+  }
+  return cells;
 }
 
 function formatWhen(iso?: string | null): string {
@@ -35,13 +76,14 @@ function statusLabel(status: string): string {
 
 export function AgentPayPage() {
   const { session } = useAuth();
-  const initial = rangeForReportPreset(DEFAULT_REPORT_DATE_PRESET);
-  const [preset, setPreset] = useState<ReportDatePreset>(DEFAULT_REPORT_DATE_PRESET);
+  const initial = rangeForReportPreset('month');
+  const [preset, setPreset] = useState<ReportDatePreset>('month');
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
+  const [shopPayMonth, setShopPayMonth] = useState(() => isoIstDate().slice(0, 7));
+  const [shopAgent, setShopAgent] = useState(false);
   const [data, setData] = useState<AgentPaySummary | null>(null);
   const [calendar, setCalendar] = useState<AgentShopPayCalendar | null>(null);
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -54,19 +96,17 @@ export function AgentPayPage() {
     setLoading(true);
     setError(null);
     try {
-      const summary = await fetchMyPay(session.accessToken, from, to);
+      const period = shopAgent ? rangeForMonthYm(shopPayMonth) : { from, to };
+      const summary = await fetchMyPay(session.accessToken, period.from, period.to);
+      const isShop = summary.payModel === 'VENDOR_SHOP';
+      setShopAgent(isShop);
       setData(summary);
-      if (summary.payModel === 'VENDOR_SHOP') {
-        const cal = await fetchShopPayCalendar(session.accessToken, from, to);
+      if (isShop) {
+        const monthRange = rangeForMonthYm(shopPayMonth);
+        const cal = await fetchShopPayCalendar(session.accessToken, monthRange.from, monthRange.to);
         setCalendar(cal);
-        setSelectedDay((prev) => {
-          if (prev && cal.days.some((d) => d.date === prev && d.tripCount > 0)) return prev;
-          const withTrips = cal.days.filter((d) => d.tripCount > 0);
-          return withTrips.length > 0 ? withTrips[withTrips.length - 1]!.date : null;
-        });
       } else {
         setCalendar(null);
-        setSelectedDay(null);
       }
     } catch (err) {
       setData(null);
@@ -75,7 +115,7 @@ export function AgentPayPage() {
     } finally {
       setLoading(false);
     }
-  }, [session, from, to]);
+  }, [session, from, to, shopPayMonth, shopAgent]);
 
   useEffect(() => {
     void load();
@@ -114,24 +154,28 @@ export function AgentPayPage() {
 
   const vendorShop = data?.payModel === 'VENDOR_SHOP';
   const paidByShop = vendorShop ? Number(data?.paidByShop ?? data?.paid ?? 0) : 0;
-  const selectedCalendarDay = calendar?.days.find((d) => d.date === selectedDay) ?? null;
+  const earnedByDate = new Map((calendar?.days ?? []).map((d) => [d.date, d.earned]));
+  const monthCells = vendorShop ? buildMonthGrid(shopPayMonth) : [];
+  const todayIst = isoIstDate();
 
   return (
     <AgentShell
       title="Your pay"
-      subtitle={vendorShop ? 'Deliveries for your shop — they pay you directly' : 'Earned vs paid for delivered orders'}
+      subtitle={vendorShop ? 'How much you earned each day' : 'Earned vs paid for delivered orders'}
       onRefresh={() => void load()}
     >
-      <DateRangePresetBar
-        preset={preset}
-        from={from}
-        to={to}
-        onPresetChange={setPreset}
-        onFromChange={setFrom}
-        onToChange={setTo}
-        maxDate={isoIstDate()}
-        ariaLabel="Pay period"
-      />
+      {!vendorShop ? (
+        <DateRangePresetBar
+          preset={preset}
+          from={from}
+          to={to}
+          onPresetChange={setPreset}
+          onFromChange={setFrom}
+          onToChange={setTo}
+          maxDate={isoIstDate()}
+          ariaLabel="Pay period"
+        />
+      ) : null}
 
       {error ? <p style={styles.error}>{error}</p> : null}
       {loading && !data ? <p style={styles.muted}>Loading pay…</p> : null}
@@ -150,100 +194,77 @@ export function AgentPayPage() {
 
           {vendorShop ? (
             <>
-              <div style={styles.moneyRow4}>
+              <div style={styles.moneyRow3}>
                 <div style={styles.moneyCard}>
-                  <span style={styles.moneyLabel}>Deliveries completed</span>
-                  <strong style={styles.moneyValue}>{Number(data.yourDeliveries ?? 0)}</strong>
-                </div>
-                <div style={styles.moneyCard}>
-                  <span style={styles.moneyLabel}>Earned</span>
+                  <span style={styles.moneyLabel}>This month</span>
                   <strong style={styles.moneyValue}>{money(data.earned)}</strong>
                 </div>
                 <div style={styles.moneyCard}>
-                  <span style={styles.moneyLabel}>Paid by shop</span>
+                  <span style={styles.moneyLabel}>Shop paid</span>
                   <strong style={styles.moneyValue}>{money(paidByShop)}</strong>
                 </div>
                 <div style={{ ...styles.moneyCard, ...styles.moneyCardDue }}>
-                  <span style={styles.moneyLabel}>Due</span>
+                  <span style={styles.moneyLabel}>Still due</span>
                   <strong style={styles.moneyValue}>{money(data.due)}</strong>
                 </div>
               </div>
-              <p style={styles.rateLine}>
-                {money(data.vendorDirectOrderRate ?? 0)} per delivery · set by town (super-admin → Vendor delivery)
+              <p style={styles.simpleNote}>
+                {Number(data.yourDeliveries ?? 0)} delivery
+                {Number(data.yourDeliveries ?? 0) === 1 ? '' : 'ies'} this month. Shop pays you in cash or UPI.
               </p>
-              <p style={styles.shopPayNote}>
-                Each shop pays you directly. When they mark a trip paid, it shows under Paid by shop.
-              </p>
-              {calendar && calendar.days.length > 0 ? (
-                <>
-                  <h2 style={styles.sectionTitle}>Calendar</h2>
-                  <p style={styles.muted}>Tap a day to see each order and amount from that shop.</p>
-                  <div style={styles.calGrid}>
-                    {calendar.days.map((day) => {
-                      const active = day.date === selectedDay;
-                      const hasTrips = day.tripCount > 0;
-                      return (
-                        <button
-                          key={day.date}
-                          type="button"
-                          style={{
-                            ...styles.calCell,
-                            ...(active ? styles.calCellActive : {}),
-                            opacity: hasTrips ? 1 : 0.45,
-                          }}
-                          disabled={!hasTrips}
-                          onClick={() => setSelectedDay(day.date)}
-                        >
-                          <span style={styles.calDayNum}>{day.date.slice(8)}</span>
-                          <span style={styles.calDayAmt}>{hasTrips ? money(day.earned) : '—'}</span>
-                          {day.due > 0 ? <span style={styles.calDue}>Due {money(day.due)}</span> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {selectedCalendarDay && selectedCalendarDay.tripCount > 0 ? (
-                    <ul style={styles.list}>
-                      {selectedCalendarDay.trips.map((t) => (
-                        <li key={t.orderId} style={styles.item}>
-                          <span>
-                            {t.orderNumber} · {t.shopName}
-                            {t.paidByShop ? ' · Paid' : ' · Due'}
-                          </span>
-                          <strong>{money(t.amount)}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </>
-              ) : null}
-              {(data.vendorShops ?? []).length > 0 ? (
-                <>
-                  <h2 style={styles.sectionTitle}>By shop</h2>
-                  {(data.vendorShops ?? []).map((shop) => (
-                    <section key={shop.vendorId} style={styles.shopBlock}>
-                      <h3 style={styles.shopTitle}>
-                        {shop.shopName}
-                        {shop.shopPhone ? ` · ${shop.shopPhone}` : ''}
-                      </h3>
-                      <p style={styles.shopMeta}>
-                        {shop.deliveriesCompleted} delivered · earned {money(shop.earned)} · paid{' '}
-                        {money(shop.paidByShop)} · <strong>due {money(shop.due)}</strong>
-                      </p>
-                      <ul style={styles.list}>
-                        {shop.trips.map((t) => (
-                          <li key={t.orderId} style={styles.item}>
-                            <span>
-                              {t.orderNumber}
-                              {t.paidByShop ? ' · Paid' : ' · Due'}
-                            </span>
-                            <strong>{money(t.amount)}</strong>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
-                </>
-              ) : null}
+              <div style={styles.monthNav}>
+                <button
+                  type="button"
+                  style={styles.monthNavBtn}
+                  aria-label="Previous month"
+                  onClick={() => setShopPayMonth((ym) => shiftMonthYm(ym, -1))}
+                >
+                  ←
+                </button>
+                <strong style={styles.monthNavTitle}>{monthTitle(shopPayMonth)}</strong>
+                <button
+                  type="button"
+                  style={styles.monthNavBtn}
+                  aria-label="Next month"
+                  disabled={shopPayMonth >= todayIst.slice(0, 7)}
+                  onClick={() => setShopPayMonth((ym) => shiftMonthYm(ym, 1))}
+                >
+                  →
+                </button>
+              </div>
+              <p style={styles.simpleNote}>Amount you earned each day (₹):</p>
+              <div style={styles.monthWeekdays}>
+                {MONTH_WEEKDAYS.map((w) => (
+                  <span key={w} style={styles.weekdayHead}>
+                    {w}
+                  </span>
+                ))}
+              </div>
+              <div style={styles.calGrid}>
+                {monthCells.map((date, idx) => {
+                  if (!date) {
+                    return <div key={`empty-${idx}`} style={styles.calCellEmpty} aria-hidden />;
+                  }
+                  const earned = earnedByDate.get(date) ?? 0;
+                  const hasEarned = earned > 0;
+                  const isToday = date === todayIst;
+                  return (
+                    <div
+                      key={date}
+                      style={{
+                        ...styles.calCell,
+                        ...(hasEarned ? styles.calCellEarned : {}),
+                        ...(isToday ? styles.calCellToday : {}),
+                      }}
+                    >
+                      <span style={styles.calDayNum}>{date.slice(8)}</span>
+                      <span style={hasEarned ? styles.calDayEarned : styles.calDayZero}>
+                        {hasEarned ? moneyDay(earned) : ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </>
           ) : (
             <>
@@ -287,8 +308,8 @@ export function AgentPayPage() {
             </>
           ) : !vendorShop ? (
             <p style={styles.muted}>No unpaid trips in this period.</p>
-          ) : (data.vendorShops ?? []).length === 0 ? (
-            <p style={styles.muted}>No delivered trips in this period.</p>
+          ) : vendorShop && Number(data.yourDeliveries ?? 0) === 0 ? (
+            <p style={styles.muted}>No deliveries this month yet.</p>
           ) : null}
 
           {(data.payerNotices ?? []).length > 0 ? (
@@ -302,9 +323,7 @@ export function AgentPayPage() {
           ) : null}
 
           {vendorShop ? (
-            <p style={styles.muted}>
-              KoyaKart payment history is for hub riders only. Ask your shop when they will pay the amounts above.
-            </p>
+            <p style={styles.muted}>If money is wrong, tell your shop or call KoyaKart support.</p>
           ) : (
             <h2 style={styles.sectionTitle}>Payment history ({data.payouts.length})</h2>
           )}
@@ -455,54 +474,81 @@ const styles: Record<string, CSSProperties> = {
   error: { margin: 0, color: 'var(--danger)', fontSize: '0.78rem', fontWeight: 650 },
   rangeMeta: { margin: '0.35rem 0 0', fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-muted)' },
   moneyRow: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem', marginTop: '0.45rem' },
-  moneyRow4: {
+  moneyRow3: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(2, 1fr)',
-    gap: '0.4rem',
+    gridTemplateColumns: 'repeat(3, 1fr)',
+    gap: '0.35rem',
     marginTop: '0.45rem',
   },
-  shopPayNote: {
-    margin: '0.35rem 0 0',
-    fontSize: '0.72rem',
-    fontWeight: 600,
-    color: 'var(--text-muted)',
+  simpleNote: {
+    margin: '0.4rem 0 0',
+    fontSize: '0.8rem',
+    fontWeight: 650,
+    color: 'var(--text)',
     lineHeight: 1.4,
   },
-  shopBlock: {
-    marginTop: '0.55rem',
-    padding: '0.5rem 0.55rem',
-    borderRadius: 12,
+  monthNav: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+    marginTop: '0.65rem',
+  },
+  monthNavBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 10,
     border: '1px solid var(--border)',
     background: 'var(--bg-elevated)',
+    fontSize: '1.1rem',
+    fontWeight: 800,
+    cursor: 'pointer',
   },
-  shopTitle: { margin: 0, fontSize: '0.8rem', fontWeight: 800 },
-  shopMeta: { margin: '0.25rem 0 0.35rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' },
+  monthNavTitle: { fontSize: '1rem', fontWeight: 800, flex: 1, textAlign: 'center' },
+  monthWeekdays: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+    gap: '0.25rem',
+    marginTop: '0.5rem',
+  },
+  weekdayHead: {
+    textAlign: 'center',
+    fontSize: '0.68rem',
+    fontWeight: 800,
+    color: 'var(--text-muted)',
+  },
   calGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-    gap: '0.3rem',
-    marginTop: '0.35rem',
+    gap: '0.25rem',
+    marginTop: '0.25rem',
   },
+  calCellEmpty: { minHeight: 52 },
   calCell: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: '0.1rem',
-    padding: '0.35rem 0.2rem',
+    justifyContent: 'center',
+    gap: '0.15rem',
+    minHeight: 52,
+    padding: '0.25rem 0.15rem',
     borderRadius: 10,
     border: '1px solid var(--border)',
     background: 'var(--bg)',
-    cursor: 'pointer',
     fontSize: '0.68rem',
     fontWeight: 650,
   },
-  calCellActive: {
-    borderColor: 'var(--primary)',
-    background: 'color-mix(in srgb, var(--primary) 12%, var(--bg))',
+  calCellEarned: {
+    borderColor: '#86efac',
+    background: '#f0fdf4',
   },
-  calDayNum: { fontSize: '0.82rem', fontWeight: 800 },
-  calDayAmt: { color: 'var(--text-muted)' },
-  calDue: { fontSize: '0.62rem', color: '#b91c1c', fontWeight: 700 },
+  calCellToday: {
+    outline: '2px solid var(--primary)',
+    outlineOffset: -1,
+  },
+  calDayNum: { fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)' },
+  calDayEarned: { fontSize: '0.72rem', fontWeight: 900, color: '#166534' },
+  calDayZero: { minHeight: '0.85rem' },
   moneyCard: {
     padding: '0.55rem 0.6rem',
     borderRadius: 12,

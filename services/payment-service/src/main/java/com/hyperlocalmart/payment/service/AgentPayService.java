@@ -23,11 +23,12 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -248,13 +249,18 @@ public class AgentPayService {
             boolean payEnabled,
             BigDecimal ratePerDelivery,
             boolean vendorDeliveryEnabled) {
-        Set<UUID> deliveredOrders = new HashSet<>(orderClient.listDeliveryComplete(agent.townId(), start, end).stream()
-                .filter(OrderClient.DeliveryCompleteOrder::vendorAgentDelivery)
+        List<DeliveryClient.VendorDirectCompletedTrip> rawTrips = deliveryClient.listVendorDirectCompleted(
+                agent.agentId(), start, end, null);
+        Set<UUID> tripOrderIds = rawTrips.stream()
+                .map(DeliveryClient.VendorDirectCompletedTrip::orderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<UUID> deliveredOrderIds = orderClient.resolveDeliveryComplete(tripOrderIds).stream()
                 .map(OrderClient.DeliveryCompleteOrder::orderId)
-                .toList());
-        List<DeliveryClient.VendorDirectCompletedTrip> trips = deliveryClient.listVendorDirectCompleted(
-                agent.agentId(), start, end, null).stream()
-                .filter(t -> deliveredOrders.contains(t.orderId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<DeliveryClient.VendorDirectCompletedTrip> trips = rawTrips.stream()
+                .filter(t -> t.orderId() != null && deliveredOrderIds.contains(t.orderId()))
                 .toList();
         Instant rangeStart = start.atStartOfDay(IST).toInstant();
         Instant rangeEnd = end.plusDays(1).atStartOfDay(IST).toInstant();
@@ -382,13 +388,21 @@ public class AgentPayService {
         if (end.isBefore(start)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Invalid date range");
         }
+        TownClient.VendorAgentDeliveryConfig vendorAgentCfg = null;
+        try {
+            vendorAgentCfg = townClient.vendorAgentDeliveryConfig(agent.townId());
+        } catch (RuntimeException ignored) {
+        }
+        BigDecimal vendorDirectOrderRate = money(
+                vendorAgentCfg == null ? null : vendorAgentCfg.vendorAgentPayoutAmount());
+        boolean vendorDeliveryEnabled = vendorAgentCfg != null && vendorAgentCfg.enabled();
         AgentPaySummaryResponse summary = buildVendorShopAgentSummary(
                 agent,
                 start,
                 end,
-                true,
-                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                true);
+                vendorDeliveryEnabled,
+                vendorDirectOrderRate,
+                vendorDeliveryEnabled);
         Map<LocalDate, List<AgentShopPayCalendarResponse.Trip>> byDay = new HashMap<>();
         for (AgentPaySummaryResponse.VendorShopPayGroup shop : summary.getVendorShops()) {
             for (AgentPaySummaryResponse.VendorShopTrip trip : shop.getTrips()) {
