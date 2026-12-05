@@ -47,6 +47,7 @@ class VendorSubOrderServiceTest {
     @Mock private OrderMoneyUnwindService orderMoneyUnwindService;
     @Mock private OrderTotalsSyncService orderTotalsSyncService;
     @Mock private VendorStaffNotificationService vendorStaffNotificationService;
+    @Mock private ShopRiderPaySnapshotService shopRiderPaySnapshotService;
 
     @InjectMocks
     private VendorSubOrderService vendorSubOrderService;

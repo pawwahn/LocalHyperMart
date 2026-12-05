@@ -183,4 +183,12 @@ public interface DeliveryAssignmentRepository extends JpaRepository<DeliveryAssi
             """)
     List<DeliveryAssignment> findCompletedVendorDirectByVendorBetween(
             UUID vendorId, UUID agentId, Instant start, Instant end);
+
+    List<DeliveryAssignment> findByVendorSubOrderIdInAndLegTypeAndStatus(
+            Collection<UUID> vendorSubOrderIds,
+            AssignmentLegType legType,
+            AssignmentStatus status);
+
+    List<DeliveryAssignment> findByVendorSubOrderIdInAndLegType(
+            Collection<UUID> vendorSubOrderIds, AssignmentLegType legType);
 }

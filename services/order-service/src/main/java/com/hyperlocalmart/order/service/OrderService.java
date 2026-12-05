@@ -439,6 +439,9 @@ public class OrderService {
                 throw new BusinessException(ErrorCode.CONFLICT, "This shop is still packing");
             } else {
                 bag.setStatus(VendorSubOrderStatus.DELIVERED);
+                if (bag.getBagDeliveredAt() == null) {
+                    bag.setBagDeliveredAt(Instant.now());
+                }
                 shopRiderPaySnapshotService.snapshotForBag(bag);
             }
         } else {
@@ -450,6 +453,9 @@ public class OrderService {
             for (VendorSubOrder subOrder : subs) {
                 if (!subOrder.getStatus().isClosed() && subOrder.getStatus() != VendorSubOrderStatus.DELIVERED) {
                     subOrder.setStatus(VendorSubOrderStatus.DELIVERED);
+                    if (subOrder.getBagDeliveredAt() == null) {
+                        subOrder.setBagDeliveredAt(Instant.now());
+                    }
                     shopRiderPaySnapshotService.snapshotForBag(subOrder);
                 }
             }

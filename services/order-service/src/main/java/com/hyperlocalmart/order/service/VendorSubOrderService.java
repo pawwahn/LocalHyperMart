@@ -45,6 +45,7 @@ public class VendorSubOrderService {
     private final TownClient townClient;
     private final OrderMoneyUnwindService orderMoneyUnwindService;
     private final OrderTotalsSyncService orderTotalsSyncService;
+    private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
 
     @Transactional(readOnly = true)
     public PageResponse<VendorSubOrderResponse> listSubOrders(UUID vendorId, VendorSubOrderStatus status, int page, int size) {
@@ -170,6 +171,8 @@ public class VendorSubOrderService {
             throw new BusinessException(ErrorCode.CONFLICT, "Sub-order is not in vendor-agent delivery mode");
         }
         deliveryClient.assignVendorDirectDelivery(vendorId, subOrderId, agentId, actorUserId);
+        shopRiderPaySnapshotService.lockRateAtAssignment(subOrder, Instant.now());
+        vendorSubOrderRepository.save(subOrder);
         return toResponse(subOrder);
     }
 

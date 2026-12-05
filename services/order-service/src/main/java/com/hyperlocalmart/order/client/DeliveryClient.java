@@ -111,6 +111,48 @@ public class DeliveryClient {
         }
     }
 
+    public List<VendorDirectBagTiming> resolveVendorDirectTimings(Collection<UUID> vendorSubOrderIds) {
+        if (vendorSubOrderIds == null || vendorSubOrderIds.isEmpty()) {
+            return List.of();
+        }
+        try {
+            RestClient client = restClients.forBaseUrl(deliveryServiceProperties.getBaseUrl());
+            ApiResponse<List<VendorDirectBagTiming>> response = client.post()
+                    .uri("/api/v1/internal/vendor-sub-orders/vendor-direct-timings")
+                    .body(List.copyOf(vendorSubOrderIds))
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<List<VendorDirectBagTiming>>>() {});
+            if (response == null || response.getData() == null) {
+                return List.of();
+            }
+            return response.getData();
+        } catch (Exception ex) {
+            log.warn("Failed to resolve vendor-direct timings: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    public List<VendorDirectBagCompletion> resolveVendorDirectCompletionTimes(Collection<UUID> vendorSubOrderIds) {
+        if (vendorSubOrderIds == null || vendorSubOrderIds.isEmpty()) {
+            return List.of();
+        }
+        try {
+            RestClient client = restClients.forBaseUrl(deliveryServiceProperties.getBaseUrl());
+            ApiResponse<List<VendorDirectBagCompletion>> response = client.post()
+                    .uri("/api/v1/internal/vendor-sub-orders/vendor-direct-completion-times")
+                    .body(List.copyOf(vendorSubOrderIds))
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<List<VendorDirectBagCompletion>>>() {});
+            if (response == null || response.getData() == null) {
+                return List.of();
+            }
+            return response.getData();
+        } catch (Exception ex) {
+            log.warn("Failed to resolve vendor-direct completion times: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
     public List<OrderAssignment> getAssignmentsForOrder(UUID orderId) {
         try {
             RestClient client = restClients.forBaseUrl(deliveryServiceProperties.getBaseUrl());
@@ -371,5 +413,11 @@ public class DeliveryClient {
             String status,
             Instant acknowledgedAt
     ) {
+    }
+
+    public record VendorDirectBagCompletion(UUID vendorSubOrderId, Instant completedAt) {
+    }
+
+    public record VendorDirectBagTiming(UUID vendorSubOrderId, Instant assignedAt, Instant completedAt) {
     }
 }

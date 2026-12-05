@@ -23,6 +23,8 @@ import com.hyperlocalmart.delivery.service.DeliveryAgentAlertService;
 import com.hyperlocalmart.delivery.service.VendorAgentService;
 import com.hyperlocalmart.delivery.service.VendorAgentTripQueryService;
 import com.hyperlocalmart.delivery.dto.response.VendorDirectCompletedTripResponse;
+import com.hyperlocalmart.delivery.dto.response.VendorSubOrderCompletionTimeResponse;
+import com.hyperlocalmart.delivery.dto.response.VendorSubOrderVendorDirectTimingResponse;
 import java.time.LocalDate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -206,5 +208,21 @@ public class DeliveryInternalController {
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 deliveryAgentAlertService.summarizeForSubOrders(vendorSubOrderIds)));
+    }
+
+    @PostMapping("/api/v1/internal/vendor-sub-orders/vendor-direct-completion-times")
+    public ResponseEntity<ApiResponse<List<VendorSubOrderCompletionTimeResponse>>> vendorDirectCompletionTimes(
+            @RequestBody List<UUID> vendorSubOrderIds,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                vendorAgentTripQueryService.resolveVendorDirectCompletionTimes(vendorSubOrderIds)));
+    }
+
+    @PostMapping("/api/v1/internal/vendor-sub-orders/vendor-direct-timings")
+    public ResponseEntity<ApiResponse<List<VendorSubOrderVendorDirectTimingResponse>>> vendorDirectTimings(
+            @RequestBody List<UUID> vendorSubOrderIds,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                vendorAgentTripQueryService.resolveVendorDirectTimings(vendorSubOrderIds)));
     }
 }

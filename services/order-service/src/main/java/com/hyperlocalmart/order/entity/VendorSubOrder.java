@@ -52,6 +52,14 @@ public class VendorSubOrder extends BaseAuditEntity {
     @Column(name = "vendor_agent_delivery_at")
     private Instant vendorAgentDeliveryAt;
 
+    /** When a shop rider was first assigned for this bag (locks town pay rate). */
+    @Column(name = "vendor_agent_assigned_at")
+    private Instant vendorAgentAssignedAt;
+
+    /** When this bag was marked delivered (immutable; used for historical rider pay). */
+    @Column(name = "bag_delivered_at")
+    private Instant bagDeliveredAt;
+
     /** Snapshotted town rider pay when the bag is delivered (vendor-agent trips). */
     @Column(name = "shop_rider_pay_amount", precision = 12, scale = 2)
     private BigDecimal shopRiderPayAmount;

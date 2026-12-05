@@ -19,6 +19,7 @@ public class ShopRiderPayQueryService {
 
     private final VendorSubOrderRepository vendorSubOrderRepository;
     private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
+    private final ShopRiderBagDeliveredAtService shopRiderBagDeliveredAtService;
 
     @Transactional
     public Map<UUID, BigDecimal> amountByOrderForVendor(UUID vendorId, Collection<UUID> orderIds) {
@@ -26,6 +27,7 @@ public class ShopRiderPayQueryService {
             return Map.of();
         }
         List<VendorSubOrder> bags = vendorSubOrderRepository.findByVendorIdAndOrderIdIn(vendorId, orderIds);
+        shopRiderBagDeliveredAtService.ensurePayTimestamps(bags);
         Map<UUID, BigDecimal> out = new HashMap<>();
         for (VendorSubOrder bag : bags) {
             if (bag.getOrder() == null) {
@@ -35,7 +37,7 @@ public class ShopRiderPayQueryService {
             if (!orderIds.contains(orderId)) {
                 continue;
             }
-            BigDecimal amount = lockAndResolveAmount(bag);
+            BigDecimal amount = shopRiderPaySnapshotService.resolveAmountForBag(bag);
             out.putIfAbsent(orderId, amount);
         }
         return out;
@@ -47,6 +49,7 @@ public class ShopRiderPayQueryService {
             return Map.of();
         }
         List<VendorSubOrder> bags = vendorSubOrderRepository.findByVendorIdAndOrderIdIn(vendorId, orderIds);
+        shopRiderBagDeliveredAtService.ensurePayTimestamps(bags);
         Map<UUID, ShopRiderEconomics> out = new HashMap<>();
         for (VendorSubOrder bag : bags) {
             if (bag.getOrder() == null) {
@@ -56,20 +59,11 @@ public class ShopRiderPayQueryService {
             if (!orderIds.contains(orderId) || out.containsKey(orderId)) {
                 continue;
             }
-            BigDecimal rider = lockAndResolveAmount(bag);
+            BigDecimal rider = shopRiderPaySnapshotService.resolveAmountForBag(bag);
             BigDecimal buyerDelivery = OrderBuyerFeeShare.deliveryFee(bag);
             out.put(orderId, new ShopRiderEconomics(rider, buyerDelivery));
         }
         return out;
-    }
-
-    /** Resolves historical rate at delivery time and persists snapshot when missing. */
-    private BigDecimal lockAndResolveAmount(VendorSubOrder bag) {
-        if (bag.getShopRiderPayAmount() == null && ShopRiderPaySnapshotService.usesVendorAgentDelivery(bag)) {
-            shopRiderPaySnapshotService.snapshotForBag(bag);
-            vendorSubOrderRepository.save(bag);
-        }
-        return shopRiderPaySnapshotService.resolveAmountForBag(bag);
     }
 
     public record ShopRiderEconomics(BigDecimal riderPay, BigDecimal buyerDeliveryFee) {
