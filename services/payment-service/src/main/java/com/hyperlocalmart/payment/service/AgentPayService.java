@@ -25,7 +25,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -251,17 +250,7 @@ public class AgentPayService {
             boolean vendorDeliveryEnabled) {
         List<DeliveryClient.VendorDirectCompletedTrip> rawTrips = deliveryClient.listVendorDirectCompleted(
                 agent.agentId(), start, end, null);
-        Set<UUID> tripOrderIds = rawTrips.stream()
-                .map(DeliveryClient.VendorDirectCompletedTrip::orderId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Set<UUID> deliveredOrderIds = orderClient.resolveDeliveryComplete(tripOrderIds).stream()
-                .map(OrderClient.DeliveryCompleteOrder::orderId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        List<DeliveryClient.VendorDirectCompletedTrip> trips = rawTrips.stream()
-                .filter(t -> t.orderId() != null && deliveredOrderIds.contains(t.orderId()))
-                .toList();
+        List<DeliveryClient.VendorDirectCompletedTrip> trips = filterPayableVendorDirectTrips(rawTrips);
         Instant rangeStart = start.atStartOfDay(IST).toInstant();
         Instant rangeEnd = end.plusDays(1).atStartOfDay(IST).toInstant();
         List<VendorShopRiderPayment> payments = vendorShopRiderPaymentRepository
@@ -454,6 +443,25 @@ public class AgentPayService {
                 .due(summary.getDue())
                 .days(days)
                 .build();
+    }
+
+    private List<DeliveryClient.VendorDirectCompletedTrip> filterPayableVendorDirectTrips(
+            List<DeliveryClient.VendorDirectCompletedTrip> rawTrips) {
+        if (rawTrips == null || rawTrips.isEmpty()) {
+            return List.of();
+        }
+        List<OrderClient.VendorAgentPayTrip> refs = rawTrips.stream()
+                .filter(t -> t.orderId() != null)
+                .map(t -> new OrderClient.VendorAgentPayTrip(t.orderId(), t.vendorSubOrderId(), t.vendorId()))
+                .toList();
+        Set<String> payable = orderClient.resolveVendorAgentPayTrips(refs).stream()
+                .map(OrderClient.VendorAgentPayTrip::key)
+                .collect(Collectors.toSet());
+        return rawTrips.stream()
+                .filter(t -> t.orderId() != null
+                        && payable.contains(OrderClient.VendorAgentPayTrip.key(
+                                t.orderId(), t.vendorSubOrderId(), t.vendorId())))
+                .toList();
     }
 
     private static boolean countsAsYourDelivery(String skipReason) {

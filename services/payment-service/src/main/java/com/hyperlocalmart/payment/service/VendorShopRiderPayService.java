@@ -20,7 +20,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,7 +47,6 @@ public class VendorShopRiderPayService {
         }
         BigDecimal rate = townRate(townId);
         List<DeliveryClient.AgentSummary> agents = deliveryClient.listVendorAgents(vendorId);
-        Set<UUID> deliveredOrders = deliveredOrderIds(townId, start, end);
 
         List<VendorShopRiderPayWorkspaceResponse.AgentRow> agentRows = new ArrayList<>();
         for (DeliveryClient.AgentSummary agent : agents) {
@@ -57,9 +55,7 @@ public class VendorShopRiderPayService {
             }
             List<DeliveryClient.VendorDirectCompletedTrip> trips = deliveryClient.listVendorDirectCompleted(
                     agent.agentId(), start, end, vendorId);
-            List<DeliveryClient.VendorDirectCompletedTrip> eligible = trips.stream()
-                    .filter(t -> deliveredOrders.contains(t.orderId()))
-                    .toList();
+            List<DeliveryClient.VendorDirectCompletedTrip> eligible = filterPayableVendorDirectTrips(trips);
             if (eligible.isEmpty() && agentIdFilter == null) {
                 continue;
             }
@@ -119,7 +115,8 @@ public class VendorShopRiderPayService {
         }
         List<DeliveryClient.VendorDirectCompletedTrip> trips = deliveryClient.listVendorDirectCompleted(
                 request.getAgentId(), LocalDate.now(IST).minusYears(1), LocalDate.now(IST), vendorId);
-        DeliveryClient.VendorDirectCompletedTrip trip = trips.stream()
+        List<DeliveryClient.VendorDirectCompletedTrip> payable = filterPayableVendorDirectTrips(trips);
+        DeliveryClient.VendorDirectCompletedTrip trip = payable.stream()
                 .filter(t -> request.getOrderId().equals(t.orderId()))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_ERROR, "Order was not delivered by this agent for your shop"));
@@ -156,11 +153,23 @@ public class VendorShopRiderPayService {
                 .build();
     }
 
-    private Set<UUID> deliveredOrderIds(UUID townId, LocalDate start, LocalDate end) {
-        return new HashSet<>(orderClient.listDeliveryComplete(townId, start, end).stream()
-                .filter(OrderClient.DeliveryCompleteOrder::vendorAgentDelivery)
-                .map(OrderClient.DeliveryCompleteOrder::orderId)
-                .toList());
+    private List<DeliveryClient.VendorDirectCompletedTrip> filterPayableVendorDirectTrips(
+            List<DeliveryClient.VendorDirectCompletedTrip> rawTrips) {
+        if (rawTrips == null || rawTrips.isEmpty()) {
+            return List.of();
+        }
+        List<OrderClient.VendorAgentPayTrip> refs = rawTrips.stream()
+                .filter(t -> t.orderId() != null)
+                .map(t -> new OrderClient.VendorAgentPayTrip(t.orderId(), t.vendorSubOrderId(), t.vendorId()))
+                .toList();
+        Set<String> payable = orderClient.resolveVendorAgentPayTrips(refs).stream()
+                .map(OrderClient.VendorAgentPayTrip::key)
+                .collect(Collectors.toSet());
+        return rawTrips.stream()
+                .filter(t -> t.orderId() != null
+                        && payable.contains(OrderClient.VendorAgentPayTrip.key(
+                                t.orderId(), t.vendorSubOrderId(), t.vendorId())))
+                .toList();
     }
 
     private BigDecimal townRate(UUID townId) {

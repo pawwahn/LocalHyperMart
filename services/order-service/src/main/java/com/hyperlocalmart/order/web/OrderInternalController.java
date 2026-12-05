@@ -21,6 +21,7 @@ import com.hyperlocalmart.order.dto.response.SubOrderInternalSnapshotResponse;
 import com.hyperlocalmart.order.dto.response.SubOrderPickupManifestResponse;
 import com.hyperlocalmart.order.service.CodDeliveredService;
 import com.hyperlocalmart.order.service.DeliveryCompleteOrderService;
+import com.hyperlocalmart.order.service.VendorAgentPayEligibilityService;
 import com.hyperlocalmart.order.dto.response.PlatformFinanceAccrualResponse;
 import com.hyperlocalmart.order.service.HubOrderStatsService;
 import com.hyperlocalmart.order.service.PlatformFinanceAccrualService;
@@ -55,6 +56,7 @@ public class OrderInternalController {
     private final OrderCashHolderContextService orderCashHolderContextService;
     private final OrderHistorySuggestionService orderHistorySuggestionService;
     private final DeliveryCompleteOrderService deliveryCompleteOrderService;
+    private final VendorAgentPayEligibilityService vendorAgentPayEligibilityService;
     private final ShopRiderPayQueryService shopRiderPayQueryService;
     private final LaundryOrderService laundryOrderService;
 
@@ -339,6 +341,13 @@ public class OrderInternalController {
             @RequestBody List<UUID> orderIds,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, deliveryCompleteOrderService.resolveDelivered(orderIds)));
+    }
+
+    @PostMapping("/api/v1/internal/orders/vendor-agent-pay/resolve")
+    public ResponseEntity<ApiResponse<List<VendorAgentPayEligibilityService.TripRef>>> resolveVendorAgentPayTrips(
+            @RequestBody List<VendorAgentPayEligibilityService.TripRef> trips,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, vendorAgentPayEligibilityService.resolvePayable(trips)));
     }
 
     @PostMapping("/api/v1/internal/orders/cod-delivered/resolve")

@@ -10,6 +10,7 @@ import java.util.UUID;
 @Builder
 public class VendorDirectCompletedTripResponse {
     UUID orderId;
+    UUID vendorSubOrderId;
     String orderNumber;
     UUID vendorId;
     String shopName;

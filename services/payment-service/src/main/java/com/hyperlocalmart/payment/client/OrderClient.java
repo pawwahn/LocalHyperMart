@@ -422,6 +422,32 @@ public class OrderClient {
         return response.getData();
     }
 
+    public List<VendorAgentPayTrip> resolveVendorAgentPayTrips(Collection<VendorAgentPayTrip> trips) {
+        if (trips == null || trips.isEmpty()) {
+            return List.of();
+        }
+        RestClient client = restClientBuilder.baseUrl(orderServiceProperties.getBaseUrl()).build();
+        ApiResponse<List<VendorAgentPayTrip>> response = client.post()
+                .uri("/api/v1/internal/orders/vendor-agent-pay/resolve")
+                .body(List.copyOf(trips))
+                .retrieve()
+                .body(new ParameterizedTypeReference<ApiResponse<List<VendorAgentPayTrip>>>() {});
+        if (response == null || response.getData() == null) {
+            return List.of();
+        }
+        return response.getData();
+    }
+
+    public record VendorAgentPayTrip(UUID orderId, UUID vendorSubOrderId, UUID vendorId) {
+        public static String key(UUID orderId, UUID vendorSubOrderId, UUID vendorId) {
+            return String.valueOf(orderId) + '|' + String.valueOf(vendorSubOrderId) + '|' + String.valueOf(vendorId);
+        }
+
+        public String key() {
+            return key(orderId, vendorSubOrderId, vendorId);
+        }
+    }
+
     public record DeliveryCompleteOrder(
             UUID orderId,
             UUID townId,

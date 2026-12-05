@@ -35,6 +35,7 @@ public class VendorAgentTripQueryService {
     private VendorDirectCompletedTripResponse toTrip(DeliveryAssignment assignment) {
         return VendorDirectCompletedTripResponse.builder()
                 .orderId(assignment.getOrderId())
+                .vendorSubOrderId(assignment.getVendorSubOrderId())
                 .orderNumber(assignment.getOrderNumber())
                 .vendorId(assignment.getVendorId())
                 .shopName(assignment.getSourceShopName())

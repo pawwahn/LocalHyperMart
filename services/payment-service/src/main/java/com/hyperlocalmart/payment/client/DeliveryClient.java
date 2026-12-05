@@ -271,6 +271,7 @@ public class DeliveryClient {
 
     public record VendorDirectCompletedTrip(
             UUID orderId,
+            UUID vendorSubOrderId,
             String orderNumber,
             UUID vendorId,
             String shopName,
