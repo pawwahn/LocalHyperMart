@@ -680,7 +680,7 @@ export function DeliveryAgentsPage() {
             </div>
           </form>
         </Card>
-      ) : !diagnosticsVendor ? (
+      ) : !diagnosticsVendor && tab === 'add' ? (
         <Card style={styles.formCard}>
           <p style={styles.hint}>Name and mobile are required. Agent uses the delivery app to reach buyers.</p>
           <form style={styles.form} onSubmit={(e) => void onCreate(e)}>
@@ -786,7 +786,7 @@ export function DeliveryAgentsPage() {
               </>
             ) : null}
             <div style={styles.formActions}>
-              <Button type="button" variant="ghost" onClick={() => setTab('list')}>
+              <Button type="button" variant="ghost" onClick={() => goTab('list')}>
                 Cancel
               </Button>
               <Button type="submit" disabled={creating}>
