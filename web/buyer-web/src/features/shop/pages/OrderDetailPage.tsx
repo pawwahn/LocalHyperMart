@@ -462,7 +462,7 @@ export function OrderDetailPage() {
                   <span style={styles.meta}>{order.deliveryAgentRating.agentName}</span>
                 ) : null}
               </div>
-              {order.deliveryAgentRating.stars && !order.deliveryAgentRating.canRate ? (
+              {order.deliveryAgentRating.stars ? (
                 <div style={styles.agentRated}>
                   <StarRating
                     value={order.deliveryAgentRating.stars}

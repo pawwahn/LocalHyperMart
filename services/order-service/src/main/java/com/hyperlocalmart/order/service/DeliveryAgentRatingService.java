@@ -75,7 +75,8 @@ public class DeliveryAgentRatingService {
         boolean canRate = order.getStatus() == OrderStatus.DELIVERED
                 && ProductRatingService.withinRatingWindow(order)
                 && lastMile != null
-                && lastMile.agentId() != null;
+                && lastMile.agentId() != null
+                && existing == null;
         if (existing == null && !canRate) {
             return null;
         }

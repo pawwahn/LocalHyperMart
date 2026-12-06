@@ -2,6 +2,7 @@ package com.hyperlocalmart.order.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.order.client.DeliveryClient;
+import com.hyperlocalmart.order.entity.DeliveryAgentRating;
 import com.hyperlocalmart.order.entity.Order;
 import com.hyperlocalmart.order.entity.OrderStatus;
 import com.hyperlocalmart.order.repository.DeliveryAgentRatingRepository;
@@ -40,6 +41,33 @@ class DeliveryAgentRatingServiceTest {
 
         assertThat(picked).isNotNull();
         assertThat(picked.agentId()).isEqualTo(newer);
+    }
+
+    @Test
+    void buyerView_setsCanRateFalseWhenAlreadyRated() {
+        UUID orderId = UUID.randomUUID();
+        UUID agentId = UUID.randomUUID();
+        Order order = new Order();
+        order.setId(orderId);
+        order.setStatus(OrderStatus.DELIVERED);
+        order.setDeliveredAt(Instant.now());
+        DeliveryAgentRating existing = DeliveryAgentRating.builder()
+                .orderId(orderId)
+                .agentId(agentId)
+                .agentNameSnapshot("Booby")
+                .stars((short) 4)
+                .comment("good job")
+                .build();
+        when(deliveryAgentRatingRepository.findByOrderId(orderId)).thenReturn(Optional.of(existing));
+        var lastMile = assignment(agentId, "LAST_MILE", Instant.now());
+
+        DeliveryAgentRatingService service = new DeliveryAgentRatingService(
+                orderRepository, deliveryAgentRatingRepository, null, null);
+        var view = service.buyerView(order, List.of(lastMile));
+
+        assertThat(view).isNotNull();
+        assertThat(view.getStars()).isEqualTo(4);
+        assertThat(view.isCanRate()).isFalse();
     }
 
     @Test

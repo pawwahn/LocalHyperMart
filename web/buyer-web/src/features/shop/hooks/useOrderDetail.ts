@@ -233,9 +233,24 @@ export function useOrderDetail(orderId: string | undefined, preview?: OrderDetai
     if (!session || !orderId) throw new Error('Not signed in');
     setAgentRatingBusy(true);
     try {
+      const trimmedComment = comment.trim();
       await rateDeliveryAgent(session.accessToken, orderId, {
         stars,
-        comment: comment.trim() || undefined,
+        comment: trimmedComment || undefined,
+      });
+      setOrder((prev) => {
+        if (!prev?.deliveryAgentRating) return prev;
+        const next: OrderDetailDto = {
+          ...prev,
+          deliveryAgentRating: {
+            ...prev.deliveryAgentRating,
+            stars,
+            comment: trimmedComment || null,
+            canRate: false,
+          },
+        };
+        detailCache.set(cacheKey(orderId), next);
+        return next;
       });
       const data = await fetchOrderDetail(session.accessToken, orderId);
       detailCache.set(cacheKey(orderId), data);
