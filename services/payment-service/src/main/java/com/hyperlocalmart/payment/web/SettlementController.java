@@ -191,6 +191,16 @@ public class SettlementController {
             @RequestParam(required = false) SettlementStatus status,
             @RequestHeader(value = "X-Vendor-Id", required = false) UUID vendorIdHeader,
             HttpServletRequest httpRequest) {
+        // Vendor portal always sends X-Vendor-Id; staff roles on the same login must not widen the list.
+        if (vendorIdHeader != null) {
+            requireVendor(principal);
+            return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                    "items", settlementService.list(
+                            townId,
+                            SettlementPayeeType.VENDOR,
+                            vendorIdHeader,
+                            status))));
+        }
         if (PlatformAdminPrincipalAuth.isPlatformStaff(principal)) {
             if (payeeType == SettlementPayeeType.HUB) {
                 settlementService.ensureHubPayoutInvoices(townId, payeeId);
@@ -199,15 +209,7 @@ public class SettlementController {
                     "items", settlementService.list(townId, payeeType, payeeId, status))));
         }
         requireVendor(principal);
-        if (vendorIdHeader == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "X-Vendor-Id header required");
-        }
-        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
-                "items", settlementService.list(
-                        townId,
-                        SettlementPayeeType.VENDOR,
-                        vendorIdHeader,
-                        status))));
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "X-Vendor-Id header required");
     }
 
     @GetMapping("/{settlementId}")
@@ -216,15 +218,16 @@ public class SettlementController {
             @PathVariable UUID settlementId,
             @RequestHeader(value = "X-Vendor-Id", required = false) UUID vendorIdHeader,
             HttpServletRequest httpRequest) {
+        if (vendorIdHeader != null) {
+            requireVendor(principal);
+            return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                    settlementService.getForVendor(vendorIdHeader, settlementId)));
+        }
         if (PlatformAdminPrincipalAuth.isPlatformStaff(principal)) {
             return ResponseEntity.ok(ApiResponses.ok(httpRequest, settlementService.get(settlementId)));
         }
         requireVendor(principal);
-        if (vendorIdHeader == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "X-Vendor-Id header required");
-        }
-        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
-                settlementService.getForVendor(vendorIdHeader, settlementId)));
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "X-Vendor-Id header required");
     }
 
     /** Super admin: monthly subscription bills for a vendor (separate from order-fee collections). */
