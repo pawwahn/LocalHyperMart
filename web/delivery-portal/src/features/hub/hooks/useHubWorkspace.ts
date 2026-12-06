@@ -352,6 +352,43 @@ export function useHubWorkspace() {
     }
   }
 
+  async function doBulkAssignPickup(
+    subOrderIds: string[],
+    agentId: string,
+  ): Promise<{ assigned: number; failed: number }> {
+    if (!session || subOrderIds.length === 0) return { assigned: 0, failed: 0 };
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    let assigned = 0;
+    let failed = 0;
+    try {
+      for (const subOrderId of subOrderIds) {
+        try {
+          await assignPickup(session.accessToken, subOrderId, agentId);
+          assigned += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (assigned > 0) {
+        rememberAgent(agentId);
+        const suffix =
+          failed > 0 ? ` (${failed} skipped — already assigned or changed).` : '.';
+        setNotice(
+          `${assigned} shop pickup${assigned === 1 ? '' : 's'} assigned to ${agentLabel(agentId)}${suffix}`,
+        );
+        await reload();
+        if (selectedOrderId) await openOrder(selectedOrderId);
+      } else if (failed > 0) {
+        setError('No bags were assigned. They may already have an agent.');
+      }
+      return { assigned, failed };
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function cancelMarkAtHub() {
     atHubAbortRef.current?.abort();
     atHubAbortRef.current = null;
@@ -486,6 +523,7 @@ export function useHubWorkspace() {
     openOrder,
     clearOrderSelection,
     doAssignPickup,
+    doBulkAssignPickup,
     doMarkAtHub,
     cancelMarkAtHub,
     doAssignLastMile,

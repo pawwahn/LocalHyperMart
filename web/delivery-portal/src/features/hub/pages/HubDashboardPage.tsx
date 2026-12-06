@@ -6,13 +6,24 @@ import { PaginationBar } from '@/shared/components/PaginationBar';
 import { WorklistToolbar } from '@/shared/components/WorklistToolbar';
 import { useIsMobile } from '@/shared/hooks/useIsMobile';
 import { formatPortalTime } from '@/shared/time/formatPortalTime';
+import { useAuth } from '@/shared/auth/AuthContext';
 import { HubShell } from '../layout/HubShell';
 import { useHubWorkspace, type HubOrderTab } from '../hooks/useHubWorkspace';
+import { useHubBulkAssign } from '../hooks/useHubBulkAssign';
 import { AgentPickDialog } from '../components/AgentPickDialog';
 import { ConfirmAtHubDialog } from '../components/ConfirmAtHubDialog';
+import { ConfirmBulkAssignDialog } from '../components/ConfirmBulkAssignDialog';
 import { ConfirmVendorAlertDialog } from '../components/ConfirmVendorAlertDialog';
+import { HubBulkAssignPanel } from '../components/HubBulkAssignPanel';
+import {
+  assignableCount,
+  assignableSubOrderIds,
+  type VendorBulkGroup,
+} from '../lib/hubBulkAssignModel';
 import { orderRowFromDetail, type OrderRowView } from '../api/hubApi';
 import { HubDeskCodPanel } from '../components/HubDeskCodPanel';
+
+type HubDeskMode = 'orders' | 'bulk';
 
 type AgentPrompt =
   | { kind: 'pickup'; subOrderId: string; shopName: string }
@@ -357,6 +368,7 @@ function lastMileAssignment(
 
 export function HubDashboardPage() {
   const {
+    townId,
     codOutstanding,
     codOutstandingError,
     codLedger,
@@ -389,12 +401,27 @@ export function HubDashboardPage() {
     openOrder,
     clearOrderSelection,
     doAssignPickup,
+    doBulkAssignPickup,
     doMarkAtHub,
     cancelMarkAtHub,
     doAssignLastMile,
     doReassign,
     doAlertVendor,
   } = useHubWorkspace();
+
+  const { session } = useAuth();
+  const [deskMode, setDeskMode] = useState<HubDeskMode>('orders');
+  const {
+    loading: bulkLoading,
+    error: bulkError,
+    vendorGroups,
+    openPickupByAgent,
+    reload: reloadBulkAssign,
+  } = useHubBulkAssign(session, townId, deskMode === 'bulk');
+  const [selectedBulkAgentId, setSelectedBulkAgentId] = useState<string | null>(null);
+  const [bulkConfirmVendor, setBulkConfirmVendor] = useState<VendorBulkGroup | null>(null);
+  const [bulkAssignError, setBulkAssignError] = useState<string | null>(null);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
 
   const isMobile = useIsMobile();
   const detailRef = useRef<HTMLDivElement>(null);
@@ -434,6 +461,17 @@ export function HubDashboardPage() {
     }
   }, [showMobileDetail, selectedOrderId]);
 
+  function refreshDesk() {
+    void reload();
+    if (deskMode === 'bulk') void reloadBulkAssign();
+  }
+
+  useEffect(() => {
+    if (!bulkNotice) return;
+    const t = window.setTimeout(() => setBulkNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [bulkNotice]);
+
   const hubTabs = [
     {
       id: 'action' as HubOrderTab,
@@ -458,7 +496,7 @@ export function HubDashboardPage() {
   return (
     <HubShell
       title="Hub desk"
-      onRefresh={() => void reload()}
+      onRefresh={refreshDesk}
     >
       {loading && !dashboard ? <p style={styles.muted}>Loading…</p> : null}
 
@@ -517,7 +555,9 @@ export function HubDashboardPage() {
       />
 
       {error ? <p style={styles.error}>{error}</p> : null}
+      {bulkError ? <p style={styles.error}>{bulkError}</p> : null}
       {notice ? <p style={styles.notice}>{notice}</p> : null}
+      {bulkNotice ? <p style={styles.notice}>{bulkNotice}</p> : null}
       {agents.filter((a) => a.status === 'ACTIVE').length === 0 ? (
         <p style={styles.agentGap}>
           No hub delivery agents — cannot send anyone to a shop.{' '}
@@ -526,6 +566,57 @@ export function HubDashboardPage() {
         </p>
       ) : null}
 
+      <div style={isMobile ? styles.deskModeRowMobile : styles.deskModeRow} role="tablist" aria-label="Hub desk view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={deskMode === 'orders'}
+          style={deskMode === 'orders' ? styles.deskModeActive : styles.deskModeBtn}
+          onClick={() => {
+            setDeskMode('orders');
+            setBulkConfirmVendor(null);
+            setBulkAssignError(null);
+          }}
+        >
+          Orders
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={deskMode === 'bulk'}
+          style={deskMode === 'bulk' ? styles.deskModeActive : styles.deskModeBtn}
+          onClick={() => {
+            setDeskMode('bulk');
+            clearOrderSelection();
+          }}
+        >
+          Assign by shop
+        </button>
+      </div>
+
+      {deskMode === 'bulk' ? (
+        <HubBulkAssignPanel
+          agents={agents}
+          vendorGroups={vendorGroups}
+          openPickupByAgent={openPickupByAgent}
+          selectedAgentId={selectedBulkAgentId}
+          onSelectAgent={setSelectedBulkAgentId}
+          onAssignVendor={(group) => {
+            setBulkAssignError(null);
+            if (!selectedBulkAgentId) {
+              setBulkNotice('Pick an agent first, then tap the shop.');
+              return;
+            }
+            if (assignableCount(group) === 0) return;
+            setBulkConfirmVendor(group);
+          }}
+          agentLabel={agentLabel}
+          loading={bulkLoading}
+          busy={busy}
+          isMobile={isMobile}
+          onSelectAgentReminder={() => setBulkNotice('Pick an agent first, then tap the shop.')}
+        />
+      ) : (
       <section style={isMobile ? styles.splitMobile : styles.split}>
         {!showMobileDetail ? (
           <div>
@@ -1026,6 +1117,42 @@ export function HubDashboardPage() {
         </div>
         ) : null}
       </section>
+      )}
+
+      <ConfirmBulkAssignDialog
+        open={Boolean(bulkConfirmVendor && selectedBulkAgentId)}
+        agentLabel={agentLabel(selectedBulkAgentId)}
+        shopName={bulkConfirmVendor?.shopName ?? 'Shop'}
+        bagCount={
+          bulkConfirmVendor ? assignableSubOrderIds(bulkConfirmVendor).length : 0
+        }
+        busy={busy}
+        error={bulkAssignError}
+        onClose={() => {
+          if (!busy) {
+            setBulkConfirmVendor(null);
+            setBulkAssignError(null);
+          }
+        }}
+        onConfirm={() => {
+          if (!bulkConfirmVendor || !selectedBulkAgentId || busy) return;
+          const ids = assignableSubOrderIds(bulkConfirmVendor);
+          if (ids.length === 0) {
+            setBulkConfirmVendor(null);
+            return;
+          }
+          setBulkAssignError(null);
+          void (async () => {
+            const { assigned } = await doBulkAssignPickup(ids, selectedBulkAgentId);
+            if (assigned > 0) {
+              setBulkConfirmVendor(null);
+              await reloadBulkAssign();
+            } else {
+              setBulkAssignError('Nothing was assigned. Bags may already have an agent.');
+            }
+          })();
+        }}
+      />
 
       <ConfirmVendorAlertDialog
         open={Boolean(alertPrompt)}
@@ -1253,6 +1380,40 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 800,
     lineHeight: 1,
     flexShrink: 0,
+  },
+  deskModeRow: {
+    display: 'flex',
+    gap: '0.5rem',
+    marginBottom: '0.75rem',
+    flexWrap: 'wrap',
+  },
+  deskModeRowMobile: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '0.35rem',
+    marginBottom: '0.5rem',
+  },
+  deskModeBtn: {
+    border: '1.5px solid var(--border)',
+    borderRadius: 999,
+    padding: '0.45rem 0.95rem',
+    minHeight: 'var(--touch-min)',
+    background: 'var(--bg-elevated)',
+    fontWeight: 750,
+    fontSize: '0.88rem',
+    cursor: 'pointer',
+  },
+  deskModeActive: {
+    border: '1.5px solid rgba(129, 199, 132, 0.85)',
+    borderRadius: 999,
+    padding: '0.45rem 0.95rem',
+    minHeight: 'var(--touch-min)',
+    background: 'rgba(129, 199, 132, 0.15)',
+    color: 'var(--success)',
+    fontWeight: 800,
+    fontSize: '0.88rem',
+    cursor: 'pointer',
+    boxShadow: '0 0 0 1px rgba(129, 199, 132, 0.25)',
   },
   split: {
     display: 'grid',
