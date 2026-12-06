@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { clearLoginDraft, readLoginDraft, writeLoginDraft } from '../lib/loginDraft';
 import { useNavigate } from 'react-router-dom';
 import {
   buildDeliverySession,
@@ -18,8 +19,8 @@ import {
 export function useLoginForm() {
   const { setSession } = useAuth();
   const navigate = useNavigate();
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState(() => readLoginDraft()?.phone ?? '');
+  const [password, setPassword] = useState(() => readLoginDraft()?.password ?? '');
   const [loginOtp, setLoginOtp] = useState('111111');
   const [loginOtpStep, setLoginOtpStep] = useState(false);
   const [loginChallengeId, setLoginChallengeId] = useState<string | null>(null);
@@ -30,7 +31,13 @@ export function useLoginForm() {
   const [portalRole, setPortalRole] = useState<PortalRole>('HIRE_DRIVER');
   const roleOptions = pendingLogin ? portalRoleOptions(pendingLogin.roles ?? []) : [];
 
+  useEffect(() => {
+    if (!phone.trim() && !password) return;
+    writeLoginDraft({ phone, password });
+  }, [phone, password]);
+
   async function finishLogin(data: LoginApiResponse, role: PortalRole) {
+    clearLoginDraft();
     const session = await buildDeliverySession(data, phone.trim(), role);
     setSession(session);
     if (role === 'DELIVERY_AGENT') {

@@ -9,6 +9,7 @@ export type AdminAgentVm = {
   agentType?: 'HUB' | 'VENDOR' | string;
   vendorId?: string | null;
   shopId?: string | null;
+  shopName?: string | null;
   name: string;
   phone: string;
   status: string;

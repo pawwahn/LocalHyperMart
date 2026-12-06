@@ -1,23 +1,31 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
+import { legalDocPath } from './legalDocPath';
 
 type Props = {
   compact?: boolean;
+  /** Preserve return URL when opening policy pages (e.g. `/login`). */
+  backTo?: string;
+  onLinkClick?: () => void;
 };
 
-export function LegalLinks({ compact }: Props) {
+export function LegalLinks({ compact, backTo, onLinkClick }: Props) {
   return (
     <div style={compact ? styles.compact : styles.row}>
-      <Link to="/legal/terms" style={styles.link}>
+      <Link to={legalDocPath('terms', backTo)} style={styles.link} onClick={onLinkClick}>
         Terms
       </Link>
-      <Link to="/legal/privacy" style={styles.link}>
+      <Link to={legalDocPath('privacy', backTo)} style={styles.link} onClick={onLinkClick}>
         Privacy
       </Link>
-      <Link to="/legal/refund" style={styles.link}>
+      <Link to={legalDocPath('refund', backTo)} style={styles.link} onClick={onLinkClick}>
         Refund
       </Link>
-      <Link to="/legal/oss" style={styles.link}>
+      <Link
+        to={backTo ? `/legal/oss?back=${encodeURIComponent(backTo)}` : '/legal/oss'}
+        style={styles.link}
+        onClick={onLinkClick}
+      >
         Open source
       </Link>
     </div>

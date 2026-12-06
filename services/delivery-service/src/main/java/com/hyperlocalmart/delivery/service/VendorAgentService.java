@@ -223,6 +223,7 @@ public class VendorAgentService {
         AgentVendorLink link = vendorId == null
                 ? agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agent.getId()).orElse(null)
                 : agentVendorLinkRepository.findFirstByAgentIdAndVendorIdAndActiveTrue(agent.getId(), vendorId).orElse(null);
+        UUID shopId = link == null ? agent.getShopId() : link.getShopId();
         return AgentResponse.builder()
                 .agentId(agent.getId())
                 .userId(agent.getUserId())
@@ -234,7 +235,8 @@ public class VendorAgentService {
                 .status(agent.getStatus())
                 .agentType(agent.getAgentType())
                 .vendorId(link == null ? agent.getVendorId() : link.getVendorId())
-                .shopId(link == null ? agent.getShopId() : link.getShopId())
+                .shopId(shopId)
+                .shopName(lookupShopName(shopId))
                 .govtIdType(agent.getGovtIdType())
                 .govtIdNumber(agent.getGovtIdNumber())
                 .reference1Name(agent.getReference1Name())
@@ -245,6 +247,18 @@ public class VendorAgentService {
                 .collectionCapable(agent.isCollectionCapable())
                 .loginWithoutPhoneVerification(agent.isLoginWithoutPhoneVerification())
                 .build();
+    }
+
+    private String lookupShopName(UUID shopId) {
+        if (shopId == null) {
+            return null;
+        }
+        try {
+            return vendorClient.getShop(shopId).shopName();
+        } catch (Exception ex) {
+            log.debug("Shop name lookup failed for {}: {}", shopId, ex.getMessage());
+            return null;
+        }
     }
 
     private void applyLabRole(DeliveryAgent agent, String labTitle, Boolean collectionCapable) {

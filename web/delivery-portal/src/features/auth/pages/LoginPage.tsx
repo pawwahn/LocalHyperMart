@@ -8,6 +8,7 @@ import { ApiError } from '@/shared/api/http';
 import { useLoginForm } from '../hooks/useLoginForm';
 import { forgotPassword, resetPassword } from '../api/authApi';
 import { activateAccount, requestActivateOtp } from '../api/loginOtpApi';
+import { writeLoginDraft } from '../lib/loginDraft';
 import { PORTAL_ROLE_LABEL } from '../lib/portalRoles';
 import type { PortalRole } from '@/shared/auth/session';
 
@@ -356,7 +357,12 @@ export function LoginPage() {
           <Link to="/driver-register" style={styles.registerLink}>
             New hire driver? Register with KYC
           </Link>
-          <LegalLinks />
+          <LegalLinks
+            backTo="/login"
+            onLinkClick={() => {
+              writeLoginDraft({ phone: phone.trim(), password });
+            }}
+          />
         </div>
       </div>
     </div>

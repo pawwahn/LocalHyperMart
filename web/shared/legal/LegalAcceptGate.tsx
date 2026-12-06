@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { TermsAcceptBlock } from './TermsAcceptBlock';
 import { fetchPublicLegal } from './legalApi';
 import {
@@ -8,6 +9,11 @@ import {
   postAcceptLegal,
   type LegalUserProfile,
 } from './legalUserApi';
+import {
+  clearLegalAcceptDraft,
+  readLegalAcceptDraft,
+  writeLegalAcceptDraft,
+} from './legalAcceptDraft';
 
 type Props = {
   accessToken: string;
@@ -17,10 +23,14 @@ type Props = {
 };
 
 export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut }: Props) {
+  const location = useLocation();
+  const legalBackTo = `${location.pathname}${location.search}`;
   const [profile, setProfile] = useState<LegalUserProfile | null>(null);
   const [currentLegalVersion, setCurrentLegalVersion] = useState(1);
-  const [accepted, setAccepted] = useState(false);
-  const [legalVersion, setLegalVersion] = useState(1);
+  const acceptDraft = readLegalAcceptDraft();
+  const [accepted, setAccepted] = useState(acceptDraft?.accepted ?? false);
+  const [termsRead, setTermsRead] = useState(acceptDraft?.termsRead ?? false);
+  const [legalVersion, setLegalVersion] = useState(acceptDraft?.legalVersion ?? 1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,6 +78,10 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    writeLegalAcceptDraft({ accepted, termsRead, legalVersion });
+  }, [accepted, termsRead, legalVersion]);
 
   if (loading) {
     return (
@@ -131,6 +145,7 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
     setError(null);
     try {
       await postAcceptLegal(accessToken, legalVersion);
+      clearLegalAcceptDraft();
       setProfile({
         ...(profile ?? { roles: [] }),
         termsVersion: legalVersion,
@@ -155,6 +170,9 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
           accepted={accepted}
           onAcceptedChange={setAccepted}
           onVersion={(v) => setLegalVersion(v)}
+          legalBackTo={legalBackTo}
+          termsRead={termsRead}
+          onTermsReadChange={setTermsRead}
         />
         {error ? <p style={styles.error}>{error}</p> : null}
         <button type="button" style={styles.btn} disabled={!accepted || busy} onClick={() => void onContinue()}>

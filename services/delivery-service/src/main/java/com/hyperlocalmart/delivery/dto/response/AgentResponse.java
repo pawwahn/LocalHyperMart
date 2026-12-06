@@ -22,6 +22,7 @@ public class AgentResponse {
     AgentType agentType;
     UUID vendorId;
     UUID shopId;
+    String shopName;
     String govtIdType;
     String govtIdNumber;
     String reference1Name;

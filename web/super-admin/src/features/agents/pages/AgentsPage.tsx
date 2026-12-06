@@ -324,13 +324,16 @@ export function AgentsPage() {
                         <td style={styles.tdMuted}>{agent.phone}</td>
                         <td style={styles.td}>
                           {agent.agentType === 'VENDOR' ? (
-                            <span style={styles.vendorTag}>Vendor shop</span>
+                            <span style={styles.vendorTag}>
+                              Vendor shop
+                              {agent.shopName ? ` / ${agent.shopName}` : ''}
+                            </span>
                           ) : (
                             <span style={styles.hubTag}>Hub network</span>
                           )}
                         </td>
                         <td style={styles.tdMuted}>
-                          {agent.agentType === 'VENDOR' ? 'Shop agent' : agent.hubName || '—'}
+                          {agent.agentType === 'VENDOR' ? agent.shopName || 'Shop agent' : agent.hubName || '—'}
                         </td>
                         <td style={styles.td}>
                           <span

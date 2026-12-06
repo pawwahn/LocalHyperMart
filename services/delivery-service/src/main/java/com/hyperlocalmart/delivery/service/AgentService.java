@@ -5,6 +5,7 @@ import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.common.security.PlatformAdminRoles;
 import com.hyperlocalmart.delivery.client.TownClient;
 import com.hyperlocalmart.delivery.client.UserClient;
+import com.hyperlocalmart.delivery.client.VendorClient;
 import com.hyperlocalmart.delivery.dto.request.CreateAgentRequest;
 import com.hyperlocalmart.delivery.dto.request.UpdateAgentStatusRequest;
 import com.hyperlocalmart.delivery.dto.response.AgentMeResponse;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -43,6 +45,7 @@ public class AgentService {
     private final DeliveryEventRepository deliveryEventRepository;
     private final UserClient userClient;
     private final TownClient townClient;
+    private final VendorClient vendorClient;
 
     @Transactional(readOnly = true)
     public AgentMeResponse getMyAgent(UUID userId) {
@@ -272,18 +275,19 @@ public class AgentService {
         List<AgentResponse> agents = new ArrayList<>();
         for (AgentHubLink link : agentHubLinkRepository.findByHubIdAndActiveTrue(hubId)) {
             deliveryAgentRepository.findById(link.getAgentId())
-                    .ifPresent(agent -> agents.add(toResponse(agent, hub)));
+                    .ifPresent(agent -> agents.add(toResponse(agent, hub, new HashMap<>())));
         }
         return agents;
     }
 
     @Transactional(readOnly = true)
     public List<AgentResponse> listAllAgentsForSuperAdmin() {
+        Map<UUID, String> shopNames = new HashMap<>();
         List<AgentResponse> agents = new ArrayList<>();
         for (DeliveryAgent agent : deliveryAgentRepository.findAll()) {
             UUID hubId = resolveHubIdForAgent(agent.getId());
             DeliveryHub hub = hubId == null ? null : deliveryHubRepository.findById(hubId).orElse(null);
-            agents.add(toResponse(agent, hub));
+            agents.add(toResponse(agent, hub, shopNames));
         }
         agents.sort((a, b) -> {
             int byHub = String.valueOf(a.getHubName()).compareToIgnoreCase(String.valueOf(b.getHubName()));
@@ -373,7 +377,7 @@ public class AgentService {
                 superAdminUserId,
                 townId,
                 agentId);
-        return toResponse(agent, hub);
+        return toResponse(agent, hub, new HashMap<>());
     }
 
     @Transactional
@@ -413,7 +417,7 @@ public class AgentService {
                     townId,
                     agentId);
         }
-        return toResponse(agent, hub);
+        return toResponse(agent, hub, new HashMap<>());
     }
 
     @Transactional
@@ -455,11 +459,21 @@ public class AgentService {
     }
 
     private AgentResponse toResponse(DeliveryAgent agent, DeliveryHub hub) {
+        return toResponse(agent, hub, new HashMap<>());
+    }
+
+    private AgentResponse toResponse(DeliveryAgent agent, DeliveryHub hub, Map<UUID, String> shopNames) {
         UUID townId = hub == null ? null : hub.getTownId();
-        if (townId == null && agent.getAgentType() == AgentType.VENDOR) {
-            townId = agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agent.getId())
-                    .map(AgentVendorLink::getTownId)
-                    .orElse(null);
+        AgentVendorLink vendorLink = null;
+        if (agent.getAgentType() == AgentType.VENDOR) {
+            vendorLink = agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agent.getId()).orElse(null);
+            if (townId == null && vendorLink != null) {
+                townId = vendorLink.getTownId();
+            }
+        }
+        UUID shopId = agent.getShopId();
+        if (shopId == null && vendorLink != null) {
+            shopId = vendorLink.getShopId();
         }
         return AgentResponse.builder()
                 .agentId(agent.getId())
@@ -471,8 +485,9 @@ public class AgentService {
                 .phone(agent.getPhone())
                 .status(agent.getStatus())
                 .agentType(agent.getAgentType() == null ? AgentType.HUB : agent.getAgentType())
-                .vendorId(agent.getVendorId())
-                .shopId(agent.getShopId())
+                .vendorId(agent.getVendorId() != null ? agent.getVendorId() : vendorLink == null ? null : vendorLink.getVendorId())
+                .shopId(shopId)
+                .shopName(resolveShopName(shopId, shopNames))
                 .govtIdType(agent.getGovtIdType())
                 .govtIdNumber(maskGovtId(agent.getGovtIdNumber()))
                 .reference1Name(agent.getReference1Name())
@@ -483,6 +498,23 @@ public class AgentService {
                 .collectionCapable(agent.isCollectionCapable())
                 .loginWithoutPhoneVerification(agent.isLoginWithoutPhoneVerification())
                 .build();
+    }
+
+    private String resolveShopName(UUID shopId, Map<UUID, String> shopNames) {
+        if (shopId == null) {
+            return null;
+        }
+        if (shopNames.containsKey(shopId)) {
+            return shopNames.get(shopId);
+        }
+        String name = null;
+        try {
+            name = vendorClient.getShop(shopId).shopName();
+        } catch (Exception ex) {
+            log.debug("Shop name lookup failed for {}: {}", shopId, ex.getMessage());
+        }
+        shopNames.put(shopId, name);
+        return name;
     }
 
     /** Show only last 4 characters of government ID in API responses. */
