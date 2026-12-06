@@ -91,6 +91,11 @@ export async function fetchPublicLegal(): Promise<PublicLegal> {
       payload && typeof payload === 'object' && 'message' in payload
         ? String((payload as { message?: string }).message ?? 'Could not load policies')
         : 'Could not load policies';
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      throw new Error(
+        'API not ready yet (often right after a deploy while town-service starts). Wait ~1 minute and tap Retry.',
+      );
+    }
     const msg =
       response.status >= 500 && rawMsg === 'Internal server error'
         ? 'Internal server error (town-service or database — restart backend stack)'

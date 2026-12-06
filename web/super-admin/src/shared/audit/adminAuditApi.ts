@@ -8,6 +8,7 @@ export type AdminAuditEntry = {
   changeLines?: string[] | null;
   actorUserId?: string | null;
   actorRole?: string | null;
+  actorName?: string | null;
   townId?: string | null;
   entityType?: string | null;
   entityId?: string | null;
@@ -39,12 +40,11 @@ function formatRoleLabel(actorRole?: string | null): string {
   return role.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** Who made the change (role + short id for traceability). */
+/** Who made the change — real name when available, otherwise a role label (no UUID tails). */
 export function formatAuditActor(row: AdminAuditEntry): string {
-  const label = formatRoleLabel(row.actorRole);
-  const id = (row.actorUserId || '').replace(/-/g, '');
-  const tail = id.length >= 4 ? id.slice(-4) : '';
-  return tail ? `${label} · ID …${tail}` : label;
+  const name = (row.actorName || '').trim();
+  if (name) return name;
+  return formatRoleLabel(row.actorRole) || 'Admin';
 }
 
 const MONEY_KEYS = new Set([

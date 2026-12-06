@@ -14,6 +14,7 @@ public class AdminAuditAppendRequest {
     private String changeSummary;
     private UUID actorUserId;
     private String actorRole;
+    private String actorName;
     private UUID townId;
     private String entityType;
     private UUID entityId;

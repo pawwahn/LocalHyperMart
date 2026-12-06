@@ -38,6 +38,13 @@ public class UserInternalController {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, userService.findByPhone(phone)));
     }
 
+    @GetMapping("/{userId}")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> getUser(
+            @PathVariable UUID userId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, userService.getProfile(userId)));
+    }
+
     @PostMapping("/staff")
     public ResponseEntity<ApiResponse<StaffUserResponse>> createStaffUser(
             @Valid @RequestBody CreateStaffUserRequest request,

@@ -19,6 +19,7 @@ public class AdminAuditEntryResponse {
     List<String> changeLines;
     UUID actorUserId;
     String actorRole;
+    String actorName;
     UUID townId;
     String entityType;
     UUID entityId;

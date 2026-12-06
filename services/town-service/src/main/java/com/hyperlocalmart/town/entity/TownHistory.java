@@ -41,6 +41,9 @@ public class TownHistory {
     @Column(name = "actor_role", length = 50)
     private String actorRole;
 
+    @Column(name = "actor_name", length = 120)
+    private String actorName;
+
     @Column(name = "on_behalf_of_hub_id")
     private UUID onBehalfOfHubId;
 

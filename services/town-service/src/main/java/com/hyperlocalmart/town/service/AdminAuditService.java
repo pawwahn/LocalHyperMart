@@ -3,6 +3,7 @@ package com.hyperlocalmart.town.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hyperlocalmart.common.api.PageResponse;
+import com.hyperlocalmart.town.client.UserClient;
 import com.hyperlocalmart.town.dto.request.AdminAuditAppendRequest;
 import com.hyperlocalmart.town.dto.response.AdminAuditEntryResponse;
 import com.hyperlocalmart.town.entity.TownHistory;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,7 @@ public class AdminAuditService implements AdminAuditor {
 
     private final TownHistoryRepository townHistoryRepository;
     private final ObjectMapper objectMapper;
+    private final UserClient userClient;
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -57,6 +60,7 @@ public class AdminAuditService implements AdminAuditor {
                     .changeSummary(trimTo(changeSummary, 500))
                     .actorUserId(actorUserId)
                     .actorRole(trimTo(actorRole, 50))
+                    .actorName(trimTo(resolveActorName(actorUserId, null), 120))
                     .townId(townId)
                     .entityType(trimTo(entityType, 100))
                     .entityId(entityId)
@@ -90,6 +94,7 @@ public class AdminAuditService implements AdminAuditor {
                     .changeSummary(trimTo(request.getChangeSummary(), 500))
                     .actorUserId(request.getActorUserId())
                     .actorRole(trimTo(request.getActorRole(), 50))
+                    .actorName(trimTo(resolveActorName(request.getActorUserId(), request.getActorName()), 120))
                     .townId(request.getTownId())
                     .entityType(trimTo(request.getEntityType(), 100))
                     .entityId(request.getEntityId())
@@ -125,8 +130,9 @@ public class AdminAuditService implements AdminAuditor {
         var pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         var result = townHistoryRepository.findAll(
                 filter(screenKey, townId, from, to, q, actions, summaryPrefixes), pageable);
+        Map<UUID, String> actorNames = resolveActorNames(result.getContent());
         return PageResponse.<AdminAuditEntryResponse>builder()
-                .items(result.getContent().stream().map(this::toResponse).toList())
+                .items(result.getContent().stream().map(row -> toResponse(row, actorNames)).toList())
                 .page(result.getNumber())
                 .size(result.getSize())
                 .totalElements(result.getTotalElements())
@@ -183,7 +189,7 @@ public class AdminAuditService implements AdminAuditor {
         return asMap(value);
     }
 
-    private AdminAuditEntryResponse toResponse(TownHistory row) {
+    private AdminAuditEntryResponse toResponse(TownHistory row, Map<UUID, String> actorNames) {
         String summary = row.getChangeSummary();
         Map<String, Object> before = row.getBeforeSnapshot();
         Map<String, Object> after = row.getAfterSnapshot();
@@ -208,6 +214,7 @@ public class AdminAuditService implements AdminAuditor {
                 .changeLines(changeLines)
                 .actorUserId(row.getActorUserId())
                 .actorRole(row.getActorRole())
+                .actorName(displayActorName(row, actorNames))
                 .townId(row.getTownId())
                 .entityType(row.getEntityType())
                 .entityId(row.getEntityId())
@@ -296,6 +303,63 @@ public class AdminAuditService implements AdminAuditor {
         }
         String trimmed = value.trim();
         return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
+    }
+
+    private String resolveActorName(UUID actorUserId, String provided) {
+        if (provided != null && !provided.isBlank()) {
+            return provided.trim();
+        }
+        if (actorUserId == null) {
+            return null;
+        }
+        UserClient.ActorProfile profile = userClient.findActor(actorUserId);
+        return AdminAuditActorNames.formatProfile(profile);
+    }
+
+    private Map<UUID, String> resolveActorNames(List<TownHistory> rows) {
+        Map<UUID, String> out = new HashMap<>();
+        for (TownHistory row : rows) {
+            if (row.getActorUserId() == null) {
+                continue;
+            }
+            if (row.getActorName() != null && !row.getActorName().isBlank()) {
+                out.putIfAbsent(row.getActorUserId(), row.getActorName().trim());
+                continue;
+            }
+            UUID id = row.getActorUserId();
+            if (out.containsKey(id)) {
+                continue;
+            }
+            String name = AdminAuditActorNames.formatProfile(userClient.findActor(id));
+            if (name != null && !name.isBlank()) {
+                out.put(id, name);
+            }
+        }
+        return out;
+    }
+
+    private static String displayActorName(TownHistory row, Map<UUID, String> resolved) {
+        if (row.getActorName() != null && !row.getActorName().isBlank()) {
+            return row.getActorName().trim();
+        }
+        if (row.getActorUserId() != null) {
+            String cached = resolved.get(row.getActorUserId());
+            if (cached != null && !cached.isBlank()) {
+                return cached;
+            }
+        }
+        return fallbackActorLabel(row.getActorRole());
+    }
+
+    private static String fallbackActorLabel(String actorRole) {
+        if (actorRole == null || actorRole.isBlank()) {
+            return "Admin";
+        }
+        String role = actorRole.trim().replace('_', ' ');
+        if ("SUPER ADMIN".equalsIgnoreCase(role)) {
+            return "Super admin";
+        }
+        return role.substring(0, 1).toUpperCase() + role.substring(1).toLowerCase();
     }
 
     private static List<String> sanitizeChangeLines(List<String> lines) {

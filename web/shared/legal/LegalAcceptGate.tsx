@@ -25,7 +25,7 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (attempt = 0) => {
     setLoading(true);
     setError(null);
     try {
@@ -34,6 +34,14 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
         pub = await fetchPublicLegal();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Could not load policies';
+        const transient =
+          msg.includes('not ready yet') ||
+          msg.includes('Could not load policies') ||
+          msg.includes('Network error');
+        if (transient && attempt < 4) {
+          await new Promise((r) => setTimeout(r, 3000));
+          return load(attempt + 1);
+        }
         throw new Error(`Policies: ${msg}`);
       }
       setCurrentLegalVersion(pub.legalVersion || 1);
