@@ -35,6 +35,10 @@ public class AppAdminUserService {
             RoleName.APP_ADMIN_WRITE,
             RoleName.APP_ADMIN_READ);
     private static final Set<RoleName> MANAGEABLE = EnumSet.of(RoleName.APP_ADMIN_WRITE, RoleName.APP_ADMIN_READ);
+    private static final Set<RoleName> ASSIGNABLE = EnumSet.of(
+            RoleName.SUPER_ADMIN,
+            RoleName.APP_ADMIN_WRITE,
+            RoleName.APP_ADMIN_READ);
 
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
@@ -57,8 +61,9 @@ public class AppAdminUserService {
     @Transactional
     public AppAdminUserResponse invite(InviteAppAdminRequest request) {
         RoleName targetRole = request.getRole();
-        if (!MANAGEABLE.contains(targetRole)) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Role must be APP_ADMIN_READ or APP_ADMIN_WRITE");
+        if (!ASSIGNABLE.contains(targetRole)) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR, "Role must be SUPER_ADMIN, APP_ADMIN_READ, or APP_ADMIN_WRITE");
         }
 
         String phone = request.getPhone().trim();
@@ -89,6 +94,9 @@ public class AppAdminUserService {
         if (resolvePlatformRole(user) == RoleName.SUPER_ADMIN) {
             throw new BusinessException(ErrorCode.CONFLICT, "User is already a super admin");
         }
+        if (targetRole == RoleName.SUPER_ADMIN && (request.getPassword() == null || request.getPassword().isBlank())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Password is required when granting super admin");
+        }
         if (request.getPassword() != null && !request.getPassword().isBlank()) {
             user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         }
@@ -99,23 +107,32 @@ public class AppAdminUserService {
             user.setLastName(blankToNull(request.getLastName()));
         }
         removeManageableRoles(user);
-        attachRole(user, targetRole);
+        if (targetRole == RoleName.SUPER_ADMIN) {
+            attachRole(user, RoleName.SUPER_ADMIN);
+        } else {
+            attachRole(user, targetRole);
+        }
         userRepository.save(user);
         return toResponse(user);
     }
 
     @Transactional
     public AppAdminUserResponse updateRole(UUID userId, PatchAppAdminRoleRequest request) {
-        if (!MANAGEABLE.contains(request.getRole())) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Role must be APP_ADMIN_READ or APP_ADMIN_WRITE");
+        if (!ASSIGNABLE.contains(request.getRole())) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR, "Role must be SUPER_ADMIN, APP_ADMIN_READ, or APP_ADMIN_WRITE");
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
-        if (resolvePlatformRole(user) == RoleName.SUPER_ADMIN) {
+        RoleName current = resolvePlatformRole(user);
+        if (current == RoleName.SUPER_ADMIN) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Cannot change super admin role here");
         }
-        if (resolvePlatformRole(user) == null) {
+        if (current == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "User is not an app admin");
+        }
+        if (current == request.getRole()) {
+            return toResponse(user);
         }
         removeManageableRoles(user);
         attachRole(user, request.getRole());

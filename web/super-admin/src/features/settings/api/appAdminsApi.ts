@@ -1,6 +1,6 @@
 import { apiRequest } from '@/shared/api/http';
 
-export type AppAdminRole = 'APP_ADMIN_READ' | 'APP_ADMIN_WRITE';
+export type AppAdminRole = 'SUPER_ADMIN' | 'APP_ADMIN_READ' | 'APP_ADMIN_WRITE';
 
 export type AppAdminUserVm = {
   userId: string;

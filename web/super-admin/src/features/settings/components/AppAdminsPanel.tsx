@@ -16,6 +16,7 @@ type Props = {
 };
 
 const ROLE_OPTIONS: { id: AppAdminRole; label: string }[] = [
+  { id: 'SUPER_ADMIN', label: 'Super admin' },
   { id: 'APP_ADMIN_WRITE', label: 'Write — towns, hubs, vendors' },
   { id: 'APP_ADMIN_READ', label: 'Read — view + bills, no pays' },
 ];
