@@ -181,6 +181,11 @@ public class TownConfigService {
         if (request.getBuyerCancelItemsEnabled() != null) {
             value.put("buyerCancelItemsEnabled", request.getBuyerCancelItemsEnabled());
         }
+        if (request.getHubHeavyBagItemWarningThreshold() != null) {
+            value.put(
+                    "hubHeavyBagItemWarningThreshold",
+                    normalizeHeavyBagItemWarningThreshold(request.getHubHeavyBagItemWarningThreshold()));
+        }
 
         config.setConfigValue(value);
         config.setUpdatedAt(Instant.now());
@@ -480,6 +485,7 @@ public class TownConfigService {
                 .beautyEnabled(false)
                 .buyerCancelOrderEnabled(true)
                 .buyerCancelItemsEnabled(true)
+                .hubHeavyBagItemWarningThreshold(8)
                 .build();
     }
 
@@ -527,6 +533,7 @@ public class TownConfigService {
         value.put("diagnosticsCodSurchargeAmount", BigDecimal.ZERO);
         value.put("buyerCancelOrderEnabled", true);
         value.put("buyerCancelItemsEnabled", true);
+        value.put("hubHeavyBagItemWarningThreshold", 8);
         return value;
     }
 
@@ -646,6 +653,7 @@ public class TownConfigService {
                 .beautyParlourPaymentFee(readBeautyParlourPaymentFee(value))
                 .buyerCancelOrderEnabled(readBuyerCancelOrderEnabled(value))
                 .buyerCancelItemsEnabled(readBuyerCancelItemsEnabled(value))
+                .hubHeavyBagItemWarningThreshold(readHeavyBagItemWarningThreshold(value))
                 .build();
     }
 
@@ -1173,6 +1181,30 @@ public class TownConfigService {
         return !"false".equalsIgnoreCase(String.valueOf(raw).trim());
     }
 
+    private static int normalizeHeavyBagItemWarningThreshold(int raw) {
+        if (raw < 1) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Heavy bag item warning must be at least 1");
+        }
+        return Math.min(raw, 99);
+    }
+
+    private static int readHeavyBagItemWarningThreshold(Map<String, Object> value) {
+        if (value == null || value.get("hubHeavyBagItemWarningThreshold") == null) {
+            return 8;
+        }
+        Object raw = value.get("hubHeavyBagItemWarningThreshold");
+        if (raw instanceof Number number) {
+            int n = number.intValue();
+            return n >= 1 ? Math.min(n, 99) : 8;
+        }
+        try {
+            int n = Integer.parseInt(String.valueOf(raw).trim());
+            return n >= 1 ? Math.min(n, 99) : 8;
+        } catch (NumberFormatException ex) {
+            return 8;
+        }
+    }
+
     private static boolean readBuyerCancelOrderEnabled(Map<String, Object> value) {
         if (value == null || value.get("buyerCancelOrderEnabled") == null) {
             return true;
@@ -1266,6 +1298,11 @@ public class TownConfigService {
         addPlainChange(parts, "Delivery mode", left.get("deliveryMode"), right.get("deliveryMode"));
         addPlainChange(parts, "Delivery window start", left.get("deliveryWindowStart"), right.get("deliveryWindowStart"));
         addPlainChange(parts, "Delivery window end", left.get("deliveryWindowEnd"), right.get("deliveryWindowEnd"));
+        addPlainChange(
+                parts,
+                "Hub heavy bag items",
+                left.get("hubHeavyBagItemWarningThreshold"),
+                right.get("hubHeavyBagItemWarningThreshold"));
         addPlainChange(parts, "Theme color", left.get("themeColor"), right.get("themeColor"));
         addBoolChange(parts, "Best deals", left.get("bestDealsEnabled"), right.get("bestDealsEnabled"));
         addBoolChange(parts, "Buyer membership", left.get("buyerMembershipEnabled"), right.get("buyerMembershipEnabled"));

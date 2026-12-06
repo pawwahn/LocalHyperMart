@@ -3,6 +3,7 @@ package com.hyperlocalmart.delivery.service;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.delivery.client.OrderClient;
+import com.hyperlocalmart.delivery.client.TownClient;
 import com.hyperlocalmart.delivery.dto.response.HubDashboardResponse;
 import com.hyperlocalmart.delivery.dto.response.HubDashboardResponse.LegStatusCounts;
 import com.hyperlocalmart.delivery.dto.response.HubDashboardResponse.OrderQueueCounts;
@@ -34,6 +35,7 @@ public class HubDashboardService {
     private final DeliveryAgentRepository deliveryAgentRepository;
     private final DeliveryAssignmentRepository deliveryAssignmentRepository;
     private final OrderClient orderClient;
+    private final TownClient townClient;
 
     @Transactional(readOnly = true)
     public HubMeResponse getMyHub(UUID hubAdminUserId) {
@@ -88,11 +90,14 @@ public class HubDashboardService {
                         hubId, AssignmentLegType.LAST_MILE, todayStart, todayEnd))
                 .build();
 
+        int heavyBagThreshold = townClient.getHeavyBagItemWarningThreshold(hub.getTownId());
+
         return HubDashboardResponse.builder()
                 .hubId(hub.getId())
                 .townId(hub.getTownId())
                 .hubName(hub.getName())
                 .activeAgents(activeAgents)
+                .heavyBagItemWarningThreshold(heavyBagThreshold)
                 .orders(OrderQueueCounts.builder()
                         .readyForPickup(orderStats.readyForPickupCount())
                         .placedAwaitingDelivery(orderStats.placedOrdersCount())

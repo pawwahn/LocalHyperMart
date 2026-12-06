@@ -5,6 +5,7 @@ import com.hyperlocalmart.common.security.PlatformAdminRoles;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.order.client.DeliveryClient;
+import com.hyperlocalmart.order.dto.response.AdminOrderResponses.AdminBagItemCountHintResponse;
 import com.hyperlocalmart.order.dto.response.AdminOrderResponses.AdminAssignmentEventResponse;
 import com.hyperlocalmart.order.dto.response.AdminOrderResponses.AdminAssignmentHintResponse;
 import com.hyperlocalmart.order.dto.response.AdminOrderResponses.AdminAssignmentResponse;
@@ -294,6 +295,15 @@ public class OrderAdminService {
                         .subOrderNumber(a.subOrderNumber())
                         .build())
                 .toList();
+        List<VendorSubOrder> sortedActive = activeSubs.stream()
+                .sorted(java.util.Comparator.comparing(
+                        VendorSubOrder::getSubOrderNumber,
+                        java.util.Comparator.nullsLast(String::compareTo)))
+                .toList();
+        List<AdminBagItemCountHintResponse> bagItemCounts = new java.util.ArrayList<>();
+        for (int i = 0; i < sortedActive.size(); i++) {
+            bagItemCounts.add(toBagItemCountHint(sortedActive.get(i), i + 1));
+        }
         return AdminOrderSummaryResponse.builder()
                 .orderId(order.getId())
                 .orderNumber(order.getOrderNumber())
@@ -312,6 +322,16 @@ public class OrderAdminService {
                 .atHubSubOrderCount(atHubSubOrderCount)
                 .assignments(assignmentHints)
                 .vendorAgentDelivery(order.isVendorAgentDelivery())
+                .bagItemCounts(bagItemCounts)
+                .build();
+    }
+
+    private AdminBagItemCountHintResponse toBagItemCountHint(VendorSubOrder subOrder, int bagIndex) {
+        List<OrderItem> items = subOrder.getItems() == null ? List.of() : subOrder.getItems();
+        int itemCount = items.stream().filter(OrderItem::isActiveLine).mapToInt(OrderItem::getQuantity).sum();
+        return AdminBagItemCountHintResponse.builder()
+                .bagIndex(bagIndex)
+                .itemCount(itemCount)
                 .build();
     }
 

@@ -47,6 +47,30 @@ public class TownClient {
         }
     }
 
+    public int getHeavyBagItemWarningThreshold(UUID townId) {
+        RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+        try {
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/operational-config", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return 8;
+            }
+            Object raw = response.getData().get("hubHeavyBagItemWarningThreshold");
+            if (raw instanceof Number number) {
+                int n = number.intValue();
+                return n >= 1 ? Math.min(n, 99) : 8;
+            }
+            if (raw != null) {
+                int n = Integer.parseInt(String.valueOf(raw).trim());
+                return n >= 1 ? Math.min(n, 99) : 8;
+            }
+        } catch (Exception ignored) {
+        }
+        return 8;
+    }
+
     public void appendAdminAudit(
             String screenKey, String action, String summary, UUID actorId, UUID townId, UUID entityId) {
         try {

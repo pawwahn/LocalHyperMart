@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "import": "node import.mjs"
+    "import": "node import.mjs",
+    "download-images": "node download-excel-images.mjs"
   },
   "dependencies": {
     "exceljs": "^4.4.0"

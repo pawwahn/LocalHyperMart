@@ -44,6 +44,16 @@ public final class AdminOrderResponses {
         List<AdminAssignmentHintResponse> assignments;
         /** Shop delivers with vendor's agent; hub must not operate delivery legs. */
         boolean vendorAgentDelivery;
+        /** Active shop bags in display order — item units per bag for hub list. */
+        List<AdminBagItemCountHintResponse> bagItemCounts;
+    }
+
+    @Value
+    @Builder
+    public static class AdminBagItemCountHintResponse {
+        /** 1-based bag index for hub list (Bag 1, Bag 2, …). */
+        int bagIndex;
+        int itemCount;
     }
 
     @Value

@@ -13,12 +13,20 @@
  *   LIMIT=n           first n rows
  *   SKIP_IMAGES=1     masters only, no download/upload
  *   SKIP_EXISTING=1   skip rows when master already has images
+ *   LOCAL_IMAGE_ROOT  default D:\LocalHyperMart\BITImages — category/product folders
+ *   SKIP_LOCAL_ARCHIVE=1   do not write BITImages (still uploads to media-service)
+ *   PREFER_LOCAL_ARCHIVE=1 read images from BITImages when present (links expired)
  */
 
-import ExcelJS from 'exceljs';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_LOCAL_IMAGE_ROOT,
+  DEFAULT_XLSX_PATH,
+  archiveProductImages,
+  loadRows,
+  parseImageUrls,
+} from './excel-catalog-common.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,9 +35,12 @@ const DRY_RUN = process.env.DRY_RUN === '1' || process.env.DRY_RUN === 'true';
 const SKIP_IMAGES = process.env.SKIP_IMAGES === '1' || process.env.SKIP_IMAGES === 'true';
 const SKIP_EXISTING = process.env.SKIP_EXISTING === '1' || process.env.SKIP_EXISTING === 'true';
 const LIMIT = process.env.LIMIT ? Number.parseInt(process.env.LIMIT, 10) : Infinity;
-const XLSX_PATH =
-  process.env.XLSX_PATH ||
-  path.resolve(__dirname, '../../../Documents/Blinkit_Platform_Sample_File.xlsx');
+const XLSX_PATH = process.env.XLSX_PATH || DEFAULT_XLSX_PATH;
+const LOCAL_IMAGE_ROOT = process.env.LOCAL_IMAGE_ROOT || DEFAULT_LOCAL_IMAGE_ROOT;
+const SKIP_LOCAL_ARCHIVE =
+  process.env.SKIP_LOCAL_ARCHIVE === '1' || process.env.SKIP_LOCAL_ARCHIVE === 'true';
+const PREFER_LOCAL_ARCHIVE =
+  process.env.PREFER_LOCAL_ARCHIVE === '1' || process.env.PREFER_LOCAL_ARCHIVE === 'true';
 
 const BLINKIT_SEARCH_PREFIX = 'blinkit:';
 
@@ -89,18 +100,6 @@ async function login() {
   throw new Error(`Login blocked: step=${flow.step} ${flow.message || ''}`);
 }
 
-function parseImageUrls(cell) {
-  if (cell == null || cell === 'N/A') return [];
-  const raw = String(cell).trim();
-  if (!raw.startsWith('[')) return [];
-  try {
-    const arr = JSON.parse(raw);
-    return arr.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).slice(0, 3);
-  } catch {
-    return [];
-  }
-}
-
 function parseProductDetails(cell) {
   if (cell == null) return {};
   const raw = String(cell).trim();
@@ -149,29 +148,6 @@ function normName(s) {
   return String(s || '')
     .trim()
     .toLowerCase();
-}
-
-async function loadRows() {
-  if (!fs.existsSync(XLSX_PATH)) {
-    throw new Error(`XLSX not found: ${XLSX_PATH}`);
-  }
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(XLSX_PATH);
-  const sheet = wb.worksheets[0];
-  const headers = [];
-  sheet.getRow(1).eachCell({ includeEmpty: true }, (cell, col) => {
-    headers[col] = String(cell.value ?? '').trim();
-  });
-  const rows = [];
-  for (let r = 2; r <= sheet.rowCount; r++) {
-    const obj = {};
-    sheet.getRow(r).eachCell({ includeEmpty: true }, (cell, col) => {
-      const key = headers[col];
-      if (key) obj[key] = cell.value;
-    });
-    if (obj.product_name) rows.push(obj);
-  }
-  return rows;
 }
 
 async function findMasterByBarcode(token, barcode) {
@@ -224,22 +200,6 @@ async function ensureCategory(token, categoryCache, displayName, l0) {
   return created.id;
 }
 
-async function downloadImage(url) {
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent': 'KoyaKart-Blinkit-Import/1.0',
-      Accept: 'image/*',
-    },
-    redirect: 'follow',
-  });
-  if (!res.ok) throw new Error(`download ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  const ct = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
-  const ext =
-    ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : ct.includes('gif') ? 'gif' : 'jpg';
-  return { buf, contentType: ct, ext };
-}
-
 async function uploadImage(token, buf, contentType, filename) {
   const form = new FormData();
   form.append('file', new Blob([buf], { type: contentType }), filename);
@@ -251,19 +211,28 @@ async function uploadImage(token, buf, contentType, filename) {
   return { mediaId, url };
 }
 
-async function mirrorImages(token, urls, productId) {
+async function mirrorImages(token, urls, productId, row, productName) {
+  console.log(`    archive ${urls.length} image(s) (local + media-service)`);
+  const archived = await archiveProductImages({
+    root: LOCAL_IMAGE_ROOT,
+    row,
+    productId,
+    productName,
+    urls,
+    dryRun: DRY_RUN,
+    preferLocal: PREFER_LOCAL_ARCHIVE,
+    skipLocalWrite: SKIP_LOCAL_ARCHIVE,
+  });
+
   const refs = [];
-  for (let i = 0; i < urls.length; i++) {
-    const src = urls[i];
-    console.log(`    download ${i + 1}/${urls.length}`);
-    const { buf, contentType, ext } = await downloadImage(src);
-    const filename = `blinkit-${productId}-${i + 1}.${ext}`;
+  for (const item of archived) {
+    const filename = `product-${productId}-${item.index + 1}.${item.ext}`;
     if (DRY_RUN) {
-      console.log(`[dry-run] would upload ${filename} (${buf.length} bytes)`);
-      refs.push({ mediaId: `dry-media-${i}`, url: `/api/v1/media/dry-${i}/content` });
+      console.log(`[dry-run] would upload ${filename}`);
+      refs.push({ mediaId: `dry-media-${item.index}`, url: `/api/v1/media/dry-${item.index}/content` });
       continue;
     }
-    const up = await uploadImage(token, buf, contentType, filename);
+    const up = await uploadImage(token, item.buf, item.contentType, filename);
     refs.push(up);
     await sleep(150);
   }
@@ -281,11 +250,13 @@ async function setMasterImages(token, masterId, refs) {
 async function main() {
   console.log(`API: ${API_BASE}`);
   console.log(`XLSX: ${XLSX_PATH}`);
+  if (!SKIP_LOCAL_ARCHIVE) console.log(`Local archive: ${LOCAL_IMAGE_ROOT}`);
+  if (PREFER_LOCAL_ARCHIVE) console.log('PREFER_LOCAL_ARCHIVE — use BITImages when files exist');
   if (DRY_RUN) console.log('DRY RUN — no writes');
 
   const token =
     DRY_RUN && !process.env.ADMIN_TOKEN?.trim() ? '' : await login();
-  const rows = await loadRows();
+  const rows = await loadRows(XLSX_PATH);
   const slice = rows.slice(0, Number.isFinite(LIMIT) ? LIMIT : rows.length);
   console.log(`Rows to process: ${slice.length} / ${rows.length}`);
 
@@ -375,7 +346,7 @@ async function main() {
         continue;
       }
 
-      const refs = await mirrorImages(token, imageUrls, productId);
+      const refs = await mirrorImages(token, imageUrls, productId, row, name);
       if (!id) throw new Error('no masterItemId before set images');
       await setMasterImages(token, id, refs);
       console.log(`  ✓ ${refs.length} image(s) on master`);

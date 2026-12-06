@@ -17,6 +17,7 @@ export type HubDashboardDto = {
   pickups: { assigned: number; inProgress: number; completedToday: number };
   lastMile: { assigned: number; inProgress: number; completedToday: number };
   activeAssignments: number;
+  heavyBagItemWarningThreshold?: number;
 };
 
 export type AdminOrderDto = {
@@ -38,6 +39,7 @@ export type AdminOrderDto = {
     subOrderNumber?: string | null;
   }>;
   vendorAgentDelivery?: boolean;
+  bagItemCounts?: Array<{ bagIndex: number; itemCount: number }>;
 };
 
 export type AdminOrderDetailDto = {
@@ -142,6 +144,7 @@ export type HubDashboardView = {
   activeAssignments: number;
   pickupAssigned: number;
   lastMileAssigned: number;
+  heavyBagItemWarningThreshold: number;
 };
 
 export type OrderAssignmentHint = {
@@ -164,6 +167,12 @@ export type OrderRowView = {
   pickupReadiness: 'none' | 'partial' | 'all';
   assignments: OrderAssignmentHint[];
   vendorAgentDelivery: boolean;
+  bagItemCounts: BagItemCountView[];
+};
+
+export type BagItemCountView = {
+  bagIndex: number;
+  itemCount: number;
 };
 
 export type SubOrderItemView = {
@@ -209,7 +218,32 @@ export function toHubDashboardView(dto: HubDashboardDto): HubDashboardView {
     activeAssignments: dto.activeAssignments ?? 0,
     pickupAssigned: dto.pickups?.assigned ?? 0,
     lastMileAssigned: dto.lastMile?.assigned ?? 0,
+    heavyBagItemWarningThreshold: dto.heavyBagItemWarningThreshold ?? 8,
   };
+}
+
+function mapBagItemCounts(
+  rows?: Array<{ bagIndex?: number; itemCount?: number }> | null,
+): BagItemCountView[] {
+  if (!rows?.length) return [];
+  return rows
+    .map((r) => ({
+      bagIndex: Number(r.bagIndex ?? 0),
+      itemCount: Number(r.itemCount ?? 0),
+    }))
+    .filter((r) => r.bagIndex > 0)
+    .sort((a, b) => a.bagIndex - b.bagIndex);
+}
+
+function bagItemCountsFromDetail(d: AdminOrderDetailDto): BagItemCountView[] {
+  const active = (d.subOrders ?? []).filter(
+    (s) => s.status !== 'VENDOR_REJECTED' && s.status !== 'BUYER_CANCELLED',
+  );
+  const sorted = [...active].sort((a, b) => a.subOrderNumber.localeCompare(b.subOrderNumber));
+  return sorted.map((s, idx) => ({
+    bagIndex: idx + 1,
+    itemCount: s.itemCount ?? 0,
+  }));
 }
 
 export function toOrderRow(dto: AdminOrderDto): OrderRowView {
@@ -245,6 +279,7 @@ export function toOrderRow(dto: AdminOrderDto): OrderRowView {
     pickupReadiness,
     assignments,
     vendorAgentDelivery: Boolean(dto.vendorAgentDelivery),
+    bagItemCounts: mapBagItemCounts(dto.bagItemCounts),
   };
 }
 
@@ -297,6 +332,7 @@ export function orderRowFromDetail(
     pickupReadiness,
     assignments,
     vendorAgentDelivery: hints?.vendorAgentDelivery ?? false,
+    bagItemCounts: bagItemCountsFromDetail(d),
   };
 }
 

@@ -121,6 +121,9 @@ public class UpdateTownConfigRequest {
     /** Allow buyers to cancel individual items (subject to shop status). */
     private Boolean buyerCancelItemsEnabled;
 
+    /** Hub list warns when a bag has more than this many active item units. */
+    private Integer hubHeavyBagItemWarningThreshold;
+
     @Data
     public static class DeliverySlabRequest {
         private BigDecimal minOrderValue;

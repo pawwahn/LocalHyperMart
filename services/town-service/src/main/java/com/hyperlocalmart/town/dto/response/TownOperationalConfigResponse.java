@@ -133,6 +133,13 @@ public class TownOperationalConfigResponse {
     @Builder.Default
     private boolean buyerCancelItemsEnabled = true;
 
+    /**
+     * Hub desk highlights a bag when active item units exceed this count (may be heavy).
+     * Default 8.
+     */
+    @Builder.Default
+    private int hubHeavyBagItemWarningThreshold = 8;
+
     @Data
     @Builder
     public static class DeliverySlabResponse {

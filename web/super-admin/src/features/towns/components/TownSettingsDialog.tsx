@@ -214,6 +214,7 @@ export function TownSettingsDialog({
   const [codCharge, setCodCharge] = useState('0');
   const [windowStart, setWindowStart] = useState('17:00');
   const [windowEnd, setWindowEnd] = useState('19:00');
+  const [hubHeavyBagItemWarningThreshold, setHubHeavyBagItemWarningThreshold] = useState(8);
   const [groceryEnabled, setGroceryEnabled] = useState(true);
   const [laundryEnabled, setLaundryEnabled] = useState(false);
   const [beautyEnabled, setBeautyEnabled] = useState(false);
@@ -283,6 +284,7 @@ export function TownSettingsDialog({
         setBuyerMembershipEnabled(cfg.buyerMembershipEnabled !== false);
         setWindowStart(cfg.deliveryWindowStart || '17:00');
         setWindowEnd(cfg.deliveryWindowEnd || '19:00');
+        setHubHeavyBagItemWarningThreshold(cfg.hubHeavyBagItemWarningThreshold ?? 8);
         setCodEnabled(cfg.codEnabled !== false);
         setUpiEnabled(cfg.upiEnabled !== false);
         setCodCharge(String(cfg.codCharge ?? 0));
@@ -534,6 +536,10 @@ export function TownSettingsDialog({
         groceryEnabled,
         buyerCancelOrderEnabled,
         buyerCancelItemsEnabled,
+        hubHeavyBagItemWarningThreshold: Math.min(
+          99,
+          Math.max(1, Math.round(Number(hubHeavyBagItemWarningThreshold) || 8)),
+        ),
       });
       applyServiceFlags(saved);
       setScratchByService(saved.scratchByService ?? defaultScratchByService());
@@ -1313,6 +1319,23 @@ export function TownSettingsDialog({
                 />
               </div>
               <p style={styles.hint}>Buyers see Today or Tomorrow in this window (IST). Same for every order in the town.</p>
+              <div className="town-settings-delivery-row">
+                <TextField
+                  label="Hub heavy bag warning (items)"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={String(hubHeavyBagItemWarningThreshold)}
+                  onChange={(e) =>
+                    setHubHeavyBagItemWarningThreshold(
+                      Math.min(99, Math.max(1, Math.round(Number(e.target.value) || 8))),
+                    )
+                  }
+                />
+              </div>
+              <p style={styles.hint}>
+                Hub order list highlights a bag when it has more than this many items (may be heavy).
+              </p>
               {deliveryMode === 'DEFAULT' ? (
                 <p style={styles.hint}>
                   Uses delivery fee from Settings → Checkout: <strong>₹{platformDeliveryFee.toFixed(2)}</strong>

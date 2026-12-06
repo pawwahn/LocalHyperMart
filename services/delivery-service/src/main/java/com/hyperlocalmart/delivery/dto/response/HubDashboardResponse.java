@@ -17,6 +17,8 @@ public class HubDashboardResponse {
     private LegStatusCounts pickups;
     private LegStatusCounts lastMile;
     private long activeAssignments;
+    /** Highlight hub list bags with more than this many active item units. */
+    private int heavyBagItemWarningThreshold;
 
     @Data
     @Builder

@@ -313,6 +313,7 @@ export type TownConfigVm = {
   diagnosticsPlatformFeeFlat: number;
   diagnosticsCodEnabled: boolean;
   diagnosticsCodSurchargeAmount: number;
+  hubHeavyBagItemWarningThreshold: number;
 };
 
 export type UpdateTownConfigInput = {
@@ -351,6 +352,7 @@ export type UpdateTownConfigInput = {
   diagnosticsPlatformFeeFlat?: number;
   diagnosticsCodEnabled?: boolean;
   diagnosticsCodSurchargeAmount?: number;
+  hubHeavyBagItemWarningThreshold?: number;
 };
 
 function asWindow(v: unknown, fallback: string): string {
@@ -429,6 +431,10 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     diagnosticsPlatformFeeFlat: Math.max(0, asNum(data?.diagnosticsPlatformFeeFlat, 0)),
     diagnosticsCodEnabled: data?.diagnosticsCodEnabled !== false,
     diagnosticsCodSurchargeAmount: Math.max(0, asNum(data?.diagnosticsCodSurchargeAmount, 0)),
+    hubHeavyBagItemWarningThreshold: Math.min(
+      99,
+      Math.max(1, Math.round(asNum(data?.hubHeavyBagItemWarningThreshold, 8))),
+    ),
   };
 }
 
@@ -501,6 +507,7 @@ export function townConfigToUpdateInput(cfg: TownConfigVm): UpdateTownConfigInpu
     diagnosticsPlatformFeeFlat: cfg.diagnosticsPlatformFeeFlat,
     diagnosticsCodEnabled: cfg.diagnosticsCodEnabled,
     diagnosticsCodSurchargeAmount: cfg.diagnosticsCodSurchargeAmount,
+    hubHeavyBagItemWarningThreshold: cfg.hubHeavyBagItemWarningThreshold,
   };
 }
 

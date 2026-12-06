@@ -1,6 +1,7 @@
 package com.hyperlocalmart.delivery.service;
 
 import com.hyperlocalmart.delivery.client.OrderClient;
+import com.hyperlocalmart.delivery.client.TownClient;
 import com.hyperlocalmart.delivery.entity.*;
 import com.hyperlocalmart.delivery.repository.*;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ class HubDashboardServiceTest {
     @Mock private DeliveryAgentRepository deliveryAgentRepository;
     @Mock private DeliveryAssignmentRepository deliveryAssignmentRepository;
     @Mock private OrderClient orderClient;
+    @Mock private TownClient townClient;
 
     @InjectMocks
     private HubDashboardService hubDashboardService;
@@ -46,6 +48,7 @@ class HubDashboardServiceTest {
         when(deliveryAgentRepository.findById(agentId))
                 .thenReturn(Optional.of(DeliveryAgent.builder().id(agentId).status(AgentStatus.ACTIVE).build()));
         when(orderClient.getHubOrderStats(townId)).thenReturn(new OrderClient.HubOrderStats(3, 2));
+        when(townClient.getHeavyBagItemWarningThreshold(townId)).thenReturn(8);
         when(deliveryAssignmentRepository.countByHubIdAndLegTypeAndStatus(any(), any(), any())).thenReturn(1L, 0L, 1L, 0L);
         when(deliveryAssignmentRepository.countCompletedByHubIdAndLegTypeBetween(any(), any(), any(), any())).thenReturn(5L, 4L);
         when(deliveryAssignmentRepository.countByHubIdAndStatusIn(eq(hubId), any())).thenReturn(2L);

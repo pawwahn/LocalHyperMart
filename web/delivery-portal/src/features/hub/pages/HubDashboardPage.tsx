@@ -22,6 +22,8 @@ import {
 } from '../lib/hubBulkAssignModel';
 import { orderRowFromDetail, type OrderRowView } from '../api/hubApi';
 import { HubDeskCodPanel } from '../components/HubDeskCodPanel';
+import { OrderBagItemCounts } from '../components/OrderBagItemCounts';
+import { isHeavyBag, orderHasHeavyBag } from '../lib/hubBagItemDisplay';
 
 type HubDeskMode = 'orders' | 'bulk';
 
@@ -204,9 +206,17 @@ function hubPhase(order: OrderRowView): HubPhase {
   };
 }
 
-function orderRowStyle(order: OrderRowView, selected: boolean): CSSProperties {
+function orderRowStyle(order: OrderRowView, selected: boolean, hasHeavyBag: boolean): CSSProperties {
   const base = selected ? styles.orderActive : styles.order;
   const phase = hubPhase(order);
+  if (hasHeavyBag && order.status !== 'DELIVERED' && order.status !== 'CANCELLED') {
+    return {
+      ...base,
+      borderColor: '#e65100',
+      background: selected ? 'rgba(255, 183, 77, 0.22)' : 'rgba(255, 183, 77, 0.14)',
+      boxShadow: '0 0 0 1px rgba(230, 81, 0, 0.25)',
+    };
+  }
   if (order.status === 'DELIVERED') {
     return { ...base, borderColor: 'var(--success)', background: 'rgba(129, 199, 132, 0.1)' };
   }
@@ -472,6 +482,8 @@ export function HubDashboardPage() {
     return () => window.clearTimeout(t);
   }, [bulkNotice]);
 
+  const heavyBagThreshold = dashboard?.heavyBagItemWarningThreshold ?? 8;
+
   const hubTabs = [
     {
       id: 'action' as HubOrderTab,
@@ -652,11 +664,12 @@ export function HubDashboardPage() {
               ) : (
                 orders.map((o) => {
                   const phase = hubPhase(o);
+                  const heavy = orderHasHeavyBag(o.bagItemCounts, heavyBagThreshold);
                   return (
                     <button
                       key={o.id}
                       type="button"
-                      style={orderRowStyle(o, selectedOrderId === o.id)}
+                      style={orderRowStyle(o, selectedOrderId === o.id, heavy)}
                       onClick={() => void openOrder(o.id)}
                       title={`${o.orderNumber} · ${phase.detailNow}`}
                     >
@@ -674,6 +687,7 @@ export function HubDashboardPage() {
                           ? ` · ${o.atHubSubOrderCount}/${o.subOrderCount} at hub`
                           : ''}
                       </span>
+                      <OrderBagItemCounts bags={o.bagItemCounts} threshold={heavyBagThreshold} />
                     </button>
                   );
                 })
@@ -755,6 +769,7 @@ export function HubDashboardPage() {
                   </span>
                 </p>
                 {subOrders.map((s) => {
+                  const heavyItems = isHeavyBag(s.itemCount, heavyBagThreshold);
                   const vendorDirectBag =
                     vendorDirectOrder || s.status === 'DELIVERY_BY_VENDOR_AGENT';
                   const vendorPickup = vendorDirectBag
@@ -812,14 +827,20 @@ export function HubDashboardPage() {
                         {' · '}
                         <button
                           type="button"
-                          style={styles.itemsToggleInline}
+                          style={
+                            heavyItems
+                              ? { ...styles.itemsToggleInline, ...styles.itemsToggleHeavy }
+                              : styles.itemsToggleInline
+                          }
                           onClick={() =>
                             setOpenItemBags((prev) => ({ ...prev, [s.id]: !prev[s.id] }))
                           }
                           aria-expanded={Boolean(openItemBags[s.id])}
+                          title={heavyItems ? 'Many items — bag may be heavy' : undefined}
                         >
                           {openItemBags[s.id] ? '▾' : '▸'} {s.itemCount} item
                           {s.itemCount === 1 ? '' : 's'}
+                          {heavyItems ? ' · heavy' : ''}
                           {s.cancelledItemCount > 0
                             ? ` · ${s.cancelledItemCount} cancelled`
                             : ''}
@@ -1936,6 +1957,11 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '0.72rem',
     cursor: 'pointer',
     display: 'inline',
+  },
+  itemsToggleHeavy: {
+    color: '#e65100',
+    textDecoration: 'underline',
+    textDecorationStyle: 'dotted',
   },
   itemList: {
     listStyle: 'none',
