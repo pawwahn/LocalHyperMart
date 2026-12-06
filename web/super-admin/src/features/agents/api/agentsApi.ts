@@ -18,6 +18,7 @@ export type AdminAgentVm = {
   reference1Phone?: string | null;
   reference2Name?: string | null;
   reference2Phone?: string | null;
+  loginWithoutPhoneVerification?: boolean;
 };
 
 export type AgentAssignmentVm = {
@@ -51,6 +52,21 @@ export async function permanentlyDisableAgent(token: string, agentId: string): P
     method: 'DELETE',
     token,
   });
+}
+
+export async function setAgentLoginWithoutPhoneVerification(
+  token: string,
+  agentId: string,
+  enabled: boolean,
+): Promise<AdminAgentVm> {
+  return apiRequest<AdminAgentVm>(
+    `/api/v1/delivery/admin/agents/${agentId}/login-without-phone-verification`,
+    {
+      method: 'PATCH',
+      token,
+      body: { enabled },
+    },
+  );
 }
 
 export async function resetAgentLoginPassword(token: string, agentId: string, password: string): Promise<void> {

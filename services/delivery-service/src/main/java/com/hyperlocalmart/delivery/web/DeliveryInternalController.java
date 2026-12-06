@@ -56,6 +56,14 @@ public class DeliveryInternalController {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, agentService.getMyAgent(userId)));
     }
 
+    @GetMapping("/api/v1/internal/users/{userId}/agent-login-without-phone-verification")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Boolean>>> agentLoginWithoutPhoneVerification(
+            @PathVariable UUID userId,
+            HttpServletRequest httpRequest) {
+        boolean allowed = agentService.isLoginWithoutPhoneVerificationAllowed(userId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, java.util.Map.of("allowed", allowed)));
+    }
+
     @GetMapping("/api/v1/internal/towns/{townId}/hub-enabled")
     public ResponseEntity<ApiResponse<java.util.Map<String, Boolean>>> townHubEnabled(
             @PathVariable UUID townId,

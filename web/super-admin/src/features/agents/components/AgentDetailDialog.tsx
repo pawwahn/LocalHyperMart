@@ -7,6 +7,7 @@ import {
   listAgentAssignments,
   listAgentRatings,
   resetAgentLoginPassword,
+  setAgentLoginWithoutPhoneVerification,
   type AdminAgentVm,
   type AgentAssignmentVm,
   type AgentRatingListVm,
@@ -20,6 +21,8 @@ type Props = {
   token: string;
   busy?: boolean;
   canResetPassword?: boolean;
+  canManageLoginBypass?: boolean;
+  onAgentUpdated?: (agent: AdminAgentVm) => void;
   onClose: () => void;
   onDisable: () => void;
   onRestore: () => void;
@@ -100,6 +103,8 @@ export function AgentDetailDialog({
   token,
   busy,
   canResetPassword = false,
+  canManageLoginBypass = false,
+  onAgentUpdated,
   onClose,
   onDisable,
   onRestore,
@@ -125,6 +130,30 @@ export function AgentDetailDialog({
   const [resetPassword, setResetPassword] = useState('');
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [loginBypassBusy, setLoginBypassBusy] = useState(false);
+  const [loginBypassError, setLoginBypassError] = useState<string | null>(null);
+  const loginBypassEnabled = Boolean(agent.loginWithoutPhoneVerification);
+
+  async function onToggleLoginBypass(next: boolean) {
+    if (!canManageLoginBypass || loginBypassBusy) return;
+    setLoginBypassBusy(true);
+    setLoginBypassError(null);
+    try {
+      const updated = await setAgentLoginWithoutPhoneVerification(token, agent.agentId, next);
+      onAgentUpdated?.(updated);
+      setNotice(
+        next
+          ? `${agent.phone} may sign in on the delivery app without SMS activation.`
+          : `SMS activation required again for ${agent.phone}.`,
+      );
+    } catch (err) {
+      setLoginBypassError(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Could not update login access',
+      );
+    } finally {
+      setLoginBypassBusy(false);
+    }
+  }
 
   async function onResetPassword() {
     const next = resetPassword.trim();
@@ -312,6 +341,22 @@ export function AgentDetailDialog({
             </button>
           </div>
         </div>
+
+        {canManageLoginBypass ? (
+          <label style={styles.bypassRow}>
+            <input
+              type="checkbox"
+              checked={loginBypassEnabled}
+              disabled={loginBypassBusy || busy || !agent.userId}
+              onChange={(e) => void onToggleLoginBypass(e.target.checked)}
+            />
+            <span>
+              Allow delivery app login without SMS verification
+              {!agent.userId ? ' (no login on file)' : ''}
+            </span>
+          </label>
+        ) : null}
+        {loginBypassError ? <Banner tone="danger">{loginBypassError}</Banner> : null}
 
         <div style={styles.viewTabs} role="tablist" aria-label="Agent views">
           {(
@@ -615,11 +660,23 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: 16,
     padding: '0.7rem 0.85rem',
     display: 'grid',
-    gridTemplateRows: 'auto auto 1fr auto',
+    gridTemplateRows: 'auto auto auto auto 1fr auto',
     gap: '0.4rem',
     boxShadow: '0 18px 48px rgba(2, 6, 12, 0.28)',
   },
   head: { display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'flex-start' },
+  bypassRow: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '0.45rem',
+    fontSize: '0.82rem',
+    lineHeight: 1.35,
+    margin: 0,
+    padding: '0.35rem 0.45rem',
+    borderRadius: 8,
+    background: 'var(--bg-soft)',
+    cursor: 'pointer',
+  },
   headRight: { display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 },
   title: { margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.15rem', fontWeight: 800 },
   sub: { margin: '0.15rem 0 0', color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 600 },

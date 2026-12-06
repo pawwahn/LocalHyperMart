@@ -57,7 +57,7 @@ function townsFromNetwork(agents: AdminAgentVm[], hubs: AdminHubVm[]): TownVm[] 
 
 export function AgentsPage() {
   const { session } = useAuth();
-  const { canWriteConfig } = usePlatformAdminAccess();
+  const { canWriteConfig, isSuperAdmin } = usePlatformAdminAccess();
   const token = session?.accessToken ?? '';
   const [agents, setAgents] = useState<AdminAgentVm[]>([]);
   const [towns, setTowns] = useState<TownVm[]>([]);
@@ -393,6 +393,11 @@ export function AgentsPage() {
           token={token}
           busy={busyId === openAgent.agentId}
           canResetPassword={canWriteConfig}
+          canManageLoginBypass={isSuperAdmin}
+          onAgentUpdated={(updated) => {
+            setOpenAgent(updated);
+            setAgents((rows) => rows.map((r) => (r.agentId === updated.agentId ? { ...r, ...updated } : r)));
+          }}
           onClose={() => setOpenAgent(null)}
           onDisable={() => requestDisable(openAgent)}
           onRestore={() => requestRestore(openAgent)}

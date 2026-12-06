@@ -2,6 +2,7 @@ package com.hyperlocalmart.user.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.user.client.DeliveryClient;
 import com.hyperlocalmart.user.config.InviteProperties;
 import com.hyperlocalmart.user.config.LoginProperties;
 import com.hyperlocalmart.user.config.OtpProperties;
@@ -49,6 +50,7 @@ class AuthServiceTest {
     @Mock private JwtService jwtService;
     @Mock private ReferralService referralService;
     @Mock private PhoneOtpService phoneOtpService;
+    @Mock private DeliveryClient deliveryClient;
 
     private LoginProperties loginProperties;
     private OtpProperties otpProperties;
@@ -80,7 +82,8 @@ class AuthServiceTest {
                 inviteProperties,
                 referralService,
                 phoneOtpService,
-                smsGatewayHubProperties);
+                smsGatewayHubProperties,
+                deliveryClient);
     }
 
     @Test
@@ -198,6 +201,41 @@ class AuthServiceTest {
 
         assertThat(response.getStep()).isEqualTo(LoginFlowResponse.Step.COMPLETE);
         assertThat(response.getAuth().getAccessToken()).isEqualTo("access-token");
+    }
+
+    @Test
+    void login_pendingPhoneAgent_requiresActivationUnlessSuperAdminBypass() {
+        LoginRequest request = new LoginRequest();
+        request.setPhone("9876543210");
+        request.setPassword("Password@1");
+
+        Role agentRole = Role.builder().id(UUID.randomUUID()).name(RoleName.DELIVERY_AGENT).build();
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .phone("9876543210")
+                .passwordHash("hashed")
+                .status(UserStatus.PENDING_PHONE)
+                .userRoles(new HashSet<>())
+                .build();
+        user.getUserRoles().add(com.hyperlocalmart.user.entity.UserRole.builder()
+                .user(user)
+                .role(agentRole)
+                .build());
+
+        when(userRepository.findByPhone(request.getPhone())).thenReturn(Optional.of(user));
+        when(deliveryClient.isAgentLoginWithoutPhoneVerificationAllowed(user.getId())).thenReturn(false);
+
+        LoginFlowResponse blocked = authService.login(request);
+        assertThat(blocked.getStep()).isEqualTo(LoginFlowResponse.Step.ACTIVATION_REQUIRED);
+
+        when(deliveryClient.isAgentLoginWithoutPhoneVerificationAllowed(user.getId())).thenReturn(true);
+        when(passwordEncoder.matches(request.getPassword(), user.getPasswordHash())).thenReturn(true);
+        when(jwtService.generateAccessToken(any(), anyString(), any())).thenReturn("access-token");
+        when(jwtService.accessTokenExpiresInSeconds()).thenReturn(3600L);
+        when(jwtService.refreshTokenExpiresAt()).thenReturn(Instant.now().plusSeconds(604800));
+
+        LoginFlowResponse allowed = authService.login(request);
+        assertThat(allowed.getStep()).isEqualTo(LoginFlowResponse.Step.COMPLETE);
     }
 
     @Test

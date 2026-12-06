@@ -243,6 +243,7 @@ public class VendorAgentService {
                 .reference2Phone(agent.getReference2Phone())
                 .labTitle(agent.getLabTitle())
                 .collectionCapable(agent.isCollectionCapable())
+                .loginWithoutPhoneVerification(agent.isLoginWithoutPhoneVerification())
                 .build();
     }
 

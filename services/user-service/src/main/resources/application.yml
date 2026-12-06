@@ -47,6 +47,8 @@ hyperlocalmart:
     base-url: ${HLM_PAYMENT_SERVICE_URI:http://localhost:8087}
   order-service:
     base-url: ${HLM_ORDER_SERVICE_URI:http://localhost:8086}
+  delivery-service:
+    base-url: ${HLM_DELIVERY_SERVICE_URI:http://localhost:8088}
   notification-service:
     base-url: ${HLM_NOTIFICATION_SERVICE_URI:http://localhost:8089}
   sms:

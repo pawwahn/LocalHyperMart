@@ -338,6 +338,44 @@ public class AgentService {
         return toResponse(agent, hub);
     }
 
+    @Transactional(readOnly = true)
+    public boolean isLoginWithoutPhoneVerificationAllowed(UUID userId) {
+        if (userId == null) {
+            return false;
+        }
+        return deliveryAgentRepository.findByUserId(userId)
+                .filter(agent -> agent.getStatus() != AgentStatus.DISABLED)
+                .map(DeliveryAgent::isLoginWithoutPhoneVerification)
+                .orElse(false);
+    }
+
+    @Transactional
+    public AgentResponse setLoginWithoutPhoneVerification(UUID superAdminUserId, UUID agentId, boolean enabled) {
+        DeliveryAgent agent = deliveryAgentRepository.findById(agentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Agent not found"));
+        if (agent.getUserId() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "This agent has no login");
+        }
+        agent.setLoginWithoutPhoneVerification(enabled);
+        deliveryAgentRepository.save(agent);
+        UUID hubId = resolveHubIdForAgent(agentId);
+        DeliveryHub hub = hubId == null ? null : deliveryHubRepository.findById(hubId).orElse(null);
+        UUID townId = hub == null ? null : hub.getTownId();
+        if (townId == null && agent.getAgentType() == AgentType.VENDOR) {
+            townId = agentVendorLinkRepository.findFirstByAgentIdAndActiveTrue(agentId)
+                    .map(AgentVendorLink::getTownId)
+                    .orElse(null);
+        }
+        townClient.appendAdminAudit(
+                "agents",
+                enabled ? "ENABLE_AGENT_LOGIN_WITHOUT_SMS" : "DISABLE_AGENT_LOGIN_WITHOUT_SMS",
+                (agent.getName() == null ? "Agent" : agent.getName()) + " · " + agent.getPhone(),
+                superAdminUserId,
+                townId,
+                agentId);
+        return toResponse(agent, hub);
+    }
+
     @Transactional
     public AgentResponse resetLoginPassword(UUID actorUserId, List<String> roles, UUID agentId, String newPassword) {
         String password = newPassword == null ? "" : newPassword.trim();
@@ -441,6 +479,9 @@ public class AgentService {
                 .reference1Phone(agent.getReference1Phone())
                 .reference2Name(agent.getReference2Name())
                 .reference2Phone(agent.getReference2Phone())
+                .labTitle(agent.getLabTitle())
+                .collectionCapable(agent.isCollectionCapable())
+                .loginWithoutPhoneVerification(agent.isLoginWithoutPhoneVerification())
                 .build();
     }
 

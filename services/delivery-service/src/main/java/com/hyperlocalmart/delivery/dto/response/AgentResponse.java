@@ -30,4 +30,5 @@ public class AgentResponse {
     String reference2Phone;
     String labTitle;
     Boolean collectionCapable;
+    boolean loginWithoutPhoneVerification;
 }

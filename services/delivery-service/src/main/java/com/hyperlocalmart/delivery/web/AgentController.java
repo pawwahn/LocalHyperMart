@@ -5,6 +5,7 @@ import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.delivery.dto.request.CreateAgentRequest;
 import com.hyperlocalmart.delivery.dto.request.SetLoginPasswordRequest;
+import com.hyperlocalmart.delivery.dto.request.UpdateAgentLoginWithoutPhoneVerificationRequest;
 import com.hyperlocalmart.delivery.dto.request.UpdateAgentStatusRequest;
 import com.hyperlocalmart.delivery.dto.response.AdminAgentAssignmentPage;
 import com.hyperlocalmart.delivery.dto.response.AgentResponse;
@@ -84,6 +85,18 @@ public class AgentController {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 agentService.updateAgentStatus(
                         principal.getUserId(), principal.getRoles(), agentId, request)));
+    }
+
+    @PatchMapping("/api/v1/delivery/admin/agents/{agentId}/login-without-phone-verification")
+    public ResponseEntity<ApiResponse<AgentResponse>> setLoginWithoutPhoneVerification(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID agentId,
+            @Valid @RequestBody UpdateAgentLoginWithoutPhoneVerificationRequest request,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireSuperAdmin(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                agentService.setLoginWithoutPhoneVerification(
+                        principal.getUserId(), agentId, Boolean.TRUE.equals(request.getEnabled()))));
     }
 
     @PutMapping("/api/v1/delivery/agents/{agentId}/login-password")

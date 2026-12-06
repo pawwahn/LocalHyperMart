@@ -2,6 +2,7 @@ package com.hyperlocalmart.user.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.user.client.DeliveryClient;
 import com.hyperlocalmart.user.config.InviteProperties;
 import com.hyperlocalmart.user.config.LoginProperties;
 import com.hyperlocalmart.user.config.OtpProperties;
@@ -49,6 +50,7 @@ public class AuthService {
     private final ReferralService referralService;
     private final PhoneOtpService phoneOtpService;
     private final SmsGatewayHubProperties smsGatewayHubProperties;
+    private final DeliveryClient deliveryClient;
 
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
@@ -146,7 +148,7 @@ public class AuthService {
         User user = userRepository.findByPhone(phone)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "No account for this phone"));
 
-        if (user.getStatus() == UserStatus.PENDING_PHONE) {
+        if (requiresPhoneActivation(user)) {
             return LoginFlowResponse.builder()
                     .step(LoginFlowResponse.Step.ACTIVATION_REQUIRED)
                     .message("Verify your phone with the SMS code to activate this account.")
@@ -175,7 +177,7 @@ public class AuthService {
         User user = userRepository.findByPhone(phone)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "Invalid phone or password"));
 
-        if (user.getStatus() == UserStatus.PENDING_PHONE) {
+        if (requiresPhoneActivation(user)) {
             return LoginFlowResponse.builder()
                     .step(LoginFlowResponse.Step.ACTIVATION_REQUIRED)
                     .message("Verify your phone with the SMS code to activate this account.")
@@ -402,6 +404,16 @@ public class AuthService {
         if (hasRole(user, RoleName.BUYER)) {
             throw new BusinessException(ErrorCode.CONFLICT, "Phone number already registered");
         }
+    }
+
+    private boolean requiresPhoneActivation(User user) {
+        if (user.getStatus() != UserStatus.PENDING_PHONE) {
+            return false;
+        }
+        if (!hasRole(user, RoleName.DELIVERY_AGENT)) {
+            return true;
+        }
+        return !deliveryClient.isAgentLoginWithoutPhoneVerificationAllowed(user.getId());
     }
 
     private boolean hasRole(User user, RoleName roleName) {

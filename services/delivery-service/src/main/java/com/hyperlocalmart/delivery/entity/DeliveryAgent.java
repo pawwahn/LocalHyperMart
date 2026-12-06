@@ -73,4 +73,9 @@ public class DeliveryAgent extends BaseAuditEntity {
     @Column(name = "collection_capable", nullable = false)
     @Builder.Default
     private boolean collectionCapable = false;
+
+    /** Super admin: allow delivery-portal login while user account is pending phone SMS activation. */
+    @Column(name = "login_without_phone_verification", nullable = false)
+    @Builder.Default
+    private boolean loginWithoutPhoneVerification = false;
 }
