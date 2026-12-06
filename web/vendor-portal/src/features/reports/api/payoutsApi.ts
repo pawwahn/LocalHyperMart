@@ -31,6 +31,8 @@ export type VendorSettlementLine = {
 export type VendorSettlement = {
   id: string;
   townId?: string | null;
+  payeeType?: string | null;
+  payeeId?: string | null;
   /** PAYOUT = KoyaKart pays vendor; COLLECTION = vendor pays fees on shop-held cash. */
   direction?: string | null;
   payeeName?: string | null;
@@ -242,6 +244,13 @@ export function settlementIsDeliveryPartnerPassThrough(s: VendorSettlement): boo
 
 export function settlementRiderPassLines(s: VendorSettlement) {
   return (s.lines ?? []).filter((l) => (l.lineType ?? '').toUpperCase() === 'VENDOR_AGENT_RIDER');
+}
+
+/** Agent/hub delivery fees must not appear on shop Payouts — indicates a mis-posted settlement. */
+export function settlementLooksMispostedForShop(s: VendorSettlement): boolean {
+  const payee = (s.payeeType ?? 'VENDOR').toUpperCase();
+  if (payee !== 'VENDOR') return true;
+  return (s.lines ?? []).some((l) => (l.lineType ?? '').toUpperCase() === 'DELIVERY_ORDER');
 }
 
 export function settlementClaimAmount(s: VendorSettlement): number {

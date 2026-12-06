@@ -1,5 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fetchTxnReferenceUses, type TxnReferenceUse } from './api/settlementsApi';
+
+export type TxnRefPayContext = {
+  /** Accounts DueParty or settlement payeeType */
+  payeeType?: string | null;
+  payeeId?: string | null;
+};
+
+/** Blocks reusing a UTR across agent vs shop (or across different payees). */
+export function txnRefHardBlockMessage(
+  uses: TxnReferenceUse[],
+  ctx?: TxnRefPayContext | null,
+): string | null {
+  if (!ctx?.payeeType || uses.length === 0) return null;
+  const expected = ctx.payeeType.toUpperCase();
+  for (const u of uses) {
+    const existing = (u.payeeType ?? '').toUpperCase();
+    const existingId = u.payeeId ?? '';
+    if (
+      (expected === 'AGENT' && existing === 'VENDOR')
+      || (expected === 'VENDOR' && existing === 'AGENT')
+    ) {
+      return `This UTR is already on a ${existing === 'AGENT' ? 'delivery agent' : 'shop'} payout${
+        u.payeeName ? ` (${u.payeeName})` : ''
+      }. Agent and shop must use separate UTRs or the shop will show “Received” incorrectly.`;
+    }
+    if (existing === expected && ctx.payeeId && existingId && ctx.payeeId !== existingId) {
+      return `This UTR is already used for a different ${expected === 'AGENT' ? 'agent' : 'payee'} (${
+        u.payeeName ?? 'other'
+      }). Use one UTR per recipient.`;
+    }
+  }
+  return null;
+}
 
 export function useTxnReferenceWarning(
   token: string | undefined,
@@ -44,14 +77,35 @@ export function TxnRefReuseNotice({
   checking,
   linked,
   onLinkedChange,
+  hardBlockMessage,
 }: {
   uses: TxnReferenceUse[];
   checking: boolean;
   linked: boolean;
   onLinkedChange: (v: boolean) => void;
+  hardBlockMessage?: string | null;
 }) {
   if (checking) {
     return <p style={{ margin: '0.35rem 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>Checking UTR…</p>;
+  }
+  if (hardBlockMessage) {
+    return (
+      <div
+        style={{
+          marginTop: '0.45rem',
+          padding: '0.45rem 0.55rem',
+          borderRadius: 8,
+          border: '1px solid #fca5a5',
+          background: '#fef2f2',
+          fontSize: '0.78rem',
+          lineHeight: 1.35,
+          color: '#991b1b',
+        }}
+      >
+        <strong>Cannot use this UTR.</strong>
+        <p style={{ margin: '0.35rem 0 0' }}>{hardBlockMessage}</p>
+      </div>
+    );
   }
   if (uses.length === 0) return null;
   return (

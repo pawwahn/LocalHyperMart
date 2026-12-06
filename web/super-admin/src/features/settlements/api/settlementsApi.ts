@@ -521,6 +521,18 @@ export async function remindSettlementAck(token: string, settlementId: string): 
   });
 }
 
+export async function annulDuplicateShopPayout(
+  token: string,
+  settlementId: string,
+  reason: string,
+): Promise<{ status: string; settlementId: string }> {
+  return apiRequest(`/api/v1/payments/settlements/admin/${settlementId}/annul-duplicate-shop-payout`, {
+    method: 'POST',
+    token,
+    body: { reason },
+  });
+}
+
 export async function markSettlementPaid(
   token: string,
   settlementId: string,

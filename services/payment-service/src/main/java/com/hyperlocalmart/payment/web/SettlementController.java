@@ -464,6 +464,20 @@ public class SettlementController {
                 settlementService.correctVendorPayout(principal.getUserId(), settlementId, request)));
     }
 
+    /** Undo shop payout that duplicated a delivery-agent UTR (removes vendor settlement; agent payout stays). */
+    @PostMapping("/admin/{settlementId}/annul-duplicate-shop-payout")
+    public ResponseEntity<ApiResponse<Map<String, String>>> annulDuplicateShopPayout(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID settlementId,
+            @Valid @RequestBody com.hyperlocalmart.payment.dto.request.AnnulDuplicateShopPayoutRequest request,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireMoveMoney(principal);
+        settlementService.adminAnnulDuplicateShopPayoutWithAgentUtr(
+                principal.getUserId(), settlementId, request.getReason());
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                Map.of("status", "annulled", "settlementId", settlementId.toString())));
+    }
+
     @PostMapping("/{settlementId}/acknowledge")
     public ResponseEntity<ApiResponse<SettlementResponse>> acknowledge(
             @AuthenticationPrincipal AuthUserPrincipal principal,

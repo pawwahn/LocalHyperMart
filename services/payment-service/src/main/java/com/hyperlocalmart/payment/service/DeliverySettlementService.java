@@ -5,6 +5,7 @@ import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.payment.client.DeliveryClient;
 import com.hyperlocalmart.payment.client.OrderClient;
 import com.hyperlocalmart.payment.client.TownClient;
+import com.hyperlocalmart.payment.client.VendorClient;
 import com.hyperlocalmart.payment.dto.request.CreateDeliverySettlementRequest;
 import com.hyperlocalmart.payment.dto.request.MarkSettlementPaidRequest;
 import com.hyperlocalmart.payment.dto.response.DeliverySettlementCandidateView;
@@ -47,10 +48,12 @@ public class DeliverySettlementService {
 
     private final OrderClient orderClient;
     private final DeliveryClient deliveryClient;
+    private final VendorClient vendorClient;
     private final TownClient townClient;
     private final SettlementRepository settlementRepository;
     private final SettlementLineItemRepository settlementLineItemRepository;
     private final SettlementService settlementService;
+    private final SettlementTxnReferenceService settlementTxnReferenceService;
     private final HubPlatformPaymentSubmissionLineRepository hubPaymentSubmissionLineRepository;
     private final HubPaymentRequestRepository hubPaymentRequestRepository;
 
@@ -109,6 +112,9 @@ public class DeliverySettlementService {
         SettlementPayeeType payeeType = request.getPayeeType();
         if (payeeType != SettlementPayeeType.HUB && payeeType != SettlementPayeeType.AGENT) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "payeeType must be HUB or AGENT");
+        }
+        if (payeeType == SettlementPayeeType.AGENT) {
+            requireAgentPayeeId(request.getPayeeId());
         }
         String kind = request.getKind() == null ? "PER_ORDER" : request.getKind().trim().toUpperCase(Locale.ROOT);
         if ("FRANCHISE".equals(kind)) {
@@ -239,6 +245,25 @@ public class DeliverySettlementService {
                 request.getTownId(),
                 saved.getId());
         return saved;
+    }
+
+    private void requireAgentPayeeId(UUID agentId) {
+        if (agentId == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Agent payee is required");
+        }
+        String agent = deliveryClient.getAgentDisplayName(agentId);
+        if (agent != null && !agent.isBlank()) {
+            return;
+        }
+        String shop = vendorClient.getVendorShopDisplayName(agentId);
+        if (shop != null && !shop.isBlank()) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Payee is shop “"
+                            + shop
+                            + "”, not a delivery agent. Use the shop row on Accounts — that posts to shop Payouts.");
+        }
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Delivery agent not found for payout");
     }
 
     private SettlementResponse createPerOrder(UUID actorId, CreateDeliverySettlementRequest request) {
@@ -744,6 +769,8 @@ public class DeliverySettlementService {
         if (method.isBlank() || ref.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Txn ref and payout method are required");
         }
+        settlementTxnReferenceService.assertOutgoingPayoutTxnRefAllowed(
+                settlement, ref, settlement.getId());
         settlement.setStatus(SettlementStatus.PAID);
         settlement.setPayoutMethod(method.toUpperCase(Locale.ROOT));
         settlement.setTransactionReference(ref);

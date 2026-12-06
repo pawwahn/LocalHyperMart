@@ -200,6 +200,7 @@ public class SettlementService {
 
     @Transactional
     public SettlementResponse create(UUID actorId, CreateSettlementRequest request) {
+        requireVendorPayeeId(request.getVendorId());
         if (request.getPeriodEnd().isBefore(request.getPeriodStart())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "periodEnd must be on or after periodStart");
         }
@@ -665,6 +666,13 @@ public class SettlementService {
         if (settlement.getStatus() == SettlementStatus.PAID) {
             throw new BusinessException(ErrorCode.CONFLICT, "Settlement is already paid");
         }
+        if (settlement.getPayeeType() == SettlementPayeeType.VENDOR
+                && settlement.getDirection() == SettlementDirection.PAYOUT) {
+            requireVendorPayeeId(settlement.getPayeeId());
+        } else if (settlement.getPayeeType() == SettlementPayeeType.AGENT
+                && settlement.getDirection() == SettlementDirection.PAYOUT) {
+            requireAgentPayeeId(settlement.getPayeeId());
+        }
         applyPaid(settlement, actorId, request.getPayoutMethod(), request.getTransactionReference(),
                 request.getTransactionNotes(), request.getPaidAt());
         settlement.setUpdatedBy(actorId);
@@ -788,6 +796,54 @@ public class SettlementService {
                 saved.getTownId(),
                 saved.getId());
         return toResponse(saved);
+    }
+
+    /**
+     * Removes a mistaken shop payout that reused a delivery-agent UTR (shop Payouts showed “Received” though
+     * only the agent was paid). Keeps the agent settlement; deletes this vendor settlement and its lines.
+     */
+    @Transactional
+    public void adminAnnulDuplicateShopPayoutWithAgentUtr(
+            UUID actorId, UUID vendorSettlementId, String reason) {
+        Settlement vendor = settlementRepository.findDetailedById(vendorSettlementId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Settlement not found"));
+        if (vendor.getPayeeType() != SettlementPayeeType.VENDOR
+                || vendor.getDirection() != SettlementDirection.PAYOUT) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Only a shop payout can be annulled here");
+        }
+        if (vendor.getStatus() != SettlementStatus.PAID) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Only a paid shop payout can be annulled");
+        }
+        String ref = vendor.getTransactionReference();
+        if (ref == null || ref.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Settlement has no txn ref");
+        }
+        String norm = SettlementTxnReferenceService.normalize(ref);
+        boolean agentShare = settlementRepository.findPaidByNormalizedTxnReference(norm).stream()
+                .anyMatch(row -> row.getPayeeType() == SettlementPayeeType.AGENT
+                        && row.getDirection() == SettlementDirection.PAYOUT
+                        && !row.getId().equals(vendorSettlementId));
+        if (!agentShare) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "No paid delivery-agent settlement shares this UTR — annul only when agent and shop were double-booked");
+        }
+        String trimmed = reason == null ? "" : reason.trim();
+        if (trimmed.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Reason is required");
+        }
+        String shop = vendor.getPayeeName() == null ? "" : vendor.getPayeeName();
+        UUID townId = vendor.getTownId();
+        BigDecimal amount = vendor.getNetAmount();
+        settlementRepository.delete(vendor);
+        townClient.appendAdminAudit(
+                "settlements",
+                "VENDOR_PAYOUT_ANNULLED",
+                "Annulled duplicate shop payout " + shop + " ₹" + amount + " · agent already paid on UTR "
+                        + ref.trim() + " — " + trimmed,
+                actorId,
+                townId,
+                vendorSettlementId);
     }
 
     /** Admin fixes mode / UTR / note after the vendor says the money did not arrive, then asks them to check again. */
@@ -1836,6 +1892,8 @@ public class SettlementService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "Txn ref is required when marking paid (UTR / UPI / cheque number)");
         }
+        settlementTxnReferenceService.assertOutgoingPayoutTxnRefAllowed(
+                settlement, transactionReference, settlement.getId());
         settlement.setStatus(SettlementStatus.PAID);
         settlement.setPayoutMethod(payoutMethod.trim().toUpperCase(Locale.ROOT));
         settlement.setTransactionReference(transactionReference.trim());
@@ -2160,5 +2218,43 @@ public class SettlementService {
         }
         String key = paymentMethod.trim().toUpperCase();
         return "COD".equals(key) || "CASH".equals(key);
+    }
+
+    private void requireVendorPayeeId(UUID vendorId) {
+        if (vendorId == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Shop vendor id is required");
+        }
+        String shop = vendorClient.getVendorShopDisplayName(vendorId);
+        if (shop != null && !shop.isBlank()) {
+            return;
+        }
+        String agent = deliveryClient.getAgentDisplayName(vendorId);
+        if (agent != null && !agent.isBlank()) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Payee is delivery agent “"
+                            + agent
+                            + "”, not a shop. Use the agent row on Accounts — it must not post to shop Payouts.");
+        }
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Shop vendor not found for payout");
+    }
+
+    private void requireAgentPayeeId(UUID agentId) {
+        if (agentId == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Delivery agent id is required");
+        }
+        String agent = deliveryClient.getAgentDisplayName(agentId);
+        if (agent != null && !agent.isBlank()) {
+            return;
+        }
+        String shop = vendorClient.getVendorShopDisplayName(agentId);
+        if (shop != null && !shop.isBlank()) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Payee is shop “"
+                            + shop
+                            + "”, not a delivery agent. Use the shop row on Accounts — that shows on shop Payouts.");
+        }
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Delivery agent not found for payout");
     }
 }

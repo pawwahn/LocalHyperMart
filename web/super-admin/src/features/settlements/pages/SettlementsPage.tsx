@@ -16,6 +16,7 @@ import {
   type CommercialTermsQuote,
 } from '@/features/vendors/api/commercialTermsApi';
 import {
+  annulDuplicateShopPayout,
   confirmVendorBillPayment,
   correctVendorPayout,
   createSettlement,
@@ -58,7 +59,7 @@ import {
 import { MoneyFlowSummary, buyerMoneyFromCashSplit } from '@hlm-money-flow';
 import { allocateCommissionByGross, shopHeldRowBreakdown } from '../shopHeldRowFees';
 import { BankPaidOnField } from '../BankPaidOnField';
-import { TxnRefReuseNotice, useTxnReferenceWarning } from '../useTxnReferenceWarning';
+import { TxnRefReuseNotice, txnRefHardBlockMessage, useTxnReferenceWarning } from '../useTxnReferenceWarning';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '../bankPaidOnUtils';
 import {
   SettlementAuditSection,
@@ -250,6 +251,31 @@ export function SettlementsPage() {
     }
   }
 
+  async function submitAnnulDuplicate(s: SettlementVm) {
+    if (!session?.accessToken) return;
+    const reason = annulReason.trim();
+    if (!reason) {
+      setError('Write why this shop payout is being removed');
+      return;
+    }
+    setAnnullingId(s.id);
+    setError(null);
+    try {
+      await annulDuplicateShopPayout(session.accessToken, s.id, reason);
+      setHistory((prev) => prev.filter((x) => x.id !== s.id));
+      setAnnulAsk(null);
+      setAnnulReason('');
+      setSuccess(
+        `Removed duplicate shop payout for ${displayPayeeLabel(s.payeeName, s.payeeId, s.payeeType)} · delivery-agent UTR kept`,
+      );
+      await reloadHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not annul shop payout');
+    } finally {
+      setAnnullingId(null);
+    }
+  }
+
   function openBillConfirm(s: SettlementVm) {
     setBillBankPaidOn(defaultBankPaidOn({ bankPaidOn: s.bankPaidOn, vendorPaidAt: s.vendorPaidAt, paidAt: s.paidAt }));
     setBillDialogComment((billComments[s.id] ?? '').trim());
@@ -312,6 +338,14 @@ export function SettlementsPage() {
   const [transactionReference, setTransactionReference] = useState('');
   const [txnRefLinked, setTxnRefLinked] = useState(false);
   const txnRefWarning = useTxnReferenceWarning(token, transactionReference);
+  const vendorPayoutTxnHardBlock = useMemo(
+    () =>
+      txnRefHardBlockMessage(txnRefWarning.uses, {
+        payeeType: 'VENDOR',
+        payeeId: vendorId || undefined,
+      }),
+    [txnRefWarning.uses, vendorId],
+  );
   const [transactionNotes, setTransactionNotes] = useState('');
   const [otherChargesAmount, setOtherChargesAmount] = useState('');
   const [otherChargesReason, setOtherChargesReason] = useState('');
@@ -333,6 +367,9 @@ export function SettlementsPage() {
   const [correctRef, setCorrectRef] = useState('');
   const [correctNotes, setCorrectNotes] = useState('');
   const [correctAsk, setCorrectAsk] = useState<SettlementVm | null>(null);
+  const [annulAsk, setAnnulAsk] = useState<SettlementVm | null>(null);
+  const [annulReason, setAnnulReason] = useState('');
+  const [annullingId, setAnnullingId] = useState<string | null>(null);
   const [billActionId, setBillActionId] = useState<string | null>(null);
   const [billComments, setBillComments] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<'VENDOR' | 'HUB' | 'AGENT'>('VENDOR');
@@ -1157,6 +1194,7 @@ export function SettlementsPage() {
         checking={txnRefWarning.checking}
         linked={txnRefLinked}
         onLinkedChange={setTxnRefLinked}
+        hardBlockMessage={vendorPayoutTxnHardBlock}
       />
     </>
   );
@@ -1534,6 +1572,20 @@ export function SettlementsPage() {
                                   : 'Awaiting vendor ack'}
                             </div>
                           )
+                        ) : null}
+                        {s.payeeType === 'VENDOR' && s.status === 'PAID' && !isCollection ? (
+                          <button
+                            type="button"
+                            style={styles.annulBtn}
+                            disabled={annullingId === s.id}
+                            title="Remove shop payout that duplicated a delivery-agent UTR"
+                            onClick={() => {
+                              setAnnulReason('Duplicate UTR — delivery agent was paid; shop did not receive this transfer');
+                              setAnnulAsk(s);
+                            }}
+                          >
+                            Annul duplicate agent UTR
+                          </button>
                         ) : null}
                         {s.status === 'PAID' && !isCollection && !s.vendorAcknowledgedAt ? (
                           <>
@@ -2405,6 +2457,7 @@ export function SettlementsPage() {
         busy={saving}
         confirmDisabled={
           (collectFromVendor && !transactionReference.trim()) ||
+          (!collectFromVendor && Boolean(vendorPayoutTxnHardBlock)) ||
           (!collectFromVendor && txnRefWarning.active && !txnRefLinked)
         }
         onClose={() => {
@@ -2416,6 +2469,10 @@ export function SettlementsPage() {
         onConfirm={() => {
           if (collectFromVendor && !transactionReference.trim()) {
             setError('Txn ref is required (UTR / UPI / cheque number)');
+            return;
+          }
+          if (!collectFromVendor && vendorPayoutTxnHardBlock) {
+            setError(vendorPayoutTxnHardBlock);
             return;
           }
           if (!collectFromVendor && txnRefWarning.active && !txnRefLinked) {
@@ -2540,6 +2597,51 @@ export function SettlementsPage() {
             setBillAsk(null);
             setBillBankPaidOn('');
           });
+        }}
+      />
+      <ConfirmDialog
+        open={annulAsk != null}
+        title="Remove duplicate shop payout?"
+        description={
+          annulAsk ? (
+            <div style={styles.dlgBody}>
+              <div style={styles.dlgHero}>
+                <span style={styles.dlgHeroLabel}>Shop payout</span>
+                <strong style={styles.dlgHeroValue}>{formatMoney(annulAsk.netAmount)}</strong>
+                <span>{displayPayeeLabel(annulAsk.payeeName, annulAsk.payeeId, annulAsk.payeeType)}</span>
+              </div>
+              <p style={styles.dlgNote}>
+                Deletes this shop settlement when a delivery agent was already paid on the same UTR. The agent payout
+                and finance ledger agent row stay. Vikas-style “Received” on shop Payouts will disappear.
+              </p>
+              <label style={styles.dlgField}>
+                Reason *
+                <textarea
+                  style={styles.dlgInput}
+                  rows={3}
+                  maxLength={500}
+                  value={annulReason}
+                  onChange={(e) => setAnnulReason(e.target.value)}
+                />
+              </label>
+            </div>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Remove shop payout"
+        cancelLabel="Cancel"
+        danger
+        busy={annullingId != null}
+        confirmDisabled={!annulReason.trim()}
+        onClose={() => {
+          if (annullingId == null) {
+            setAnnulAsk(null);
+            setAnnulReason('');
+          }
+        }}
+        onConfirm={() => {
+          if (annulAsk) void submitAnnulDuplicate(annulAsk);
         }}
       />
       <ConfirmDialog
@@ -2897,6 +2999,20 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '0.72rem',
     cursor: 'pointer',
     whiteSpace: 'nowrap',
+  },
+  annulBtn: {
+    marginTop: '0.25rem',
+    minHeight: 28,
+    padding: '0.15rem 0.55rem',
+    borderRadius: 8,
+    border: '1px solid #dc2626',
+    background: '#fef2f2',
+    color: '#991b1b',
+    fontWeight: 800,
+    fontSize: '0.68rem',
+    cursor: 'pointer',
+    whiteSpace: 'normal',
+    textAlign: 'left',
   },
   linkBtn: {
     marginTop: '0.15rem',

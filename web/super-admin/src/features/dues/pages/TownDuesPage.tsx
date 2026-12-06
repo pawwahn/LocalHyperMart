@@ -43,7 +43,11 @@ import {
 } from '@/features/settlements/codCashLabels';
 import { TownDuesCalendar, type DuesCalendarItem } from '../components/TownDuesCalendar';
 import { BankPaidOnField } from '@/features/settlements/BankPaidOnField';
-import { TxnRefReuseNotice, useTxnReferenceWarning } from '@/features/settlements/useTxnReferenceWarning';
+import {
+  TxnRefReuseNotice,
+  txnRefHardBlockMessage,
+  useTxnReferenceWarning,
+} from '@/features/settlements/useTxnReferenceWarning';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '@/features/settlements/bankPaidOnUtils';
 import { settlementsVendorCollectUrl } from '../accountsDeepLinks';
 
@@ -177,6 +181,51 @@ function partyLabel(party: DueParty): string {
   return 'Delivery agent';
 }
 
+function partyTagLabel(party: DueParty): string {
+  if (party === 'AGENT') return 'Agent';
+  if (party === 'VENDOR') return 'Shop';
+  if (party === 'HUB') return 'Hub';
+  if (party === 'DRIVER') return 'Driver';
+  return party;
+}
+
+function expectedSettlementPayeeType(party: DueParty): string | null {
+  if (party === 'VENDOR') return 'VENDOR';
+  if (party === 'HUB') return 'HUB';
+  if (party === 'AGENT') return 'AGENT';
+  if (party === 'DRIVER') return 'HIRE_DRIVER';
+  return null;
+}
+
+function assertSettlementMatchesAccountsRow(line: TownDueLine, saved: SettlementVm): void {
+  const expected = expectedSettlementPayeeType(line.party);
+  const actual = (saved.payeeType ?? '').toUpperCase();
+  if (expected && actual && actual !== expected) {
+    throw new Error(
+      `Books mismatch: this row is ${partyLabel(line.party)} but the settlement saved as ${actual}. Refresh Accounts. If you paid an agent, do not reuse the same UTR on a shop row.`,
+    );
+  }
+  if (line.partyId && saved.payeeId && line.partyId !== saved.payeeId) {
+    throw new Error('Payee id mismatch after payout. Refresh Accounts and try again.');
+  }
+}
+
+function payPartyExplain(line: TownDueLine): string {
+  if (line.party === 'AGENT') {
+    return 'Books: KoyaKart → delivery agent only. This will not appear on any shop Payouts screen.';
+  }
+  if (line.party === 'VENDOR' && line.action === 'PAY') {
+    if (line.reference === 'VENDOR_DELIVERY_PARTNER') {
+      return 'Books: KoyaKart → shop (rider pass-through). The shop must pay their delivery partner separately.';
+    }
+    return 'Books: KoyaKart → shop. The shop will see this on Payouts and can tap Received.';
+  }
+  if (line.party === 'HUB') {
+    return 'Books: KoyaKart → hub.';
+  }
+  return 'This records the payout in accounts, the audit log, and money transactions.';
+}
+
 function isSubscription(line: TownDueLine): boolean {
   return (line.what || '').toLowerCase().includes('subscription');
 }
@@ -270,6 +319,13 @@ function whatHeadline(line: TownDueLine): string {
   if (line.party === 'VENDOR' && line.commission != null && line.action !== 'PAY') {
     return 'Shop-held COD — collect fees (right)';
   }
+  if (line.party === 'AGENT' && line.action === 'PAY') {
+    const w = line.what?.trim();
+    return w || 'Delivery agent fees — KoyaKart pays agent (not shop Payouts).';
+  }
+  if (line.reference === 'VENDOR_DELIVERY_PARTNER' && line.action === 'PAY') {
+    return 'Rider pass-through to shop — shop pays delivery partner.';
+  }
   if (line.party === 'VENDOR' && line.action === 'PAY') {
     return Number(line.commission ?? 0) > 0
       ? 'KoyaKart payout to shop (commission already withheld).'
@@ -313,6 +369,16 @@ export function TownDuesPage() {
   const [payRef, setPayRef] = useState('');
   const [payTxnRefLinked, setPayTxnRefLinked] = useState(false);
   const payTxnWarning = useTxnReferenceWarning(token, payRef, pay?.line.settlementId ?? undefined);
+  const payTxnHardBlock = useMemo(
+    () =>
+      pay
+        ? txnRefHardBlockMessage(payTxnWarning.uses, {
+            payeeType: pay.line.party,
+            payeeId: pay.line.partyId ?? undefined,
+          })
+        : null,
+    [pay, payTxnWarning.uses],
+  );
   const [payNotes, setPayNotes] = useState('');
   const [billSend, setBillSend] = useState<{ line: TownDueLine; who: string; townId: string } | null>(null);
   const [franchiseRemove, setFranchiseRemove] = useState<{
@@ -695,6 +761,7 @@ export function TownDuesPage() {
           transactionReference: reference,
           transactionNotes: notes,
         });
+        assertSettlementMatchesAccountsRow(line, saved);
         if (isDriverTripFeeLine(line) && line.action === 'COLLECT') {
           setNotice(
             `Recorded ${money(saved.netAmount)} trip fee from ${pay.who} · ${saved.payoutMethod || payMethod} · ref ${
@@ -776,8 +843,9 @@ export function TownDuesPage() {
           transactionNotes: notes,
         });
       }
+      assertSettlementMatchesAccountsRow(line, saved);
       setNotice(
-        `Paid ${money(saved.netAmount)} to ${pay.who} · ${saved.payoutMethod || payMethod} · ref ${saved.transactionReference || reference}`,
+        `Paid ${money(saved.netAmount)} to ${pay.who} (${partyTagLabel(line.party)}) · ${saved.payoutMethod || payMethod} · ref ${saved.transactionReference || reference}`,
       );
       setPay(null);
       await loadDues();
@@ -1084,11 +1152,16 @@ export function TownDuesPage() {
                       {(() => {
                         const phone = partyPhone(line);
                         return (
-                          <div
-                            className={phone ? 'dues-who-name has-phone' : 'dues-who-name'}
-                            title={phone ? `Login mobile · ${phone}` : undefined}
-                          >
-                            {partyName(line)}
+                          <div className="dues-who-stack">
+                            <span className={`dues-party-tag dues-party-${line.party}`}>
+                              {partyTagLabel(line.party)}
+                            </span>
+                            <div
+                              className={phone ? 'dues-who-name has-phone' : 'dues-who-name'}
+                              title={phone ? `Login mobile · ${phone}` : undefined}
+                            >
+                              {partyName(line)}
+                            </div>
                           </div>
                         );
                       })()}
@@ -1462,6 +1535,7 @@ export function TownDuesPage() {
                 checking={payTxnWarning.checking}
                 linked={payTxnRefLinked}
                 onLinkedChange={setPayTxnRefLinked}
+                hardBlockMessage={payTxnHardBlock}
               />
               <label style={styles.dlgField}>
                 Notes
@@ -1474,11 +1548,12 @@ export function TownDuesPage() {
                   placeholder="Optional"
                 />
               </label>
-              <p style={styles.dlgNote}>
-                {pay.line.party === 'DRIVER' && pay.line.action === 'COLLECT'
-                  ? 'Records that KoyaKart received this trip fee from the driver (UTR / reference for your books).'
-                  : 'This records the payout in accounts, the audit log, and money transactions.'}
-              </p>
+              <p style={styles.dlgNote}>{payPartyExplain(pay.line)}</p>
+              {pay.line.party === 'DRIVER' && pay.line.action === 'COLLECT' ? (
+                <p style={styles.dlgNote}>
+                  Use this when the driver paid you offline — UTR / reference is for your books.
+                </p>
+              ) : null}
             </div>
           ) : (
             ''
@@ -1492,7 +1567,9 @@ export function TownDuesPage() {
         cancelLabel="Cancel"
         danger={false}
         busy={saving}
-        confirmDisabled={!payRef.trim() || (payTxnWarning.active && !payTxnRefLinked)}
+        confirmDisabled={
+          !payRef.trim() || Boolean(payTxnHardBlock) || (payTxnWarning.active && !payTxnRefLinked)
+        }
         onClose={() => {
           if (!saving) {
             setPay(null);
@@ -1500,6 +1577,10 @@ export function TownDuesPage() {
           }
         }}
         onConfirm={() => {
+          if (payTxnHardBlock) {
+            setError(payTxnHardBlock);
+            return;
+          }
           if (payTxnWarning.active && !payTxnRefLinked) {
             setError('Confirm that this UTR covers multiple settlements, or use a unique UTR per payout.');
             return;
@@ -1786,6 +1867,42 @@ const DUES_CSS = `
   text-overflow: ellipsis;
 }
 
+.dues-who-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  max-width: 11rem;
+}
+.dues-party-tag {
+  display: inline-block;
+  width: fit-content;
+  padding: 0.06rem 0.32rem;
+  border-radius: 4px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dues-party-AGENT {
+  color: #1d4ed8;
+  background: color-mix(in srgb, #1d4ed8 12%, transparent);
+  border: 1px solid color-mix(in srgb, #1d4ed8 35%, transparent);
+}
+.dues-party-VENDOR {
+  color: #047857;
+  background: color-mix(in srgb, #047857 12%, transparent);
+  border: 1px solid color-mix(in srgb, #047857 35%, transparent);
+}
+.dues-party-HUB {
+  color: #7c3aed;
+  background: color-mix(in srgb, #7c3aed 12%, transparent);
+  border: 1px solid color-mix(in srgb, #7c3aed 35%, transparent);
+}
+.dues-party-DRIVER {
+  color: #b45309;
+  background: color-mix(in srgb, #b45309 12%, transparent);
+  border: 1px solid color-mix(in srgb, #b45309 35%, transparent);
+}
 .dues-who-name.has-phone {
   cursor: help;
   text-decoration: underline dotted;

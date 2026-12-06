@@ -37,6 +37,7 @@ import {
   resolveCashHolder,
   settlementClaimAmount,
   settlementIsDeliveryPartnerPassThrough,
+  settlementLooksMispostedForShop,
   settlementOtherChargesAmount,
   settlementRiderPassLines,
   summarizeSettlements,
@@ -2536,6 +2537,7 @@ export function PayoutsPage() {
                         const t = (l.lineType ?? '').toUpperCase();
                         return t === 'OTHER_CHARGE' || t === 'PENALTY' || t === 'CANCELLATION_PENALTY';
                       });
+                      const misposted = settlementLooksMispostedForShop(s);
                       const riderPass = settlementIsDeliveryPartnerPassThrough(s);
                       const riderLines = settlementRiderPassLines(s);
                       const orderLines = (s.lines ?? []).filter((l) => {
@@ -2555,6 +2557,12 @@ export function PayoutsPage() {
                           </div>
                           <div style={styles.sub}>
                             {s.periodType ? `${s.periodType} · ` : ''}
+                            {misposted ? (
+                              <strong style={{ color: '#b91c1c' }}>
+                                Not a shop payout — contact KoyaKart support (agent/hub fee mis-posted).
+                              </strong>
+                            ) : null}
+                            {misposted ? ' · ' : null}
                             {riderPass ? (
                               <>
                                 <strong>Rider pass-through from KoyaKart</strong>
