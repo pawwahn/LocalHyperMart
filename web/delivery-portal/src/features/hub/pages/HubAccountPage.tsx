@@ -70,7 +70,7 @@ function sortTripsByDateAsc(rows: HubCommissionOrder[], preferPaid: boolean): Hu
 export function HubAccountPage() {
   const { session } = useAuth();
   const [hubName, setHubName] = useState('');
-  const [tab, setTab] = useState<AccountTab>('receive');
+  const [tab, setTab] = useState<AccountTab>('pay');
   const [paySub, setPaySub] = useState<PaySubTab>('cod');
   const [paySection, setPaySection] = useState<PaySectionTab>('bills');
   const initialCommissionRange = rangeForReportPreset(DEFAULT_REPORT_DATE_PRESET);
