@@ -43,6 +43,7 @@ export type CartDto = {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
+    imageUrl?: string | null;
     available?: boolean | null;
     alternateListingId?: string | null;
     alternateShopName?: string | null;
@@ -270,6 +271,7 @@ export type CartLineView = {
   alternateListingId: string | null;
   alternateShopName: string | null;
   alternateUnitPrice: number | null;
+  imageUrl?: string | null;
 };
 
 export type CartMembershipAddonView = {
@@ -373,6 +375,7 @@ export function toCartView(dto: CartDto): CartView {
       alternateListingId: i.alternateListingId ?? null,
       alternateShopName: i.alternateShopName ?? null,
       alternateUnitPrice: i.alternateUnitPrice == null ? null : Number(i.alternateUnitPrice),
+      imageUrl: i.imageUrl?.trim() || null,
     })),
     foodCart: dto.foodCart === true,
     foodVendorId: dto.foodVendorId?.trim() || null,

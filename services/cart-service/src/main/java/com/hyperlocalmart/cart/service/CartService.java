@@ -539,6 +539,8 @@ public class CartService {
             }
         }
         Map<UUID, String> shopNames = vendorShopClient.getShopNames(List.copyOf(shopIds));
+        List<UUID> listingIds = cart.getItems().stream().map(CartItem::getListingId).toList();
+        Map<UUID, String> listingImages = catalogListingClient.primaryImages(listingIds);
 
         List<CartItemResponse> items = new ArrayList<>();
         index = 0;
@@ -554,6 +556,7 @@ public class CartService {
                     .quantity(item.getQuantity())
                     .unitPrice(effectiveUnitPrice(item.getUnitPrice(), item.getDiscountPrice()))
                     .lineTotal(item.getLineTotal())
+                    .imageUrl(listingImages.get(item.getListingId()))
                     .available(offer.available());
             if (alternate != null && alternate.listingId() != null) {
                 BigDecimal altPrice = alternate.effectivePrice() != null

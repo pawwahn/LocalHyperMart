@@ -736,11 +736,19 @@ export function CartPage() {
           <div style={styles.list} className="hlm-row-stripe-list">
             {cart.items.map((item) => {
               const visual = productVisual(item.name);
+              const thumbUrl = item.imageUrl?.trim() || null;
               const canSwitch = !item.available && item.alternateListingId;
               return (
                 <Card key={item.itemId} padding="sm" className="hlm-row-stripe" style={styles.row}>
-                  <div style={{ ...styles.thumb, background: visual.tint }} aria-hidden>
-                    {visual.emoji}
+                  <div
+                    style={{ ...styles.thumb, background: thumbUrl ? '#fff' : visual.tint }}
+                    aria-hidden
+                  >
+                    {thumbUrl ? (
+                      <img src={thumbUrl} alt="" style={styles.thumbPhoto} />
+                    ) : (
+                      visual.emoji
+                    )}
                   </div>
                   <div style={styles.rowBody}>
                     <p style={styles.name}>{item.name}</p>
@@ -1178,6 +1186,13 @@ const styles: Record<string, CSSProperties> = {
     placeItems: 'center',
     fontSize: '1.2rem',
     flexShrink: 0,
+    overflow: 'hidden',
+  },
+  thumbPhoto: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'contain',
+    display: 'block',
   },
   rowBody: { flex: 1, minWidth: 0 },
   name: { margin: 0, fontWeight: 700, fontSize: '0.9rem' },

@@ -456,6 +456,7 @@ function useShopState() {
               ...i,
               quantity: nextQty,
               lineLabel: moneyLabel(unitPrice * nextQty),
+              imageUrl: i.imageUrl ?? catalog?.imageUrl ?? null,
             }
           : i,
       );
@@ -473,6 +474,7 @@ function useShopState() {
           alternateListingId: null,
           alternateShopName: null,
           alternateUnitPrice: null,
+          imageUrl: catalog?.imageUrl ?? null,
         },
       ];
     }
