@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { clearLegalGateCache, warmLegalGate } from '@hlm-legal';
 import { resetNativePushRegistration } from '@hlm-native';
 import { AUTH_UNAUTHORIZED_EVENT } from '@/shared/api/http';
 import { clearSession, loadSession, saveSession, type AuthSession } from './session';
@@ -30,9 +31,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     resetNativePushRegistration();
+    clearLegalGateCache();
     clearSession();
     setSessionState(null);
   }, []);
+
+  useEffect(() => {
+    const token = session?.accessToken?.trim();
+    if (!token) return;
+    void warmLegalGate(token);
+  }, [session?.accessToken]);
 
   useEffect(() => {
     const onUnauthorized = () => logout();

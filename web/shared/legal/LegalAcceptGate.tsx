@@ -14,6 +14,7 @@ import {
   readLegalAcceptDraft,
   writeLegalAcceptDraft,
 } from './legalAcceptDraft';
+import { legalGateAllowsApp, peekLegalGateCache, rememberLegalGate } from './legalGateCache';
 
 type Props = {
   accessToken: string;
@@ -25,59 +26,72 @@ type Props = {
 export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut }: Props) {
   const location = useLocation();
   const legalBackTo = `${location.pathname}${location.search}`;
-  const [profile, setProfile] = useState<LegalUserProfile | null>(null);
-  const [currentLegalVersion, setCurrentLegalVersion] = useState(1);
+  const cached = peekLegalGateCache(accessToken);
+  const [profile, setProfile] = useState<LegalUserProfile | null>(cached?.profile ?? null);
+  const [currentLegalVersion, setCurrentLegalVersion] = useState(cached?.currentLegalVersion ?? 1);
   const acceptDraft = readLegalAcceptDraft();
   const [accepted, setAccepted] = useState(acceptDraft?.accepted ?? false);
   const [termsRead, setTermsRead] = useState(acceptDraft?.termsRead ?? false);
-  const [legalVersion, setLegalVersion] = useState(acceptDraft?.legalVersion ?? 1);
+  const [legalVersion, setLegalVersion] = useState(
+    acceptDraft?.legalVersion ?? cached?.currentLegalVersion ?? 1,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !legalGateAllowsApp(accessToken));
 
-  const load = useCallback(async (attempt = 0) => {
-    setLoading(true);
-    setError(null);
-    try {
-      let pub;
+  const load = useCallback(
+    async (attempt = 0, options?: { blockUi?: boolean }) => {
+      const blockUi = options?.blockUi ?? !legalGateAllowsApp(accessToken);
+      if (blockUi) setLoading(true);
+      setError(null);
       try {
-        pub = await fetchPublicLegal();
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Could not load policies';
-        const transient =
-          msg.includes('not ready yet') ||
-          msg.includes('Could not load policies') ||
-          msg.includes('Network error');
-        if (transient && attempt < 4) {
-          await new Promise((r) => setTimeout(r, 3000));
-          return load(attempt + 1);
+        let pub;
+        let prof: LegalUserProfile;
+        try {
+          [pub, prof] = await Promise.all([
+            fetchPublicLegal(),
+            fetchLegalUserProfile(accessToken),
+          ]);
+        } catch (err: unknown) {
+          if (isSessionExpiredError(err) && onSignOut) {
+            onSignOut();
+            return;
+          }
+          const msg = err instanceof Error ? err.message : 'Could not load policies';
+          const transient =
+            msg.includes('not ready yet') ||
+            msg.includes('Could not load policies') ||
+            msg.includes('Network error') ||
+            msg.includes('timed out');
+          if (transient && attempt < 3) {
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+            return load(attempt + 1, options);
+          }
+          if (msg.includes('Profile:') || msg.includes('profile')) {
+            throw new Error(`Profile: ${msg}`);
+          }
+          throw new Error(`Policies: ${msg}`);
         }
-        throw new Error(`Policies: ${msg}`);
-      }
-      setCurrentLegalVersion(pub.legalVersion || 1);
-      setLegalVersion(pub.legalVersion || 1);
-      try {
-        const prof = await fetchLegalUserProfile(accessToken);
+        const version = pub.legalVersion || 1;
+        setCurrentLegalVersion(version);
+        setLegalVersion(version);
         setProfile(prof);
+        rememberLegalGate(accessToken, prof, version);
       } catch (err: unknown) {
-        if (isSessionExpiredError(err) && onSignOut) {
-          onSignOut();
-          return;
+        if (!legalGateAllowsApp(accessToken)) {
+          setProfile(null);
+          setError(err instanceof Error ? err.message : 'Could not load legal status');
         }
-        const msg = err instanceof Error ? err.message : 'Could not load profile';
-        throw new Error(`Profile: ${msg}`);
+      } finally {
+        if (blockUi) setLoading(false);
       }
-    } catch (err: unknown) {
-      setProfile(null);
-      setError(err instanceof Error ? err.message : 'Could not load legal status');
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, onSignOut]);
+    },
+    [accessToken, onSignOut],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load(0, { blockUi: !legalGateAllowsApp(accessToken) });
+  }, [load, accessToken]);
 
   useEffect(() => {
     writeLegalAcceptDraft({ accepted, termsRead, legalVersion });
@@ -146,11 +160,13 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
     try {
       await postAcceptLegal(accessToken, legalVersion);
       clearLegalAcceptDraft();
-      setProfile({
+      const nextProfile = {
         ...(profile ?? { roles: [] }),
         termsVersion: legalVersion,
         termsAcceptedAt: new Date().toISOString(),
-      });
+      };
+      setProfile(nextProfile);
+      rememberLegalGate(accessToken, nextProfile, legalVersion);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not save');
     } finally {

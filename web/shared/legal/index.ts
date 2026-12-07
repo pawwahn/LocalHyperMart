@@ -14,3 +14,10 @@ export { OpenSourceNoticesPage } from './OpenSourceNoticesPage';
 export { LegalAcceptGate } from './LegalAcceptGate';
 export type { LegalUserProfile } from './legalUserApi';
 export { fetchLegalUserProfile, needsLegalAcceptance, postAcceptLegal } from './legalUserApi';
+export {
+  clearLegalGateCache,
+  legalGateAllowsApp,
+  peekLegalGateCache,
+  warmLegalGate,
+  type LegalGateSnapshot,
+} from './legalGateCache';
