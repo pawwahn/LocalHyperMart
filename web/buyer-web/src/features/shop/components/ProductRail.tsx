@@ -84,7 +84,6 @@ function RailCard({
       avgRating={item.avgRating}
       ratingCount={item.ratingCount}
       imageUrl={item.imageUrl}
-      imageCount={item.imageUrls.length}
       quantity={quantityFor(item.listingId)}
       busy={busyKey === item.listingId}
       outOfStock={item.outOfStock}

@@ -6,6 +6,12 @@ import { useTown } from '@/shared/town/TownContext';
 
 export const DEFAULT_DELIVERY_FEE = 40;
 
+function parseFee(raw: unknown, fallback: number): number {
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, n) : fallback;
+}
+
 export type DeliveryNudge = {
   addMore: number;
   nextFee: number;
@@ -46,8 +52,8 @@ export function useDeliveryQuote(orderValue: number, enabled = true): DeliveryQu
             token: session?.accessToken,
           });
           if (cancelled) return;
-          setDeliveryFee(Math.max(0, Number(data?.deliveryFee) || DEFAULT_DELIVERY_FEE));
-          setPlatformFee(Math.max(0, Number(data?.platformFee) || 0));
+          setDeliveryFee(parseFee(data?.deliveryFee, DEFAULT_DELIVERY_FEE));
+          setPlatformFee(parseFee(data?.platformFee, 0));
           const addMore = Number(data?.addMoreForCheaperDelivery ?? 0);
           const nextFee = Number(data?.nextDeliveryFee);
           setNudge(
@@ -57,7 +63,7 @@ export function useDeliveryQuote(orderValue: number, enabled = true): DeliveryQu
         }
         const s = await getPublicPlatformSettings();
         if (cancelled) return;
-        setDeliveryFee(Math.max(0, Number(s.deliveryFee) || DEFAULT_DELIVERY_FEE));
+        setDeliveryFee(parseFee(s.deliveryFee, DEFAULT_DELIVERY_FEE));
         setPlatformFee(0);
         setNudge(null);
       } catch {

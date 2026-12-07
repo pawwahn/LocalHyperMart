@@ -14,7 +14,6 @@ type Props = {
   avgRating?: number;
   ratingCount?: number;
   imageUrl?: string | null;
-  imageCount?: number;
   quantity: number;
   busy?: boolean;
   outOfStock?: boolean;
@@ -42,7 +41,6 @@ export function ProductCard({
   avgRating = 0,
   ratingCount = 0,
   imageUrl,
-  imageCount = 0,
   quantity,
   busy,
   outOfStock = false,
@@ -165,9 +163,6 @@ export function ProductCard({
             {productInitial(name)}
           </span>
         )}
-        {imageCount > 1 ? (
-          <span style={dense ? styles.multiDense : rail ? styles.multiRail : styles.multi}>{imageCount}</span>
-        ) : null}
         <div style={dense ? styles.stepperWrapDense : rail ? styles.stepperWrapRail : styles.stepperWrap}>
           {addControl}
         </div>
