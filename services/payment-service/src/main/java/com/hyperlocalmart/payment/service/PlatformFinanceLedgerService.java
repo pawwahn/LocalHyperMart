@@ -3,6 +3,7 @@ package com.hyperlocalmart.payment.service;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.payment.client.HireDriverClient;
+import com.hyperlocalmart.payment.client.UserClient;
 import com.hyperlocalmart.payment.client.dto.HireDriverSubscriptionLedgerRow;
 import com.hyperlocalmart.payment.dto.response.PlatformFinanceLedgerResponse;
 import com.hyperlocalmart.payment.entity.BuyerMembershipPurchase;
@@ -76,6 +77,7 @@ public class PlatformFinanceLedgerService {
     private final PayeeDisplayNameService payeeDisplayNameService;
     private final HireDriverClient hireDriverClient;
     private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
+    private final UserClient userClient;
 
     @Transactional(readOnly = true)
     public PlatformFinanceLedgerResponse ledger(UUID townIdFilter, LocalDate from, LocalDate to) {
@@ -280,6 +282,13 @@ public class PlatformFinanceLedgerService {
                 .comparing(PlatformFinanceLedgerResponse.PartyCashTotal::getOutflows, Comparator.reverseOrder())
                 .thenComparing(PlatformFinanceLedgerResponse.PartyCashTotal::getInflows, Comparator.reverseOrder()));
 
+        List<PlatformFinanceLedgerResponse.LedgerEntry> walletLedger = allRows.stream()
+                .filter(row -> "WALLET".equals(row.getPaymentRail()))
+                .sorted(Comparator.comparing(PlatformFinanceLedgerResponse.LedgerEntry::getOccurredAt).reversed())
+                .collect(Collectors.toCollection(ArrayList::new));
+        enrichWalletBuyerLabels(walletLedger);
+        enrichWalletDrillDown(walletLedger);
+
         return PlatformFinanceLedgerResponse.builder()
                 .from(from)
                 .to(to)
@@ -306,7 +315,60 @@ public class PlatformFinanceLedgerService {
                 .hubCashTotals(hubTotals)
                 .vendorCashTotals(vendorTotals)
                 .entries(rows)
+                .walletEntries(walletLedger)
                 .build();
+    }
+
+    private void enrichWalletBuyerLabels(List<PlatformFinanceLedgerResponse.LedgerEntry> walletLedger) {
+        if (walletLedger.isEmpty()) {
+            return;
+        }
+        Set<UUID> buyerIds = walletLedger.stream()
+                .map(PlatformFinanceLedgerResponse.LedgerEntry::getCounterpartyId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> labels = userClient.buyerDisplayLabels(buyerIds);
+        for (PlatformFinanceLedgerResponse.LedgerEntry row : walletLedger) {
+            UUID buyerId = row.getCounterpartyId();
+            if (buyerId == null) {
+                continue;
+            }
+            String label = labels.get(buyerId);
+            if (label != null && !label.isBlank()) {
+                row.setCounterpartyName(label);
+            }
+        }
+    }
+
+    /** Plain-language wallet drill-down — order numbers only, no internal ids or reference codes. */
+    private void enrichWalletDrillDown(List<PlatformFinanceLedgerResponse.LedgerEntry> walletLedger) {
+        if (walletLedger.isEmpty()) {
+            return;
+        }
+        Set<UUID> orderIds = walletLedger.stream()
+                .map(PlatformFinanceLedgerResponse.LedgerEntry::getOrderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> orderNumbers = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (Payment payment : paymentRepository.findByOrderIdIn(orderIds)) {
+                String num = payment.getOrderNumber();
+                if (num != null && !num.isBlank()) {
+                    orderNumbers.putIfAbsent(payment.getOrderId(), num.trim());
+                }
+            }
+        }
+        for (PlatformFinanceLedgerResponse.LedgerEntry row : walletLedger) {
+            row.setTransactionReference(null);
+            UUID orderId = row.getOrderId();
+            if (orderId != null) {
+                String num = orderNumbers.get(orderId);
+                if (num != null && !num.isBlank()) {
+                    row.setPeriodLabel(num);
+                }
+                row.setOrderId(null);
+            }
+        }
     }
 
     private static void accumulateCategory(
@@ -543,36 +605,36 @@ public class PlatformFinanceLedgerService {
         String narrative;
         if (credit && "SCRATCH_CARD".equals(ref)) {
             category = "WALLET_SCRATCH";
-            label = "Scratch card gift";
-            narrative = "Wallet credit after buyer scratched a card — marketing burn, not a bank payout.";
+            label = "Scratch card reward";
+            narrative = "Reward from a scratch card.";
         } else if (credit && "REFERRAL_REFEREE".equals(ref)) {
             category = "WALLET_REFERRAL_REFEREE";
-            label = "Referral welcome credit";
-            narrative = "Wallet credit to the friend who used a referral code.";
+            label = "Referral welcome gift";
+            narrative = "Welcome credit for joining with a friend's referral code.";
         } else if (credit && "REFERRAL_REFERRER".equals(ref)) {
             category = "WALLET_REFERRAL_REFERRER";
-            label = "Referral referrer reward";
-            narrative = "Wallet credit to the candidate after the friend's first delivery.";
+            label = "Referral reward";
+            narrative = "Thank-you credit after a referred friend's first delivery.";
         } else if (credit && ("ORDER_ITEM_CANCEL".equals(ref) || ref.contains("CANCEL"))) {
             category = "WALLET_STORE_CREDIT";
-            label = "Store credit (item cancel)";
-            narrative = "Wallet credit instead of a gateway refund when a shop cancelled an item.";
+            label = "Store credit after cancel";
+            narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Credit added because an item was cancelled.");
         } else if (!credit && "ORDER_CHECKOUT".equals(ref)) {
             category = "WALLET_REDEEMED";
-            label = "Wallet used on order";
-            narrative = "Buyer spent wallet at checkout — liability released; order cash collected is lower by this amount.";
+            label = "Used on order";
+            narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Applied to pay for an order at checkout.");
         } else if (!credit && "ORDER_ITEM_RESTORE".equals(ref)) {
             category = "WALLET_RESTORED";
             label = "Store credit reversed";
-            narrative = "Wallet debit when a cancelled item was restored.";
+            narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Credit removed because a cancelled item was put back on the order.");
         } else if (credit) {
             category = "WALLET_OTHER_CREDIT";
-            label = "Other wallet credit";
-            narrative = firstNonBlank(tx.getNote(), "Wallet credit " + ref);
+            label = "Wallet credit";
+            narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Added to the buyer's wallet.");
         } else {
             category = "WALLET_OTHER_DEBIT";
-            label = "Other wallet debit";
-            narrative = firstNonBlank(tx.getNote(), "Wallet debit " + ref);
+            label = "Wallet adjustment";
+            narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Deducted from the buyer's wallet.");
         }
         return PlatformFinanceLedgerResponse.LedgerEntry.builder()
                 .entryId(tx.getId())
@@ -590,10 +652,23 @@ public class PlatformFinanceLedgerService {
                 .counterpartyId(userId)
                 .townId(townId)
                 .paymentRail("WALLET")
-                .transactionReference(ref + (tx.getReferenceId() == null ? "" : " " + tx.getReferenceId()))
+                .transactionReference(null)
                 .narrative(narrative)
                 .orderId(tx.getOrderId())
                 .build();
+    }
+
+    private static String sanitizeWalletNote(String note) {
+        if (note == null || note.isBlank()) {
+            return null;
+        }
+        String trimmed = note.trim();
+        return trimmed
+                .replaceAll(
+                        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+                        "")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
     }
 
     private static boolean isDriverHireSubscriptionPayment(Payment payment) {

@@ -36,6 +36,12 @@ public class PlatformFinanceLedgerResponse {
     @Builder.Default
     private List<LedgerEntry> entries = new ArrayList<>();
 
+    /**
+     * All wallet movements in the period (gifts and spends). Not part of the cash book {@link #entries} list.
+     */
+    @Builder.Default
+    private List<LedgerEntry> walletEntries = new ArrayList<>();
+
     /** Sum of OUT rows tagged OPERATING (e.g. buyer refunds). */
     private BigDecimal operatingOutflows;
 

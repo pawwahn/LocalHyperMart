@@ -100,6 +100,8 @@ export type FinanceLedgerReport = {
   hubCashTotals?: FinanceLedgerPartyCashTotal[];
   vendorCashTotals?: FinanceLedgerPartyCashTotal[];
   entries: FinanceLedgerEntry[];
+  /** Wallet gifts and spends — use for buyer-wallet drill-down (not in bank cash book). */
+  walletEntries?: FinanceLedgerEntry[];
 };
 
 export async function fetchFinanceLedger(

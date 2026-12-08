@@ -32,6 +32,8 @@ import {
 } from '@/shared/display/displayNames';
 import { ledgerServiceName } from '../ledgerServiceName';
 import { PNL_SUMMARY_TIPS } from '../pnlSummaryTips';
+import { WalletMetricDetailDialog } from '../components/WalletMetricDetailDialog';
+import type { WalletMetricKey } from '../walletMetricDetail';
 import { GMV_TIPS } from '@/shared/glossary/gmv';
 import { MEMBERSHIP_DELIVERY_TIPS } from '@/shared/glossary/membershipDeliveryTips';
 import {
@@ -173,8 +175,17 @@ export function FinanceLedgerPage() {
   const [partyQuery, setPartyQuery] = useState('');
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [txnSearch, setTxnSearch] = useState('');
+  const [walletMetricOpen, setWalletMetricOpen] = useState<WalletMetricKey | null>(null);
 
   const report: FinanceLedgerReport | null = compliance?.cashLedger ?? null;
+
+  const townNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of towns) {
+      if (t.id && t.displayName) map.set(t.id, t.displayName);
+    }
+    return map;
+  }, [towns]);
 
   const managementSummary = useMemo(
     () => (compliance ? resolveManagementSummary(compliance) : null),
@@ -458,19 +469,55 @@ export function FinanceLedgerPage() {
               <SummaryCard compact label="Pass-through in" value={money(report?.passThroughInflows)} help="Buyer online and hub COD" />
               <SummaryCard compact label="Pass-through out" value={money(report?.passThroughOutflows)} help="Vendor and delivery payouts" tone="out" />
             </MetricBand>
-            <MetricBand title="Buyer wallet" note="Not bank money until the buyer spends it">
+            <MetricBand title="Buyer wallet" note="Not bank money until the buyer spends it — tap a card for details">
               <SummaryCard
                 compact
                 label="Scratch"
                 value={`${money(report?.walletScratchUsed)} / ${money(report?.walletScratch)}`}
-                help="Used / given"
+                help="Used / given · tap for list"
                 tone="out"
+                onClick={() => setWalletMetricOpen('scratch')}
               />
-              <SummaryCard compact label="Referral" value={money(report?.walletReferral)} help="Both sides, still in wallets" tone="out" />
-              <SummaryCard compact label="Store credit" value={money(report?.walletStoreCredit)} help="Item cancelled, still in wallets" tone="out" />
-              <SummaryCard compact label="Gifted" value={money(report?.walletGranted)} help="Scratch + referral + store credit" tone="out" />
-              <SummaryCard compact label="Spent" value={money(report?.walletRedeemed)} help="Used at checkout" />
+              <SummaryCard
+                compact
+                label="Referral"
+                value={money(report?.walletReferral)}
+                help="Both sides, still in wallets · tap for list"
+                tone="out"
+                onClick={() => setWalletMetricOpen('referral')}
+              />
+              <SummaryCard
+                compact
+                label="Store credit"
+                value={money(report?.walletStoreCredit)}
+                help="Item cancelled, still in wallets · tap for list"
+                tone="out"
+                onClick={() => setWalletMetricOpen('storeCredit')}
+              />
+              <SummaryCard
+                compact
+                label="Gifted"
+                value={money(report?.walletGranted)}
+                help="Scratch + referral + store credit · tap for list"
+                tone="out"
+                onClick={() => setWalletMetricOpen('gifted')}
+              />
+              <SummaryCard
+                compact
+                label="Spent"
+                value={money(report?.walletRedeemed)}
+                help="Used at checkout · tap for list"
+                onClick={() => setWalletMetricOpen('spent')}
+              />
             </MetricBand>
+            <WalletMetricDetailDialog
+              open={walletMetricOpen !== null}
+              metric={walletMetricOpen}
+              report={report}
+              townLabel={townName}
+              townNameById={townNameById}
+              onClose={() => setWalletMetricOpen(null)}
+            />
           </div>
           <p style={styles.compliance}>{report?.complianceNote}</p>
           {townId ? (
@@ -1498,6 +1545,7 @@ function SummaryCard({
   tip,
   tone,
   compact,
+  onClick,
 }: {
   label: string;
   value: string;
@@ -1505,10 +1553,16 @@ function SummaryCard({
   tip?: string;
   tone?: 'in' | 'out';
   compact?: boolean;
+  onClick?: () => void;
 }) {
   const shell = tone === 'in' ? styles.sumIn : tone === 'out' ? styles.sumOut : styles.sum;
-  return (
-    <div style={compact ? { ...shell, ...styles.sumCompact } : shell}>
+  const interactive = onClick
+    ? { ...shell, ...styles.sumClickable, ...(compact ? styles.sumCompact : {}) }
+    : compact
+      ? { ...shell, ...styles.sumCompact }
+      : shell;
+  const inner = (
+    <>
       <p style={compact ? { ...styles.sumValue, ...styles.sumValueCompact } : styles.sumValue}>{value}</p>
       <div style={styles.sumLabelRow}>
         <p style={styles.sumLabel}>{label}</p>
@@ -1524,8 +1578,16 @@ function SummaryCard({
         ) : null}
       </div>
       <p style={styles.sumHelp}>{help}</p>
-    </div>
+    </>
   );
+  if (onClick) {
+    return (
+      <button type="button" style={interactive} onClick={onClick} aria-label={`${label} — show details`}>
+        {inner}
+      </button>
+    );
+  }
+  return <div style={interactive}>{inner}</div>;
 }
 
 const styles: Record<string, CSSProperties> = {
@@ -1562,6 +1624,14 @@ const styles: Record<string, CSSProperties> = {
   bandNote: { margin: 0, fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.3 },
   bandCards: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(7.6rem, 1fr))', gap: '0.35rem' },
   sumCompact: { padding: '0.4rem 0.5rem', borderRadius: 8 },
+  sumClickable: {
+    cursor: 'pointer',
+    textAlign: 'left',
+    width: '100%',
+    font: 'inherit',
+    color: 'inherit',
+    transition: 'box-shadow 0.15s ease, transform 0.1s ease',
+  },
   sumValueCompact: { fontSize: '0.98rem', fontVariantNumeric: 'tabular-nums' },
   sum: { border: '1px solid var(--border)', borderRadius: 12, padding: '0.65rem', background: 'var(--bg-elevated)' },
   sumIn: { border: '1px solid rgba(129,199,132,0.5)', borderRadius: 12, padding: '0.65rem', background: 'rgba(129,199,132,0.08)' },
