@@ -4,7 +4,9 @@ import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.user.dto.request.HireDriverKycUpdateRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRatesRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRegisterOtpRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverRegisterOtpVerifyRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRegisterRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverRegisterOtpVerifyResponse;
 import com.hyperlocalmart.user.dto.request.HireDriverTownExpansionRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverTownRequestResponse;
 import com.hyperlocalmart.user.service.HireDriverTownRequestService;
@@ -52,6 +54,14 @@ public class HireDriverController {
             HttpServletRequest httpRequest) {
         hireDriverService.requestRegisterOtp(request.getPhone());
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, "OTP sent", null));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/register-otp/verify")
+    public ResponseEntity<ApiResponse<HireDriverRegisterOtpVerifyResponse>> verifyRegisterOtp(
+            @Valid @RequestBody HireDriverRegisterOtpVerifyRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(
+                ApiResponses.ok(httpRequest, hireDriverService.verifyRegisterOtp(request.getPhone(), request.getOtp())));
     }
 
     @PostMapping("/api/v1/hire-drivers/register")

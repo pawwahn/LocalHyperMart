@@ -6,6 +6,7 @@ import com.hyperlocalmart.user.client.TownPlatformClient;
 import com.hyperlocalmart.user.dto.request.HireDriverModerationRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRatesRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRegisterRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverRegisterOtpVerifyResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverBlockedDateView;
 import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
 import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
@@ -13,6 +14,7 @@ import com.hyperlocalmart.user.dto.response.HireDriverPublicCard;
 import com.hyperlocalmart.user.entity.*;
 import com.hyperlocalmart.user.repository.HireDriverBlockedDateRepository;
 import com.hyperlocalmart.user.repository.HireDriverProfileRepository;
+import com.hyperlocalmart.user.repository.HireDriverRegisterChallengeRepository;
 import com.hyperlocalmart.user.repository.RoleRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
 import com.hyperlocalmart.user.security.HireDriverRegisterRateLimiter;
@@ -27,6 +29,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -35,6 +38,8 @@ import java.util.stream.Collectors;
 public class HireDriverService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    /** Phone verified for hire-driver self-registration (OTP consumed; challenge used at register). */
+    private static final long REGISTER_CHALLENGE_MINUTES = 45;
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -44,24 +49,41 @@ public class HireDriverService {
     private final HireDriverRegisterRateLimiter registerRateLimiter;
     private final TownPlatformClient townPlatformClient;
     private final PhoneOtpService phoneOtpService;
+    private final HireDriverRegisterChallengeRepository registerChallengeRepository;
 
     @Transactional(readOnly = true)
     public void requestRegisterOtp(String phoneRaw) {
         registerRateLimiter.check(phoneRaw);
         String phone = phoneRaw.trim();
-        userRepository.findByPhone(phone).ifPresent(user -> {
-            if (profileRepository.existsByUserId(user.getId())) {
-                throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
-            }
-        });
+        ensureNoExistingDriverProfileForPhone(phone);
         phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.HIRE_DRIVER_REGISTER, null);
+    }
+
+    @Transactional
+    public HireDriverRegisterOtpVerifyResponse verifyRegisterOtp(String phoneRaw, String otp) {
+        registerRateLimiter.check(phoneRaw);
+        String phone = phoneRaw.trim();
+        ensureNoExistingDriverProfileForPhone(phone);
+        phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.HIRE_DRIVER_REGISTER, otp);
+
+        Instant expiresAt = Instant.now().plus(REGISTER_CHALLENGE_MINUTES, ChronoUnit.MINUTES);
+        HireDriverRegisterChallenge challenge = HireDriverRegisterChallenge.builder()
+                .phone(phone)
+                .expiresAt(expiresAt)
+                .build();
+        registerChallengeRepository.save(challenge);
+
+        return HireDriverRegisterOtpVerifyResponse.builder()
+                .registerChallengeId(challenge.getId())
+                .validForMinutes(REGISTER_CHALLENGE_MINUTES)
+                .build();
     }
 
     @Transactional
     public HireDriverProfileResponse register(HireDriverRegisterRequest request) {
         registerRateLimiter.check(request.getPhone());
         String phone = request.getPhone().trim();
-        phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.HIRE_DRIVER_REGISTER, request.getOtp());
+        assertRegisterPhoneVerified(request, phone);
         if (profileRepository.existsByAadhaarNumber(request.getAadhaarNumber().trim())) {
             throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a driver profile");
         }
@@ -74,6 +96,39 @@ public class HireDriverService {
         HireDriverProfile profile = newDriverProfile(request, user.getId());
         profileRepository.save(profile);
         return toResponse(profile, user.getPhone(), List.of());
+    }
+
+    private void ensureNoExistingDriverProfileForPhone(String phone) {
+        userRepository.findByPhone(phone).ifPresent(user -> {
+            if (profileRepository.existsByUserId(user.getId())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
+            }
+        });
+    }
+
+    private void assertRegisterPhoneVerified(HireDriverRegisterRequest request, String phone) {
+        if (request.getRegisterChallengeId() != null) {
+            consumeRegisterChallenge(request.getRegisterChallengeId(), phone);
+            return;
+        }
+        if (StringUtils.hasText(request.getOtp())) {
+            phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.HIRE_DRIVER_REGISTER, request.getOtp());
+            return;
+        }
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Verify your phone with OTP before submitting");
+    }
+
+    private void consumeRegisterChallenge(UUID challengeId, String phone) {
+        HireDriverRegisterChallenge challenge = registerChallengeRepository.findById(challengeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_ERROR, "Phone verification expired — verify OTP again"));
+        if (!challenge.getPhone().equals(phone)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Phone verification does not match");
+        }
+        if (!challenge.isUsable()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Phone verification expired — verify OTP again");
+        }
+        challenge.setUsedAt(Instant.now());
+        registerChallengeRepository.save(challenge);
     }
 
     private User resolveRegisterUser(HireDriverRegisterRequest request, String phone, Role driverRole) {

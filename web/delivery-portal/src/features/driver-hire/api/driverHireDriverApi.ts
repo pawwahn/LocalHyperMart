@@ -79,6 +79,16 @@ export async function requestDriverRegisterOtp(phone: string): Promise<void> {
   });
 }
 
+export async function verifyDriverRegisterOtp(
+  phone: string,
+  otp: string,
+): Promise<{ registerChallengeId: string; validForMinutes: number }> {
+  return apiRequest('/api/v1/hire-drivers/register-otp/verify', {
+    method: 'POST',
+    body: { phone, otp },
+  });
+}
+
 export async function registerDriver(body: Record<string, unknown>) {
   return apiRequest<DriverProfile>('/api/v1/hire-drivers/register', { method: 'POST', body });
 }

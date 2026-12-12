@@ -51,6 +51,9 @@ public class HireDriverRegisterRequest {
     @NotBlank
     private String subscriptionPlan;
 
-    @NotBlank
+    /** Set when OTP was verified on an earlier registration step (see register-otp/verify). */
+    private UUID registerChallengeId;
+
+    /** Legacy: verify OTP at submit time (may expire during multi-step form). */
     private String otp;
 }

@@ -10,6 +10,7 @@ import { saveSession } from '@/shared/auth/session';
 import {
   registerDriver,
   requestDriverRegisterOtp,
+  verifyDriverRegisterOtp,
   submitDriverTownRequest,
   updateDriverKyc,
   uploadKycPhoto,
@@ -56,7 +57,10 @@ export function DriverRegisterPage() {
   const [requestedTownName, setRequestedTownName] = useState('');
   const [registerOtp, setRegisterOtp] = useState('');
   const [registerOtpSent, setRegisterOtpSent] = useState(false);
+  const [registerOtpVerified, setRegisterOtpVerified] = useState(false);
+  const [registerChallengeId, setRegisterChallengeId] = useState<string | null>(null);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const registerOtpCooldown = useOtpSendCooldown();
   const [form, setForm] = useState<Record<FormKey, string>>({
     phone: '',
@@ -119,7 +123,7 @@ export function DriverRegisterPage() {
       }
       if (!form.displayName.trim()) return 'Enter your name';
       if (!isOtherTown) {
-        if (!registerOtpSent) return 'Tap Send OTP to your phone before continuing';
+        if (!registerOtpVerified) return 'Send OTP, then tap Verify before continuing';
         if (registerOtp.trim().length < 4) return 'Enter the SMS code sent to your phone';
       }
     }
@@ -134,6 +138,7 @@ export function DriverRegisterPage() {
       }
     }
     if (current === 'Documents' && !isOtherTown) {
+      if (!registerOtpVerified || !registerChallengeId) return 'Phone verification expired — go back and verify OTP';
       if (!aadhaarFile || !dlFile) return 'Upload both ID photos';
     }
     return null;
@@ -187,7 +192,10 @@ export function DriverRegisterPage() {
         });
         return;
       }
-      await registerDriver({ ...form, otp: registerOtp.trim() });
+      await registerDriver({
+        ...form,
+        registerChallengeId,
+      });
       const session = await login(form.phone, form.password, 'HIRE_DRIVER');
       const token = session.accessToken;
       const [aadhaarMediaId, dlMediaId] = await Promise.all([
@@ -252,6 +260,8 @@ export function DriverRegisterPage() {
                   onChange={(e) => {
                     setField('phone', e.target.value);
                     setRegisterOtpSent(false);
+                    setRegisterOtpVerified(false);
+                    setRegisterChallengeId(null);
                     setRegisterOtp('');
                     registerOtpCooldown.reset();
                   }}
@@ -273,7 +283,11 @@ export function DriverRegisterPage() {
                       <TextField
                         label="SMS code"
                         value={registerOtp}
-                        onChange={(e) => setRegisterOtp(e.target.value)}
+                        onChange={(e) => {
+                          setRegisterOtp(e.target.value);
+                          setRegisterOtpVerified(false);
+                          setRegisterChallengeId(null);
+                        }}
                         inputMode="numeric"
                         maxLength={8}
                         placeholder="6-digit code"
@@ -293,6 +307,8 @@ export function DriverRegisterPage() {
                           void requestDriverRegisterOtp(form.phone.trim())
                             .then(() => {
                               setRegisterOtpSent(true);
+                              setRegisterOtpVerified(false);
+                              setRegisterChallengeId(null);
                               registerOtpCooldown.start();
                             })
                             .catch((err) =>
@@ -307,7 +323,37 @@ export function DriverRegisterPage() {
                           remainingSec: registerOtpCooldown.remainingSec,
                         })}
                       </Button>
+                      <Button
+                        type="button"
+                        size="md"
+                        variant="secondary"
+                        disabled={
+                          verifyingOtp ||
+                          !registerOtpSent ||
+                          registerOtp.trim().length < 4 ||
+                          registerOtpVerified ||
+                          !/^[6-9]\d{9}$/.test(form.phone.trim())
+                        }
+                        onClick={() => {
+                          setVerifyingOtp(true);
+                          setError(null);
+                          void verifyDriverRegisterOtp(form.phone.trim(), registerOtp.trim())
+                            .then((res) => {
+                              setRegisterChallengeId(res.registerChallengeId);
+                              setRegisterOtpVerified(true);
+                            })
+                            .catch((err) =>
+                              setError(err instanceof Error ? err.message : 'OTP verification failed'),
+                            )
+                            .finally(() => setVerifyingOtp(false));
+                        }}
+                      >
+                        {verifyingOtp ? 'Verifying…' : registerOtpVerified ? 'Verified ✓' : 'Verify'}
+                      </Button>
                     </div>
+                    {registerOtpVerified ? (
+                      <Banner tone="success">Phone verified — you can continue with KYC at your pace.</Banner>
+                    ) : null}
                     <p style={styles.otherHint}>
                       Already on KoyaKart with this number (buyer, vendor, hub, agent)? Use your existing password —
                       we add hire-driver to the same login; choose <strong>Hire driver</strong> at sign-in.
@@ -587,7 +633,7 @@ const styles: Record<string, CSSProperties> = {
   form: { display: 'grid', gap: '0.85rem' },
   otpRow: {
     display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    gridTemplateColumns: 'minmax(0, 1fr) auto auto',
     gap: '0.5rem',
     alignItems: 'end',
   },
