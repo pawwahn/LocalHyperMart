@@ -537,6 +537,7 @@ public class HireDriverService {
                 .subscriptionYearlyAmount(sub.getYearlySubscriptionAmount())
                 .approvalStatus(profile.getApprovalStatus().name())
                 .rejectionReason(profile.getRejectionReason())
+                .updatedAt(profile.getUpdatedAt())
                 .onlineStatus(profile.isOnlineStatus())
                 .displayRating(profile.getDisplayRating())
                 .ratePerDay(profile.getRatePerDay())

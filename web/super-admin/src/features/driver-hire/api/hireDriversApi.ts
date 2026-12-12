@@ -20,6 +20,8 @@ export type HireDriverProfile = {
   perRideFeeAckPlan?: string | null;
   approvalStatus: string;
   rejectionReason?: string | null;
+  /** Last profile change. KYC upload and approve/reject both move this. */
+  updatedAt?: string | null;
   onlineStatus: boolean;
 };
 

@@ -36,6 +36,8 @@ public class HireDriverProfileResponse {
     private BigDecimal subscriptionYearlyAmount;
     private String approvalStatus;
     private String rejectionReason;
+    /** Last profile change — KYC upload and moderation both update this. */
+    private Instant updatedAt;
     private boolean onlineStatus;
     private BigDecimal displayRating;
     private BigDecimal ratePerDay;

@@ -23,10 +23,12 @@ import {
 } from '@/features/settlements/api/hubPaymentApi';
 import { listTowns } from '@/features/towns/api/townsApi';
 import { listRegistrationRequests, type VendorRegistrationVm } from '@/features/vendors/api/vendorsApi';
+import { listHireDrivers, moderateHireDriver, type HireDriverProfile } from '@/features/driver-hire/api/hireDriversApi';
+import { openKycMedia } from '@/features/driver-hire/lib/viewKycMedia';
 import { BankPaidOnField } from '@/features/settlements/BankPaidOnField';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '@/features/settlements/bankPaidOnUtils';
 
-type Kind = 'confirm' | 'pay' | 'collect' | 'signup';
+type Kind = 'kyc' | 'confirm' | 'pay' | 'collect' | 'signup';
 type Filter = 'all' | Kind;
 
 type InboxItem = {
@@ -41,14 +43,17 @@ type InboxItem = {
   settlement?: SettlementVm;
   hub?: HubPaymentSubmission;
   signupId?: string;
+  driver?: HireDriverProfile;
 };
 
 type Ask =
   | { type: 'confirm-bill' | 'reject-bill' | 'pay'; item: InboxItem }
-  | { type: 'confirm-hub' | 'reject-hub'; item: InboxItem };
+  | { type: 'confirm-hub' | 'reject-hub'; item: InboxItem }
+  | { type: 'approve-kyc' | 'reject-kyc'; item: InboxItem };
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: 'All' },
+  { id: 'kyc', label: 'KYC' },
   { id: 'confirm', label: 'Confirm or reject' },
   { id: 'pay', label: 'You pay' },
   { id: 'collect', label: 'You collect' },
@@ -152,6 +157,27 @@ function fromHub(row: HubPaymentSubmission, hubName: string): InboxItem | null {
   };
 }
 
+function scansReady(driver: HireDriverProfile): boolean {
+  return Boolean(driver.aadhaarMediaId && driver.drivingLicenseMediaId);
+}
+
+function fromKyc(driver: HireDriverProfile, townName: string): InboxItem {
+  const ready = scansReady(driver);
+  return {
+    id: `kyc-${driver.id}`,
+    kind: 'kyc',
+    who: driver.displayName,
+    role: 'Hire driver',
+    title: ready ? 'KYC waiting for approval' : 'KYC started — ID photos missing',
+    amount: 0,
+    detail: [driver.phone, townName, `Aadhaar ${driver.aadhaarMasked}`, `DL ${driver.drivingLicenseNumber}`]
+      .filter(Boolean)
+      .join(' · '),
+    at: driver.updatedAt,
+    driver,
+  };
+}
+
 function fromSignup(r: VendorRegistrationVm): InboxItem {
   return {
     id: `signup-${r.id}`,
@@ -188,15 +214,17 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
     try {
       const open = (payeeType: string, status: string) =>
         listSettlements(token, { payeeType, status }).catch(() => [] as SettlementVm[]);
-      const [vendor, hubSettlements, agent, towns, hubs, signups] = await Promise.all([
+      const [vendor, hubSettlements, agent, towns, hubs, signups, pendingDrivers] = await Promise.all([
         Promise.all([open('VENDOR', 'DRAFT'), open('VENDOR', 'FINALIZED')]).then((parts) => parts.flat()),
         Promise.all([open('HUB', 'DRAFT'), open('HUB', 'FINALIZED')]).then((parts) => parts.flat()),
         Promise.all([open('AGENT', 'DRAFT'), open('AGENT', 'FINALIZED')]).then((parts) => parts.flat()),
         listTowns(token),
         listHubs(token).catch(() => []),
         listRegistrationRequests(token, 'PENDING').catch(() => []),
+        listHireDrivers(token, undefined, 'PENDING').catch(() => [] as HireDriverProfile[]),
       ]);
       const hubName = new Map(hubs.map((h) => [h.hubId, h.name]));
+      const townName = new Map(towns.map((t) => [t.id, t.displayName]));
       const submissions = (
         await Promise.all(
           towns.map((t) => fetchHubPaymentSubmissions(token, t.id).catch(() => [] as HubPaymentSubmission[])),
@@ -217,10 +245,19 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         if (item) next.push(item);
       }
       for (const r of signups) next.push(fromSignup(r));
+      for (const driver of pendingDrivers) {
+        if (driver.approvalStatus !== 'PENDING') continue;
+        next.push(fromKyc(driver, townName.get(driver.townId) || 'Unknown town'));
+      }
       next.sort((a, b) => {
-        const rank = (k: Kind) => (k === 'confirm' ? 0 : k === 'pay' ? 1 : k === 'collect' ? 2 : 3);
+        const rank = (k: Kind) => (k === 'kyc' ? 0 : k === 'confirm' ? 1 : k === 'pay' ? 2 : k === 'collect' ? 3 : 4);
         const byKind = rank(a.kind) - rank(b.kind);
         if (byKind !== 0) return byKind;
+        if (a.kind === 'kyc' && b.kind === 'kyc') {
+          const ready = (item: InboxItem) => (item.driver && scansReady(item.driver) ? 0 : 1);
+          const byReady = ready(a) - ready(b);
+          if (byReady !== 0) return byReady;
+        }
         return (a.at ?? '').localeCompare(b.at ?? '');
       });
       setItems(next);
@@ -245,6 +282,8 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
       collect: n('collect'),
       collectAmount: sum('collect'),
       signup: n('signup'),
+      kyc: n('kyc'),
+      kycReady: items.filter((i) => i.kind === 'kyc' && i.driver && scansReady(i.driver)).length,
     };
   }, [items]);
 
@@ -347,6 +386,22 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
           payoutMethod: payMethod,
           transactionReference: ref,
         });
+      } else if (ask.type === 'approve-kyc' && ask.item.driver) {
+        const driver = ask.item.driver;
+        if (!scansReady(driver)) {
+          setError('Both ID scans must be uploaded before approval.');
+          setBusy(false);
+          return;
+        }
+        await moderateHireDriver(token, driver.id, true);
+      } else if (ask.type === 'reject-kyc' && ask.item.driver) {
+        const why = reason.trim();
+        if (!why) {
+          setError('Write why you are rejecting, so the driver knows what to fix.');
+          setBusy(false);
+          return;
+        }
+        await moderateHireDriver(token, ask.item.driver.id, false, why);
       }
       setAsk(null);
       await load();
@@ -365,7 +420,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         <div>
           <h2 style={styles.title}>Pending work</h2>
           <p style={styles.sub}>
-            Across every vendor, hub, and agent. Confirm what they already paid, then what you still have to send or collect.
+            Payments, new shops, and driver KYC. Approve or reject KYC here so a driver is not left waiting.
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -376,10 +431,17 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
       {error ? <Banner tone="danger">{error}</Banner> : null}
 
       <div style={styles.stats}>
-        <Stat label="Confirm or reject" value={String(counts.confirm)} hint="They already paid" hot={counts.confirm > 0} />
-        <Stat label="You pay" value={formatMoney(counts.payAmount)} hint={`${counts.pay} open payout${counts.pay === 1 ? '' : 's'}`} />
-        <Stat label="You collect" value={formatMoney(counts.collectAmount)} hint={`${counts.collect} still unpaid`} />
-        <Stat label="New shops" value={String(counts.signup)} hint="Waiting for approval" />
+        <Stat
+          label="Driver KYC"
+          value={String(counts.kyc)}
+          hint={counts.kycReady === counts.kyc ? 'Approve or reject' : `${counts.kycReady} with ID photos`}
+          hot={counts.kyc > 0}
+          onClick={() => setFilter('kyc')}
+        />
+        <Stat label="Confirm or reject" value={String(counts.confirm)} hint="They already paid" hot={counts.confirm > 0} onClick={() => setFilter('confirm')} />
+        <Stat label="You pay" value={formatMoney(counts.payAmount)} hint={`${counts.pay} open payout${counts.pay === 1 ? '' : 's'}`} onClick={() => setFilter('pay')} />
+        <Stat label="You collect" value={formatMoney(counts.collectAmount)} hint={`${counts.collect} still unpaid`} onClick={() => setFilter('collect')} />
+        <Stat label="New shops" value={String(counts.signup)} hint="Waiting for approval" onClick={() => setFilter('signup')} />
       </div>
 
       <div style={styles.tools}>
@@ -400,7 +462,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         <input
           style={styles.search}
           value={query}
-          placeholder="Find a shop, hub, or agent"
+          placeholder="Find a shop, hub, agent, or driver"
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
@@ -409,7 +471,11 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         <p style={styles.muted}>Loading pending work…</p>
       ) : shown.length === 0 ? (
         <p style={styles.empty}>
-          Nothing is waiting. This list is every payment someone already started, every open payout, and every bill already sent — across all shops, hubs, and agents.
+          {query.trim()
+            ? 'Nothing matches that search.'
+            : filter === 'kyc'
+              ? 'No driver KYC is waiting. Pending hire drivers show up here so you can approve or reject them.'
+              : 'Nothing is waiting. This list is driver KYC ready for a decision, every payment someone already started, every open payout, and every bill already sent.'}
         </p>
       ) : (
         <div style={styles.tableWrap}>
@@ -426,11 +492,12 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
             <tbody>
               {shown.map((item) => {
                 const days = waitingDays(item.at);
+                const lateAfter = item.kind === 'kyc' ? 1 : 2;
                 return (
                   <tr key={item.id}>
                     <td style={styles.td}>
                       <div>{whenLabel(item.at)}</div>
-                      {days >= 2 ? <div style={styles.late}>{days} days</div> : null}
+                      {days >= lateAfter ? <div style={styles.late}>{days} day{days === 1 ? '' : 's'}</div> : null}
                     </td>
                     <td style={styles.td}>
                       <strong>{item.who}</strong>
@@ -439,9 +506,12 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                     <td style={styles.td}>
                       <div>{item.title}</div>
                       <div style={styles.meta}>{item.detail}</div>
+                      {item.kind === 'kyc' && item.driver ? (
+                        <KycDocs token={token} driver={item.driver} />
+                      ) : null}
                     </td>
                     <td style={{ ...styles.td, textAlign: 'right', fontWeight: 800 }}>
-                      {item.kind === 'signup' ? '—' : formatMoney(item.amount)}
+                      {item.kind === 'signup' || item.kind === 'kyc' ? '—' : formatMoney(item.amount)}
                     </td>
                     <td style={styles.tdActions}>
                       {item.kind === 'confirm' && item.settlement ? (
@@ -471,6 +541,21 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                           Review
                         </Link>
                       ) : null}
+                      {item.kind === 'kyc' && item.driver ? (
+                        <>
+                          <Button
+                            size="sm"
+                            disabled={busy || !scansReady(item.driver)}
+                            title={scansReady(item.driver) ? 'Approve driver' : 'Wait for both ID scans'}
+                            onClick={() => openAsk({ type: 'approve-kyc', item })}
+                          >
+                            Approve
+                          </Button>
+                          <Button size="sm" variant="danger" disabled={busy} onClick={() => openAsk({ type: 'reject-kyc', item })}>
+                            Reject
+                          </Button>
+                        </>
+                      ) : null}
                       {item.kind === 'collect' ? <span style={styles.meta}>Waiting on them</span> : null}
                     </td>
                   </tr>
@@ -486,27 +571,33 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
 
       <ConfirmDialog
         open={ask != null}
-        danger={ask?.type === 'reject-bill' || ask?.type === 'reject-hub'}
+        danger={ask?.type === 'reject-bill' || ask?.type === 'reject-hub' || ask?.type === 'reject-kyc'}
         busy={busy}
         title={
           ask?.type === 'pay'
             ? 'Record payment'
-            : ask?.type === 'reject-bill' || ask?.type === 'reject-hub'
-              ? 'Reject this payment'
-              : ask?.type === 'confirm-bill'
-                ? 'Confirm payment received?'
-                : 'Confirm money received'
+            : ask?.type === 'approve-kyc'
+              ? 'Approve this driver?'
+              : ask?.type === 'reject-kyc'
+                ? 'Reject this driver'
+                : ask?.type === 'reject-bill' || ask?.type === 'reject-hub'
+                  ? 'Reject this payment'
+                  : ask?.type === 'confirm-bill'
+                    ? 'Confirm payment received?'
+                    : 'Confirm money received'
         }
         confirmLabel={
           ask?.type === 'pay'
             ? payRef.trim()
               ? 'Mark paid'
               : 'Enter UTR'
-            : ask?.type === 'confirm-bill'
-              ? 'Yes, received'
-              : ask?.type?.startsWith('reject')
-                ? 'Reject'
-                : 'Confirm'
+            : ask?.type === 'approve-kyc'
+              ? 'Approve'
+              : ask?.type === 'confirm-bill'
+                ? 'Yes, received'
+                : ask?.type?.startsWith('reject')
+                  ? 'Reject'
+                  : 'Confirm'
         }
         cancelLabel="Cancel"
         description={
@@ -514,9 +605,13 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
             <div style={styles.dialog}>
               <strong>{ask.item.who}</strong>
               <div>
-                {ask.item.title} · {ask.item.kind === 'signup' ? '' : formatMoney(ask.item.amount)}
+                {ask.item.title}
+                {ask.item.kind === 'signup' || ask.item.kind === 'kyc' ? '' : ` · ${formatMoney(ask.item.amount)}`}
               </div>
               <div style={styles.meta}>{ask.item.detail}</div>
+              {(ask.type === 'approve-kyc' || ask.type === 'reject-kyc') && ask.item.driver ? (
+                <KycDocs token={token} driver={ask.item.driver} />
+              ) : null}
               {ask.type === 'confirm-bill' ? (
                 <>
                   <BankPaidOnField
@@ -540,7 +635,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                   </p>
                 </>
               ) : null}
-              {ask.type === 'reject-bill' || ask.type === 'reject-hub' ? (
+              {ask.type === 'reject-bill' || ask.type === 'reject-hub' || ask.type === 'reject-kyc' ? (
                 <label style={styles.field}>
                   Reason they will see
                   <input style={styles.input} value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} />
@@ -589,13 +684,51 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
   );
 }
 
-function Stat({ label, value, hint, hot }: { label: string; value: string; hint: string; hot?: boolean }) {
+function Stat({
+  label,
+  value,
+  hint,
+  hot,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  hot?: boolean;
+  onClick?: () => void;
+}) {
   return (
-    <div style={hot ? styles.statHot : styles.stat}>
+    <button type="button" onClick={onClick} style={hot ? styles.statHot : styles.stat}>
       <span style={styles.statLabel}>{label}</span>
       <strong style={styles.statValue}>{value}</strong>
       <span style={styles.meta}>{hint}</span>
+    </button>
+  );
+}
+
+function KycDocs({ token, driver }: { token: string; driver: HireDriverProfile }) {
+  return (
+    <div style={styles.docLinks}>
+      <DocLink token={token} mediaId={driver.aadhaarMediaId} label="Aadhaar scan" />
+      <DocLink token={token} mediaId={driver.drivingLicenseMediaId} label="DL scan" />
     </div>
+  );
+}
+
+function DocLink({ token, mediaId, label }: { token: string; mediaId?: string | null; label: string }) {
+  if (!mediaId) return <span style={styles.meta}>{label} missing</span>;
+  return (
+    <button
+      type="button"
+      style={styles.textBtn}
+      onClick={() =>
+        void openKycMedia(token, mediaId).catch((e: unknown) =>
+          alert(e instanceof Error ? e.message : 'Could not load document'),
+        )
+      }
+    >
+      {label}
+    </button>
   );
 }
 
@@ -612,6 +745,11 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: 'var(--radius-md)',
     border: '1px solid var(--border)',
     background: 'var(--bg-elevated)',
+    textAlign: 'left',
+    font: 'inherit',
+    color: 'inherit',
+    cursor: 'pointer',
+    width: '100%',
   },
   statHot: {
     display: 'grid',
@@ -620,6 +758,11 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: 'var(--radius-md)',
     border: '1px solid #c4b5fd',
     background: '#f5f3ff',
+    textAlign: 'left',
+    font: 'inherit',
+    color: 'inherit',
+    cursor: 'pointer',
+    width: '100%',
   },
   statLabel: { fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' },
   statValue: { fontSize: '1.05rem', fontVariantNumeric: 'tabular-nums' },
@@ -673,6 +816,17 @@ const styles: Record<string, CSSProperties> = {
   muted: { margin: 0, color: 'var(--text-muted)', fontSize: '0.82rem' },
   empty: { margin: 0, padding: '0.8rem', color: 'var(--text-muted)' },
   linkBtn: { fontWeight: 800, fontSize: '0.82rem', color: 'var(--accent-hover, var(--accent))' },
+  docLinks: { display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.15rem' },
+  textBtn: {
+    border: 'none',
+    background: 'transparent',
+    padding: 0,
+    font: 'inherit',
+    fontSize: '0.75rem',
+    fontWeight: 800,
+    color: 'var(--accent)',
+    cursor: 'pointer',
+  },
   dialog: { display: 'grid', gap: '0.35rem', minWidth: '16rem' },
   field: { display: 'grid', gap: '0.2rem', fontSize: '0.78rem', fontWeight: 700 },
   input: { border: '1px solid var(--border)', borderRadius: 8, padding: '0.4rem 0.5rem', font: 'inherit' },
