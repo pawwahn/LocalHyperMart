@@ -51,7 +51,7 @@ public class HireDriverService {
     private final PhoneOtpService phoneOtpService;
     private final HireDriverRegisterChallengeRepository registerChallengeRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public void requestRegisterOtp(String phoneRaw) {
         registerRateLimiter.check(phoneRaw);
         String phone = phoneRaw.trim();
