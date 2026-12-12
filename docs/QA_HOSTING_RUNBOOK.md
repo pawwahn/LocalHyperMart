@@ -38,7 +38,7 @@ Mobile apps: **after QA sign-off** (optional 1–2 APK smoke later).
 
 ### C — Hand off to 8 testers
 
-- [ ] Share URLs + QA OTP note (`111111` for delivery/password reset if using fixed codes)
+- [ ] Share URLs + QA OTP note (`111111` for delivery if `DELIVERY_OTP_FIXED_CODE` set; hire-driver register uses real SMS when `SMS_GATEWAY_ENABLED=true` — see `.env.qa.example`)
 - [ ] Assign roles (e.g. 3 buyer, 2 vendor, 2 hub, 1 admin)
 - [ ] First test: **COD** order end-to-end
 - [ ] Enable Razorpay **test** keys + webhook when ready for online pay

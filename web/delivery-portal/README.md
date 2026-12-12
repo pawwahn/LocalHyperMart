@@ -36,6 +36,8 @@ Requires gateway on `http://localhost:8080`.
 
 Shop/home delivery OTP is created when the agent taps **Enter OTP & finish**; the buyer sees the real code on order detail (API) and in push/alerts. Set **`DELIVERY_OTP_FIXED_CODE=111111`** only when you want a fixed test code.
 
+**Hire-driver registration** (`/hire-driver/register`) calls `POST /api/v1/hire-drivers/register-otp/request` before you continue. On **user-service**: `SMS_GATEWAY_ENABLED=true`, `SMS_GATEWAY_HUB_API_KEY`, plus DLT env (`SMS_DLT_ENTITY_ID`, `SMS_SENDER_ID`, `SMS_ROUTE`, `SMS_DLT_TEMPLATE_HIRE_DRIVER_REGISTER`). Without the gateway, OTPs are logged server-side; optional `PASSWORD_RESET_OTP_FIXED_CODE=111111` accepts that code at verify time.
+
 Optional log check:
 
 ```powershell

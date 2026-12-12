@@ -61,11 +61,13 @@ hyperlocalmart:
       sender-id: ${SMS_SENDER_ID:KOYAKT}
       entity-id: ${SMS_DLT_ENTITY_ID:1701179532433282923}
       route: ${SMS_ROUTE:1}
-      # KYKPWD (login, register, activate); KYKRPW (forgot/reset password)
+      # KYKPWD (login, buyer register, activate); KYKRPW (forgot/reset password); KYKDRG (hire-driver register)
       dlt-template-id-login: ${SMS_DLT_TEMPLATE_LOGIN:1777179552057764577}
       dlt-template-id-password-reset: ${SMS_DLT_TEMPLATE_PASSWORD_RESET:1777179552081966022}
+      dlt-template-id-hire-driver-register: ${SMS_DLT_TEMPLATE_HIRE_DRIVER_REGISTER:1777179705773793592}
       message-template-login: ${SMS_MESSAGE_TEMPLATE_LOGIN:Your Koyakart login OTP is {{otp}}. Valid for 5 minutes. Please do not share this OTP with anyone. - Team Koyakart}
       message-template-password-reset: ${SMS_MESSAGE_TEMPLATE_PASSWORD_RESET:Your OTP reset password for Koyakart app is {{otp}}. Do not share with others - Team Koyakart}
+      message-template-hire-driver-register: ${SMS_MESSAGE_TEMPLATE_HIRE_DRIVER_REGISTER:Your OTP to register as a driver in Koyakart app is {{otp}}. Do not share with others - Team Koyakart}
 
 management:
   endpoints:

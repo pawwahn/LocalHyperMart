@@ -21,7 +21,7 @@ public class SmsGatewayHubClient {
     private final RestClient.Builder restClientBuilder;
     private final ObjectMapper objectMapper;
 
-    public SendSmsResult sendTransactional(String toNumber91, String text, boolean passwordResetTemplate) {
+    public SendSmsResult sendTransactional(String toNumber91, String text, String dltTemplateId) {
         if (!properties.isEnabled()) {
             log.info("SMS gateway disabled; message not sent to {} (text length={})", maskPhone(toNumber91), text.length());
             return SendSmsResult.gatewayDisabled();
@@ -41,11 +41,8 @@ public class SmsGatewayHubClient {
         if (StringUtils.hasText(properties.getEntityId())) {
             uri.queryParam("EntityId", properties.getEntityId());
         }
-        String templateId = passwordResetTemplate
-                ? properties.getDltTemplateIdPasswordReset()
-                : properties.getDltTemplateIdLogin();
-        if (StringUtils.hasText(templateId)) {
-            uri.queryParam("dlttemplateid", templateId);
+        if (StringUtils.hasText(dltTemplateId)) {
+            uri.queryParam("dlttemplateid", dltTemplateId);
         }
         if (StringUtils.hasText(properties.getRoute())) {
             uri.queryParam("route", properties.getRoute());

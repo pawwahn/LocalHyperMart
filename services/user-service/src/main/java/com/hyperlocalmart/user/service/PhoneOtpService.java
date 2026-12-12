@@ -50,9 +50,10 @@ public class PhoneOtpService {
         phoneVerificationOtpRepository.save(entity);
 
         String message = formatMessage(purpose, code);
-        boolean passwordReset = purpose == PhoneOtpPurpose.PASSWORD_RESET;
+        String dltTemplateId = resolveDltTemplateId(purpose);
         SmsGatewayHubClient.SendSmsResult result =
-                smsGatewayHubClient.sendTransactional(PhoneNumberSupport.toSmsGatewayNumber(phone), message, passwordReset);
+                smsGatewayHubClient.sendTransactional(
+                        PhoneNumberSupport.toSmsGatewayNumber(phone), message, dltTemplateId);
 
         if (!smsProperties.isEnabled()) {
             log.info("Phone OTP {} for {}: {} (dev — SMS disabled)", purpose, phone, code);
@@ -160,11 +161,25 @@ public class PhoneOtpService {
     }
 
     private String formatMessage(PhoneOtpPurpose purpose, String code) {
-        String template = purpose == PhoneOtpPurpose.PASSWORD_RESET
-                ? smsProperties.getMessageTemplatePasswordReset()
-                : smsProperties.getMessageTemplateLogin();
+        String template = resolveMessageTemplate(purpose);
         String out = template.replace("{{otp}}", code);
         out = out.replace("{#var#}", code);
         return out.replace("{#num#}", code);
+    }
+
+    private String resolveMessageTemplate(PhoneOtpPurpose purpose) {
+        return switch (purpose) {
+            case PASSWORD_RESET -> smsProperties.getMessageTemplatePasswordReset();
+            case HIRE_DRIVER_REGISTER -> smsProperties.getMessageTemplateHireDriverRegister();
+            case REGISTER, LOGIN, ACTIVATE -> smsProperties.getMessageTemplateLogin();
+        };
+    }
+
+    private String resolveDltTemplateId(PhoneOtpPurpose purpose) {
+        return switch (purpose) {
+            case PASSWORD_RESET -> smsProperties.getDltTemplateIdPasswordReset();
+            case HIRE_DRIVER_REGISTER -> smsProperties.getDltTemplateIdHireDriverRegister();
+            case REGISTER, LOGIN, ACTIVATE -> smsProperties.getDltTemplateIdLogin();
+        };
     }
 }

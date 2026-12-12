@@ -53,7 +53,7 @@ export function DriverRegisterPage() {
   const [townsLoading, setTownsLoading] = useState(true);
   const [townsError, setTownsError] = useState<string | null>(null);
   const [requestedTownName, setRequestedTownName] = useState('');
-  const [registerOtp, setRegisterOtp] = useState('111111');
+  const [registerOtp, setRegisterOtp] = useState('');
   const [registerOtpSent, setRegisterOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [form, setForm] = useState<Record<FormKey, string>>({
@@ -116,7 +116,10 @@ export function DriverRegisterPage() {
         return 'Select a valid town';
       }
       if (!form.displayName.trim()) return 'Enter your name';
-      if (!isOtherTown && registerOtp.trim().length < 4) return 'Enter the SMS code sent to your phone';
+      if (!isOtherTown) {
+        if (!registerOtpSent) return 'Send SMS code to your phone before continuing';
+        if (registerOtp.trim().length < 4) return 'Enter the SMS code sent to your phone';
+      }
     }
     if (current === 'Identity') {
       if (!form.emergencyContactName.trim()) return 'Emergency contact name required';
@@ -244,7 +247,11 @@ export function DriverRegisterPage() {
                 <TextField
                   label="Mobile number"
                   value={form.phone}
-                  onChange={(e) => setField('phone', e.target.value)}
+                  onChange={(e) => {
+                    setField('phone', e.target.value);
+                    setRegisterOtpSent(false);
+                    setRegisterOtp('');
+                  }}
                   maxLength={10}
                   inputMode="numeric"
                   autoComplete="tel"
@@ -266,6 +273,8 @@ export function DriverRegisterPage() {
                         onChange={(e) => setRegisterOtp(e.target.value)}
                         inputMode="numeric"
                         maxLength={8}
+                        placeholder="6-digit code"
+                        autoComplete="one-time-code"
                       />
                       <Button
                         type="button"

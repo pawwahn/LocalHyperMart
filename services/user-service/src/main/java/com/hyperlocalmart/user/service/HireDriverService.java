@@ -54,14 +54,14 @@ public class HireDriverService {
                 throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
             }
         });
-        phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.REGISTER, null);
+        phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.HIRE_DRIVER_REGISTER, null);
     }
 
     @Transactional
     public HireDriverProfileResponse register(HireDriverRegisterRequest request) {
         registerRateLimiter.check(request.getPhone());
         String phone = request.getPhone().trim();
-        phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.REGISTER, request.getOtp());
+        phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.HIRE_DRIVER_REGISTER, request.getOtp());
         if (profileRepository.existsByAadhaarNumber(request.getAadhaarNumber().trim())) {
             throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a driver profile");
         }
