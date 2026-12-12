@@ -301,9 +301,8 @@ public class VendorListingService {
         }
         Category category = Category.builder()
                 .name(name)
-                .description(request.getDescription() == null || request.getDescription().isBlank()
-                        ? null
-                        : request.getDescription().trim())
+                .description(blankToNull(
+                        SearchNames.scrubCompetitorBranding(request.getDescription())))
                 .status(CatalogItemStatus.ACTIVE)
                 .build();
         category.setCreatedBy(actorUserId);
@@ -359,9 +358,8 @@ public class VendorListingService {
             throw new BusinessException(ErrorCode.CONFLICT, "Category “" + name + "” already exists");
         }
         category.setName(name);
-        category.setDescription(request.getDescription() == null || request.getDescription().isBlank()
-                ? null
-                : request.getDescription().trim());
+        category.setDescription(blankToNull(
+                SearchNames.scrubCompetitorBranding(request.getDescription())));
         category.setUpdatedBy(actorUserId);
         Category saved = categoryRepository.save(category);
         Map<String, Object> afterCategory = CatalogAuditSnapshots.category(saved);
@@ -863,7 +861,7 @@ public class VendorListingService {
                 .categoryId(item.getCategory().getId())
                 .unitId(item.getUnit().getId())
                 .name(item.getName())
-                .searchNames(item.getSearchNames())
+                .searchNames(SearchNames.scrubCompetitorBranding(item.getSearchNames()))
                 .unit(item.getUnit().getCode())
                 .category(item.getCategory().getName())
                 .mrp(item.getMrp())
@@ -946,7 +944,7 @@ public class VendorListingService {
                 .specialDiscountActive(specialActive)
                 .effectivePrice(effectivePrice)
                 .vendorNote(listing.getVendorNote())
-                .searchNames(listing.getSearchNames())
+                .searchNames(SearchNames.scrubCompetitorBranding(listing.getSearchNames()))
                 .active(listing.isActive())
                 .buyerOutOfStock(listing.isBuyerOutOfStock())
                 .imageUrls(List.of())

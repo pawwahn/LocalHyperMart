@@ -1,3 +1,4 @@
+import { formatSearchNamesForUi } from '@hlm-catalog';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Button, Card } from '@/shared/ui';
 import type { DraftPricing, ListingView, UploadedMedia } from '../api/listingsApi';
@@ -624,7 +625,10 @@ export function PublishedListings({
                         listing.note || '—'
                       )}
                     </td>
-                    <td style={{ ...styles.tdMuted, ...cellBg }} title={listing.searchNames || undefined}>
+                    <td
+                      style={{ ...styles.tdMuted, ...cellBg }}
+                      title={formatSearchNamesForUi(listing.searchNames) || undefined}
+                    >
                       {editing && draft ? (
                         <input
                           style={styles.cellInputWide}
@@ -634,7 +638,7 @@ export function PublishedListings({
                           aria-label={`${listing.name} other names`}
                         />
                       ) : (
-                        listing.searchNames || '—'
+                        formatSearchNamesForUi(listing.searchNames) || '—'
                       )}
                     </td>
                     <td style={{ ...styles.tdAction, ...cellBg }}>

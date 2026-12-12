@@ -16,6 +16,11 @@
  *   LOCAL_IMAGE_ROOT  default D:\LocalHyperMart\BITImages — category/product folders
  *   SKIP_LOCAL_ARCHIVE=1   do not write BITImages (still uploads to media-service)
  *   PREFER_LOCAL_ARCHIVE=1 read images from BITImages when present (links expired)
+ *
+ * Import scope (incremental — safe to re-run with a new vendor Excel):
+ *   - Rows in the sheet: create or update master items; replace images when URLs are present.
+ *   - Rows NOT in the sheet: never deleted; images and records are left unchanged.
+ *   - Categories named in l0/l1/l2 columns: created in catalog when missing.
  */
 
 import path from 'node:path';
@@ -42,7 +47,7 @@ const SKIP_LOCAL_ARCHIVE =
 const PREFER_LOCAL_ARCHIVE =
   process.env.PREFER_LOCAL_ARCHIVE === '1' || process.env.PREFER_LOCAL_ARCHIVE === 'true';
 
-const BLINKIT_SEARCH_PREFIX = 'blinkit:';
+const EXTERNAL_REF_PREFIX = 'ext:';
 
 /** API uses masterItemId; some clients use id. */
 function masterId(row) {
@@ -150,6 +155,33 @@ function normName(s) {
     .toLowerCase();
 }
 
+function externalRefTag(productId) {
+  const id = String(productId ?? '').trim();
+  return id ? `${EXTERNAL_REF_PREFIX}${id}` : '';
+}
+
+/** Keep manual aliases; ensure ext:{productId} (and brand) without dropping other names. */
+function mergeSearchNames(existing, productId, brand) {
+  const ext = externalRefTag(productId);
+  const seen = new Map();
+  const add = (raw) => {
+    let t = String(raw ?? '').trim().replace(/blinkit\s*:/gi, 'ext:');
+    if (!t) return;
+    const key = t.toLowerCase();
+    if (seen.has(key)) return;
+    seen.set(key, t);
+  };
+  if (ext) add(ext);
+  if (brand) add(brand);
+  for (const part of String(existing ?? '').split(',')) {
+    const t = part.trim().replace(/blinkit\s*:/gi, 'ext:');
+    if (!t) continue;
+    if (ext && t.toLowerCase() === ext.toLowerCase()) continue;
+    add(t);
+  }
+  return [...seen.values()].join(', ');
+}
+
 async function findMasterByBarcode(token, barcode) {
   if (!token || !barcode) return null;
   const data = await api('GET', `/api/v1/catalog/master-items?q=${encodeURIComponent(barcode)}&size=50`, {
@@ -157,6 +189,18 @@ async function findMasterByBarcode(token, barcode) {
   });
   const items = data.items || [];
   return items.find((i) => i.barcode === barcode) || null;
+}
+
+async function findMasterByExternalRef(token, productId) {
+  const tag = externalRefTag(productId);
+  if (!token || !tag) return null;
+  const data = await api('GET', `/api/v1/catalog/master-items?q=${encodeURIComponent(tag)}&size=50`, {
+    token,
+  });
+  const items = data.items || [];
+  return (
+    items.find((i) => String(i.searchNames ?? '').toLowerCase().includes(tag.toLowerCase())) || null
+  );
 }
 
 async function findMasterByName(token, name) {
@@ -193,11 +237,39 @@ async function ensureCategory(token, categoryCache, displayName, l0) {
   }
   const created = await api('POST', '/api/v1/catalog/categories', {
     token,
-    body: { name, description: l0 ? `Blinkit import · ${l0}` : 'Blinkit import' },
+    body: { name, description: l0 ? `External catalog import · ${l0}` : 'External catalog import' },
   });
   categoryCache.set(key, created.id);
   console.log(`  + category "${name}"`);
   return created.id;
+}
+
+/** Create every distinct l0/l1/l2 category label from the sheet before row processing. */
+async function ensureCategoriesFromRows(token, categoryCache, rows) {
+  const byKey = new Map();
+  for (const row of rows) {
+    const l0 = String(row.l0_category ?? '').trim();
+    for (const field of [row.l2_category, row.l1_category, row.l0_category]) {
+      const name = String(field ?? '').trim();
+      if (!name || name.toUpperCase() === 'N/A') continue;
+      const key = normName(name);
+      if (!byKey.has(key)) byKey.set(key, { name, l0 });
+    }
+  }
+  if (byKey.size > 0) {
+    console.log(`Ensuring ${byKey.size} categor${byKey.size === 1 ? 'y' : 'ies'} from Excel…`);
+  }
+  for (const { name, l0 } of byKey.values()) {
+    await ensureCategory(token, categoryCache, name, l0);
+  }
+}
+
+async function warmCategoryCache(token, categoryCache) {
+  if (!token) return;
+  const list = await api('GET', '/api/v1/catalog/categories', { token });
+  for (const c of list.items || []) {
+    categoryCache.set(normName(c.name), c.id);
+  }
 }
 
 async function uploadImage(token, buf, contentType, filename) {
@@ -274,9 +346,13 @@ async function main() {
   }
   const unitsByCode = new Map(unitsList.map((u) => [String(u.code).toUpperCase(), u.id]));
   const categoryCache = new Map();
+  await warmCategoryCache(token, categoryCache);
+  await ensureCategoriesFromRows(token, categoryCache, slice);
 
   let ok = 0;
   let fail = 0;
+
+  console.log('Incremental import — only rows in this Excel are updated; nothing else is deleted.');
 
   for (const row of slice) {
     const productId = String(row.product_id ?? '').trim();
@@ -293,6 +369,7 @@ async function main() {
     try {
       let master =
         (barcode && (await findMasterByBarcode(token, barcode))) ||
+        (await findMasterByExternalRef(token, productId)) ||
         (await findMasterByName(token, name));
 
       const categoryId = await ensureCategory(token, categoryCache, categoryName, row.l0_category);
@@ -304,7 +381,7 @@ async function main() {
         categoryId,
         unitId,
         name,
-        searchNames: `${BLINKIT_SEARCH_PREFIX}${productId}${brand ? `,${brand}` : ''}`,
+        searchNames: mergeSearchNames(master?.searchNames, productId, brand),
         description: buildDescription(details, brand, row.grammage),
         mrp,
         barcode,
@@ -340,8 +417,12 @@ async function main() {
         continue;
       }
 
-      if (SKIP_IMAGES || imageUrls.length === 0) {
-        if (imageUrls.length === 0) console.log('  no vendor image URLs');
+      if (SKIP_IMAGES) {
+        ok++;
+        continue;
+      }
+      if (imageUrls.length === 0) {
+        console.log('  no image URLs in row — keeping existing catalog images');
         ok++;
         continue;
       }
@@ -349,7 +430,7 @@ async function main() {
       const refs = await mirrorImages(token, imageUrls, productId, row, name);
       if (!id) throw new Error('no masterItemId before set images');
       await setMasterImages(token, id, refs);
-      console.log(`  ✓ ${refs.length} image(s) on master`);
+      console.log(`  ✓ ${refs.length} image(s) updated on master`);
       ok++;
     } catch (e) {
       console.error(`  ✗ ${e.message}`);

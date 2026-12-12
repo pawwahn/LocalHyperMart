@@ -39,6 +39,8 @@
       "@hlm-otp/*": ["../shared/otp/*"],
       "@hlm-money-flow": ["../shared/moneyFlow/index.ts"],
       "@hlm-money-flow/*": ["../shared/moneyFlow/*"],
+      "@hlm-catalog": ["../shared/catalog/index.ts"],
+      "@hlm-catalog/*": ["../shared/catalog/*"],
       "@hlm-native": ["../shared/native"],
       "@hlm-native/*": ["../shared/native/*"],
       "react-router-dom": ["./node_modules/react-router-dom/dist/index.d.ts"],
@@ -67,6 +69,7 @@
     "../shared/diagnostics/**/*.tsx",
     "../shared/moneyFlow/**/*.ts",
     "../shared/moneyFlow/**/*.tsx",
+    "../shared/catalog/**/*.ts",
     "../shared/native/**/*.ts",
     "../shared/native/**/*.tsx"
   ],

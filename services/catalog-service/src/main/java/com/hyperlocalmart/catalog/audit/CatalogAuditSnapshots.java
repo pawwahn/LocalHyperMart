@@ -2,6 +2,7 @@ package com.hyperlocalmart.catalog.audit;
 
 import com.hyperlocalmart.catalog.entity.Category;
 import com.hyperlocalmart.catalog.entity.MasterItem;
+import com.hyperlocalmart.catalog.service.SearchNames;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -17,8 +18,8 @@ public final class CatalogAuditSnapshots {
         }
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("name", item.getName());
-        map.put("searchNames", item.getSearchNames());
-        map.put("description", item.getDescription());
+        map.put("searchNames", SearchNames.scrubCompetitorBranding(item.getSearchNames()));
+        map.put("description", SearchNames.scrubCompetitorBranding(item.getDescription()));
         map.put("categoryName", item.getCategory() != null ? item.getCategory().getName() : null);
         map.put("unitCode", item.getUnit() != null ? item.getUnit().getCode() : null);
         map.put("mrp", decimal(item.getMrp()));
@@ -37,7 +38,7 @@ public final class CatalogAuditSnapshots {
         }
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("name", category.getName());
-        map.put("description", category.getDescription());
+        map.put("description", SearchNames.scrubCompetitorBranding(category.getDescription()));
         return map;
     }
 

@@ -207,7 +207,7 @@ public class CategoryVisibilityService {
         return CategoryResponse.builder()
                 .id(category.getId())
                 .name(category.getName())
-                .description(category.getDescription())
+                .description(SearchNames.scrubCompetitorBranding(category.getDescription()))
                 .imageMediaId(category.getImageMediaId())
                 .imageUrl(category.getImageUrl())
                 .status(category.getStatus() == null ? CatalogItemStatus.ACTIVE.name() : category.getStatus().name())

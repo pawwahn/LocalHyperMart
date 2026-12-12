@@ -1,3 +1,4 @@
+import { scrubCompetitorBranding } from '@hlm-catalog';
 import { apiRequest } from '@/shared/api/http';
 
 export type AdminAuditEntry = {
@@ -178,6 +179,7 @@ const VENDOR_KEY_ORDER = [
 
 const CATALOG_KEY_ORDER = [
   'name',
+  'searchNames',
   'categoryName',
   'unitCode',
   'mrp',
@@ -215,7 +217,7 @@ function prettyVal(key: string, raw: unknown): string {
     if (s.length > 40) return `${s.slice(0, 37)}…`;
   }
   if (Array.isArray(raw) || (typeof raw === 'object' && raw !== null)) return 'changed';
-  const s = String(raw).trim();
+  let s = scrubCompetitorBranding(String(raw).trim());
   if (s.length > 56) return `${s.slice(0, 53)}…`;
   return s || '—';
 }

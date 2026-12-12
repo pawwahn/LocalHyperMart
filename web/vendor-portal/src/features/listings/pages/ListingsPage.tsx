@@ -23,6 +23,8 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
     setCatalogQuery,
     catalogStatus,
     setCatalogStatus,
+    catalogImageFilter,
+    setCatalogImageFilter,
     listingQuery,
     setListingQuery,
     listingStatus,
@@ -116,6 +118,8 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
               onQueryChange={setCatalogQuery}
               statusFilter={catalogStatus}
               onStatusFilterChange={setCatalogStatus}
+              imageFilter={catalogImageFilter}
+              onImageFilterChange={setCatalogImageFilter}
               items={visibleItems}
               listedByMaster={listedByMaster}
               selected={selected}

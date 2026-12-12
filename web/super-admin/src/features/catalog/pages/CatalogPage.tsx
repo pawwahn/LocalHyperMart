@@ -5,6 +5,7 @@ import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { Banner, Button, ConfirmDialog, SearchSelect, TextField, Toast } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
+import { formatSearchNamesForUi, scrubCompetitorBranding } from '@hlm-catalog';
 import {
   createCategory,
   createMasterItem,
@@ -599,7 +600,7 @@ export function CatalogPage() {
   function openEdit(cat: CategoryVm) {
     setEditing(cat);
     setEditName(cat.name);
-    setEditDesc(cat.description ?? '');
+    setEditDesc(scrubCompetitorBranding(cat.description ?? ''));
     setError(null);
   }
 
@@ -629,7 +630,7 @@ export function CatalogPage() {
 
   function applyEditFormFromItem(item: MasterItemVm) {
     setEditItemName(item.name);
-    setEditItemSearchNames(item.searchNames ?? '');
+    setEditItemSearchNames(formatSearchNamesForUi(item.searchNames));
     setEditItemCategoryId(item.categoryId ?? itemCategoryId);
     setEditItemUnitId(item.unitId ?? itemUnitId);
     setEditItemMrp(item.mrp != null ? String(item.mrp) : '');
@@ -1205,8 +1206,11 @@ export function CatalogPage() {
                             <span style={styles.itemText}>
                               <strong>{item.name}</strong>
                               {item.searchNames ? (
-                                <span style={styles.aliasLine} title={item.searchNames}>
-                                  {item.searchNames}
+                                <span
+                                  style={styles.aliasLine}
+                                  title={formatSearchNamesForUi(item.searchNames)}
+                                >
+                                  {formatSearchNamesForUi(item.searchNames)}
                                 </span>
                               ) : null}
                             </span>
@@ -1403,7 +1407,9 @@ export function CatalogPage() {
                       <td style={styles.td}>
                         <strong>{c.name}</strong>
                       </td>
-                      <td style={styles.tdMuted}>{c.description || '—'}</td>
+                      <td style={styles.tdMuted}>
+                        {scrubCompetitorBranding(c.description || '') || '—'}
+                      </td>
                       <td style={styles.tdMuted}>{visibilityLabel(c)}</td>
                       <td style={styles.tdRight}>
                         <div style={styles.rowActions}>

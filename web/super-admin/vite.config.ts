@@ -18,6 +18,7 @@ export default defineConfig({
       '@hlm-otp': fileURLToPath(new URL('../shared/otp', import.meta.url)),
       '@hlm-vendor': fileURLToPath(new URL('../shared/vendor/index.ts', import.meta.url)),
       '@hlm-money-flow': fileURLToPath(new URL('../shared/moneyFlow', import.meta.url)),
+      '@hlm-catalog': fileURLToPath(new URL('../shared/catalog/index.ts', import.meta.url)),
       react: fileURLToPath(new URL('./node_modules/react', import.meta.url)),
       'react-dom': fileURLToPath(new URL('./node_modules/react-dom', import.meta.url)),
       'react-router-dom': fileURLToPath(new URL('./node_modules/react-router-dom', import.meta.url)),

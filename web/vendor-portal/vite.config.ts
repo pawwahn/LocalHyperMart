@@ -23,6 +23,7 @@ export default defineConfig({
       '@hlm-laundry': fileURLToPath(new URL('../shared/laundry/index.ts', import.meta.url)),
       '@hlm-beauty': fileURLToPath(new URL('../shared/beauty/index.ts', import.meta.url)),
       '@hlm-diagnostics': fileURLToPath(new URL('../shared/diagnostics/index.ts', import.meta.url)),
+      '@hlm-catalog': fileURLToPath(new URL('../shared/catalog/index.ts', import.meta.url)),
       '@hlm-dates': fileURLToPath(new URL('../shared/dates', import.meta.url)),
       '@hlm-otp': fileURLToPath(new URL('../shared/otp', import.meta.url)),
       '@hlm-money-flow': fileURLToPath(new URL('../shared/moneyFlow', import.meta.url)),

@@ -1,3 +1,4 @@
+import { formatSearchNamesForUi } from '@hlm-catalog';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Button, Card, ConfirmDialog } from '@/shared/ui';
 import type { CategoryView, DraftPricing, ListingView, MasterItemView } from '../api/listingsApi';
@@ -17,6 +18,7 @@ import {
 } from './tableControls';
 
 type CatalogStatusFilter = 'all' | 'not_listed' | 'live' | 'hidden';
+type CatalogImageFilter = 'all' | 'with' | 'without';
 type CatalogSortKey = 'name' | 'unit' | 'status' | 'mrp' | 'sell' | 'discount' | 'note';
 
 type Props = {
@@ -27,6 +29,8 @@ type Props = {
   onQueryChange: (value: string) => void;
   statusFilter: CatalogStatusFilter;
   onStatusFilterChange: (value: CatalogStatusFilter) => void;
+  imageFilter: CatalogImageFilter;
+  onImageFilterChange: (value: CatalogImageFilter) => void;
   items: MasterItemView[];
   listedByMaster: Map<string, ListingView>;
   selected: Record<string, boolean>;
@@ -49,10 +53,16 @@ type Props = {
 };
 
 const STATUS_FILTERS: Array<{ id: CatalogStatusFilter; label: string }> = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'All statuses' },
   { id: 'not_listed', label: 'Not listed' },
   { id: 'live', label: 'In town' },
   { id: 'hidden', label: 'Hidden' },
+];
+
+const IMAGE_FILTERS: Array<{ id: CatalogImageFilter; label: string }> = [
+  { id: 'all', label: 'All images' },
+  { id: 'with', label: 'With images' },
+  { id: 'without', label: 'Without images' },
 ];
 
 function catalogStatusRank(existing?: ListingView): number {
@@ -68,6 +78,8 @@ export function CatalogPicker({
   onQueryChange,
   statusFilter,
   onStatusFilterChange,
+  imageFilter,
+  onImageFilterChange,
   items,
   listedByMaster,
   selected,
@@ -149,7 +161,7 @@ export function CatalogPicker({
 
   useEffect(() => {
     setPage(0);
-  }, [categoryId, query, statusFilter, pageSize, sort]);
+  }, [categoryId, query, statusFilter, imageFilter, pageSize, sort]);
 
   const sortedItems = useMemo(() => {
     const rows = [...items];
@@ -262,9 +274,21 @@ export function CatalogPicker({
           style={styles.select}
           value={statusFilter}
           onChange={(e) => onStatusFilterChange(e.target.value as CatalogStatusFilter)}
-          aria-label="Status"
+          aria-label="Listing status"
         >
           {STATUS_FILTERS.map((filter) => (
+            <option key={filter.id} value={filter.id}>
+              {filter.label}
+            </option>
+          ))}
+        </select>
+        <select
+          style={styles.select}
+          value={imageFilter}
+          onChange={(e) => onImageFilterChange(e.target.value as CatalogImageFilter)}
+          aria-label="Product images"
+        >
+          {IMAGE_FILTERS.map((filter) => (
             <option key={filter.id} value={filter.id}>
               {filter.label}
             </option>
@@ -450,8 +474,11 @@ export function CatalogPicker({
                           aria-label={`${item.name} other names`}
                         />
                       ) : (
-                        <span style={styles.placeholder} title={existing?.searchNames || undefined}>
-                          {existing?.searchNames || '—'}
+                        <span
+                          style={styles.placeholder}
+                          title={formatSearchNamesForUi(existing?.searchNames) || undefined}
+                        >
+                          {formatSearchNamesForUi(existing?.searchNames) || '—'}
                         </span>
                       )}
                     </td>

@@ -6,6 +6,6 @@ alwaysApply: true
 # Catalog image ownership
 
 - **Never rely on short-lived vendor CDN URLs** in Excel or feeds for production display. Download while links work, then serve only from **media-service** (`/api/v1/media/...`) on our infrastructure.
-- When a vendor/platform **Excel** is received, **archive images on disk** under `D:\LocalHyperMart\BITImages` (category folders + per-product subfolders) via `tools/import-blinkit-catalog` (`npm run download-images` and/or `npm run import`).
+- When a vendor/platform **Excel** is received, **archive images on disk** under `D:\LocalHyperMart\BITImages` (category folders + per-product subfolders) via `tools/import-blinkit-catalog` (`npm run download-images` and/or `npm run import`). Import is **incremental**: create missing categories, upsert rows in the sheet only, update images for those rows — never delete masters or images that are not in the current Excel.
 - Apps (buyer, vendor, admin) must use **our** `imageUrls` from the catalog API — not raw external links in UI or APIs exposed to clients.
 - Back up QA/prod **`/opt/koyakart/media`** (and local `BITImages`) — Postgres stores metadata only, not file bytes.

@@ -1,0 +1,1 @@
+export { formatSearchNamesForUi, scrubCompetitorBranding } from './scrubCompetitorBranding';

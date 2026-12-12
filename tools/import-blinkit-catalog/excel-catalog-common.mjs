@@ -75,6 +75,36 @@ export async function loadRows(xlsxPath = DEFAULT_XLSX_PATH) {
   return rows;
 }
 
+/** Trust file magic bytes over CDN Content-Type (vendor often serves JPEG as image/png). */
+export function sniffImageType(buf) {
+  if (!buf || buf.length < 3) {
+    return { contentType: 'image/jpeg', ext: 'jpg' };
+  }
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { contentType: 'image/png', ext: 'png' };
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { contentType: 'image/jpeg', ext: 'jpg' };
+  }
+  if (
+    buf.length >= 12 &&
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return { contentType: 'image/webp', ext: 'webp' };
+  }
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) {
+    return { contentType: 'image/gif', ext: 'gif' };
+  }
+  return { contentType: 'image/jpeg', ext: 'jpg' };
+}
+
 export async function downloadImage(url) {
   const res = await fetch(url, {
     headers: {
@@ -85,10 +115,8 @@ export async function downloadImage(url) {
   });
   if (!res.ok) throw new Error(`download ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
-  const ct = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
-  const ext =
-    ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : ct.includes('gif') ? 'gif' : 'jpg';
-  return { buf, contentType: ct, ext };
+  const sniffed = sniffImageType(buf);
+  return { buf, contentType: sniffed.contentType, ext: sniffed.ext };
 }
 
 function findExistingImageFile(dir, index) {
@@ -147,8 +175,9 @@ export async function archiveProductImages({
       const existing = findExistingImageFile(dir, i);
       if (existing) {
         buf = existing.buf;
-        ext = existing.ext === 'jpeg' ? 'jpg' : existing.ext;
-        contentType = contentTypeForExt(ext);
+        const sniffed = sniffImageType(buf);
+        ext = sniffed.ext;
+        contentType = sniffed.contentType;
         results.push({ index: i, buf, contentType, ext, localPath: existing.path, fromDisk: true });
         continue;
       }

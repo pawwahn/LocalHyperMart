@@ -27,4 +27,16 @@ class SearchNamesTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("500");
     }
+
+    @Test
+    void normalize_replacesLegacyImportPrefix() {
+        assertThat(SearchNames.normalize("blinkit:12345, Brand Co"))
+                .isEqualTo("ext:12345, Brand Co");
+    }
+
+    @Test
+    void scrubCompetitorBranding_cleansCategoryImportLabel() {
+        assertThat(SearchNames.scrubCompetitorBranding("Blinkit import · Dairy"))
+                .isEqualTo("External catalog import · Dairy");
+    }
 }

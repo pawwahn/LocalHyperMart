@@ -85,8 +85,23 @@ npm run import
 - Masters exist in super-admin **Catalog** with images.
 - Vendors still **list** items (price/visibility) via their catalog sheet or portal — import does not create vendor listings.
 
+## Incremental imports (new vendor Excel)
+
+Safe to run whenever you receive an updated sheet:
+
+| In the Excel | In the app |
+|----------------|------------|
+| New `product_id` / name | **Creates** master + categories as needed |
+| Existing product (barcode, `ext:{id}`, or name) | **Updates** fields and **replaces** up to 3 images when the row has image URLs |
+| Row with no image URLs | Master metadata updated; **existing images kept** |
+| Master/category **not** in this Excel | **Unchanged** — nothing deleted |
+
+- **Categories:** every distinct **l0 / l1 / l2** label in the sheet is created in super-admin catalog when missing (masters still attach to the leaf: l2 → l1 → l0).
+- **Matching:** barcode (`product_id`), then `ext:{product_id}` in other names, then exact product name.
+- **Other names:** `ext:{product_id}` and brand are merged in; manual aliases on the master are not removed.
+- Use `SKIP_EXISTING=1` only when you want a metadata pass without touching photos.
+
 ## Idempotency
 
-- Match existing master by **barcode** (`product_id`) or exact **name**.
-- `searchNames` includes `blinkit:{product_id}` for traceability.
-- Re-run updates MRP/description and replaces images unless `SKIP_EXISTING=1`.
+- Re-run with a **subset** Excel: only those rows change; the rest of the catalog stays as-is.
+- `searchNames` includes `ext:{product_id}` for traceability (no third-party brand in UI).

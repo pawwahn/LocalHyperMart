@@ -70,6 +70,7 @@ export function useVendorListings() {
   const [categoryId, setCategoryId] = useState<string>('all');
   const [catalogQuery, setCatalogQuery] = useState('');
   const [catalogStatus, setCatalogStatus] = useState<'all' | 'not_listed' | 'live' | 'hidden'>('all');
+  const [catalogImageFilter, setCatalogImageFilter] = useState<'all' | 'with' | 'without'>('all');
   const [listingQuery, setListingQuery] = useState('');
   const [listingStatus, setListingStatus] = useState<'live' | 'hidden'>('live');
   const [selected, setSelected] = useState<Record<string, boolean>>(cached?.selected ?? {});
@@ -194,6 +195,9 @@ export function useVendorListings() {
       if (catalogStatus === 'not_listed' && existing) return false;
       if (catalogStatus === 'live' && !existing?.active) return false;
       if (catalogStatus === 'hidden' && !(existing && !existing.active)) return false;
+      const hasImage = Boolean(item.imageUrl?.trim());
+      if (catalogImageFilter === 'with' && !hasImage) return false;
+      if (catalogImageFilter === 'without' && hasImage) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -203,7 +207,7 @@ export function useVendorListings() {
         (existing?.searchNames.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [masterItems, categoryId, catalogQuery, catalogStatus, listedByMaster]);
+  }, [masterItems, categoryId, catalogQuery, catalogStatus, catalogImageFilter, listedByMaster]);
 
   const visibleListings = useMemo(() => {
     const q = listingQuery.trim().toLowerCase();
@@ -712,6 +716,8 @@ export function useVendorListings() {
     setCatalogQuery,
     catalogStatus,
     setCatalogStatus,
+    catalogImageFilter,
+    setCatalogImageFilter,
     listingQuery,
     setListingQuery,
     listingStatus,

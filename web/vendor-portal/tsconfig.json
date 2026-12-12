@@ -37,6 +37,8 @@
       "@hlm-dates/*": ["../shared/dates/*"],
       "@hlm-otp": ["../shared/otp"],
       "@hlm-otp/*": ["../shared/otp/*"],
+      "@hlm-catalog": ["../shared/catalog/index.ts"],
+      "@hlm-catalog/*": ["../shared/catalog/*"],
       "react-router-dom": ["./node_modules/react-router-dom/dist/index.d.ts"],
       "react-dom": ["./node_modules/@types/react-dom/index.d.ts"],
       "react-dom/client": ["./node_modules/@types/react-dom/client.d.ts"],
@@ -45,6 +47,6 @@
       "react/jsx-dev-runtime": ["./node_modules/@types/react/jsx-dev-runtime.d.ts"]
     }
   },
-  "include": ["src", "../shared/import-meta.d.ts", "../shared/theme/**/*.ts", "../shared/theme/**/*.tsx", "../shared/legal/**/*.ts", "../shared/legal/**/*.tsx", "../shared/brand/**/*.ts", "../shared/brand/**/*.tsx", "../shared/laundry/**/*.ts", "../shared/beauty/**/*.ts", "../shared/diagnostics/**/*.ts", "../shared/native/**/*.ts", "../shared/native/**/*.tsx", "../shared/dates/**/*.ts", "../shared/dates/**/*.tsx"],
+  "include": ["src", "../shared/import-meta.d.ts", "../shared/theme/**/*.ts", "../shared/theme/**/*.tsx", "../shared/legal/**/*.ts", "../shared/legal/**/*.tsx", "../shared/brand/**/*.ts", "../shared/brand/**/*.tsx", "../shared/laundry/**/*.ts", "../shared/beauty/**/*.ts", "../shared/diagnostics/**/*.ts", "../shared/native/**/*.ts", "../shared/native/**/*.tsx", "../shared/dates/**/*.ts", "../shared/dates/**/*.tsx", "../shared/catalog/**/*.ts"],
   "exclude": ["src/**/*.test.ts"]
 }
