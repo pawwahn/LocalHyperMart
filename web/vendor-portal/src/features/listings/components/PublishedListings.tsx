@@ -1,4 +1,4 @@
-import { formatSearchNamesForUi } from '@hlm-catalog';
+import { formatSearchNamesForUi, MAX_PRODUCT_IMAGES, productImageSlotIndexes } from '@hlm-catalog';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Button, Card } from '@/shared/ui';
 import type { DraftPricing, ListingView, UploadedMedia } from '../api/listingsApi';
@@ -195,7 +195,7 @@ export function PublishedListings({
     return urls
       .map((url) => mediaFromUrl(url))
       .filter((m): m is UploadedMedia => Boolean(m?.mediaId && m.url))
-      .slice(0, 3);
+      .slice(0, MAX_PRODUCT_IMAGES);
   }
 
   async function replaceSlot(slotIndex: number, file: File | undefined) {
@@ -210,7 +210,7 @@ export function PublishedListings({
       }
       if (slotIndex < base.length) {
         base[slotIndex] = uploaded;
-      } else if (slotIndex === base.length && base.length < 3) {
+      } else if (slotIndex === base.length && base.length < MAX_PRODUCT_IMAGES) {
         base.push(uploaded);
       } else {
         throw new Error('Fill earlier photo slots first');
@@ -728,9 +728,10 @@ export function PublishedListings({
                   Photos · {imageListing.name}
                 </h3>
                 <p style={styles.modalMeta}>
+                  {filledPhotos(imageListing).length}/{MAX_PRODUCT_IMAGES} photos
                   {imageListing.customImages
-                    ? 'Your custom photos for this listing only. Change or remove each slot separately.'
-                    : 'Showing catalog photos. Change any slot to start using your own photos for this shop only.'}
+                    ? ' · your listing only. Change or remove each slot separately.'
+                    : ' · catalog photos. Change a slot to use your own photos for this shop.'}
                 </p>
               </div>
               <button
@@ -746,7 +747,7 @@ export function PublishedListings({
             {imageError ? <p style={styles.imageError}>{imageError}</p> : null}
 
             <div style={styles.slotsRow}>
-              {[0, 1, 2].map((index) => {
+              {productImageSlotIndexes(filledPhotos(imageListing).length).map((index) => {
                 const filled = filledPhotos(imageListing);
                 const slot = filled[index] ?? null;
                 const canAdd = !slot && index === filled.length;
@@ -1201,12 +1202,12 @@ const styles: Record<string, CSSProperties> = {
     padding: '1rem',
   },
   modal: {
-    width: 'min(440px, 100%)',
+    width: 'min(36rem, 100%)',
     background: 'var(--bg-elevated)',
     borderRadius: 14,
-    padding: '1rem',
+    padding: '0.85rem 0.9rem',
     display: 'grid',
-    gap: '0.85rem',
+    gap: '0.55rem',
     boxShadow: 'var(--shadow-elevated)',
   },
   modalHead: { display: 'flex', justifyContent: 'space-between', gap: '0.75rem' },
@@ -1223,8 +1224,10 @@ const styles: Record<string, CSSProperties> = {
   thumbsRow: { display: 'flex', flexWrap: 'wrap', gap: '0.55rem' },
   slotsRow: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-    gap: '0.65rem',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(5.75rem, 1fr))',
+    gap: '0.4rem',
+    maxHeight: 'min(24rem, 58vh)',
+    overflowY: 'auto',
   },
   slot: { display: 'grid', gap: '0.35rem', justifyItems: 'stretch' },
   slotLabel: {

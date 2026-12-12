@@ -40,13 +40,20 @@ export function productImageDir(root, row, productId, productName) {
   return path.join(root, l0, l1, l2, `${id}_${shortName}`);
 }
 
+/** Grocery SKU photos — keep in sync with CatalogImageLimits.MAX_PRODUCT_IMAGES. */
+export const MAX_PRODUCT_IMAGES = 10;
+
 export function parseImageUrls(cell) {
   if (cell == null || cell === 'N/A') return [];
   const raw = String(cell).trim();
   if (!raw.startsWith('[')) return [];
   try {
     const arr = JSON.parse(raw);
-    return arr.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).slice(0, 3);
+    const urls = arr.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u));
+    if (urls.length > MAX_PRODUCT_IMAGES) {
+      console.warn(`  truncated images ${urls.length} → ${MAX_PRODUCT_IMAGES}`);
+    }
+    return urls.slice(0, MAX_PRODUCT_IMAGES);
   } catch {
     return [];
   }
@@ -150,7 +157,7 @@ export function writeProductManifest(dir, row, productId, productName) {
 }
 
 /**
- * Download (or read from disk) up to 3 images into LOCAL_IMAGE_ROOT category tree.
+ * Download (or read from disk) up to MAX_PRODUCT_IMAGES into LOCAL_IMAGE_ROOT category tree.
  * Does not log vendor CDN URLs.
  */
 export async function archiveProductImages({

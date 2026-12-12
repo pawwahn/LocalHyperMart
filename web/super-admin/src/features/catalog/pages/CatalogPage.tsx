@@ -5,7 +5,12 @@ import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { Banner, Button, ConfirmDialog, SearchSelect, TextField, Toast } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
-import { formatSearchNamesForUi, scrubCompetitorBranding } from '@hlm-catalog';
+import {
+  formatSearchNamesForUi,
+  MAX_PRODUCT_IMAGES,
+  productImageSlotIndexes,
+  scrubCompetitorBranding,
+} from '@hlm-catalog';
 import {
   createCategory,
   createMasterItem,
@@ -719,7 +724,7 @@ export function CatalogPage() {
     return (item.imageUrls ?? [])
       .map((url) => mediaFromUrl(url))
       .filter((m): m is UploadedMedia => Boolean(m?.mediaId && m.url))
-      .slice(0, 3);
+      .slice(0, MAX_PRODUCT_IMAGES);
   }
 
   async function persistMasterPhotos(photos: UploadedMedia[]) {
@@ -749,7 +754,7 @@ export function CatalogPage() {
       const uploaded = await uploadCatalogImage(token, file);
       if (slotIndex < base.length) {
         base[slotIndex] = uploaded;
-      } else if (slotIndex === base.length && base.length < 3) {
+      } else if (slotIndex === base.length && base.length < MAX_PRODUCT_IMAGES) {
         base.push(uploaded);
       } else {
         throw new Error('Fill earlier photo slots first');
@@ -1475,7 +1480,7 @@ export function CatalogPage() {
           onClick={() => setImageItemId(null)}
         >
           <div
-            style={styles.modal}
+            style={styles.imageModal}
             role="dialog"
             aria-modal="true"
             aria-labelledby="master-images-title"
@@ -1487,7 +1492,8 @@ export function CatalogPage() {
                   Images · {imageItem.name}
                 </h3>
                 <p style={styles.meta}>
-                  Up to 3 photos. Vendors inherit these when they add this item.
+                  {filledMasterPhotos(imageItem).length}/{MAX_PRODUCT_IMAGES} photos. Vendors inherit
+                  these when they add this item.
                 </p>
               </div>
               <button
@@ -1501,7 +1507,7 @@ export function CatalogPage() {
             </div>
 
             <div style={styles.slotsRow}>
-              {[0, 1, 2].map((index) => {
+              {productImageSlotIndexes(filledMasterPhotos(imageItem).length).map((index) => {
                 const filled = filledMasterPhotos(imageItem);
                 const slot = filled[index] ?? null;
                 const canAdd = canWriteConfig && !slot && index === filled.length;
@@ -2260,6 +2266,16 @@ const styles: Record<string, CSSProperties> = {
     display: 'grid',
     gap: '0.9rem',
   },
+  imageModal: {
+    width: 'min(36rem, 100%)',
+    background: 'var(--bg-elevated)',
+    borderRadius: 16,
+    border: '1px solid var(--border)',
+    boxShadow: 'var(--shadow-elevated)',
+    padding: '0.85rem 0.9rem',
+    display: 'grid',
+    gap: '0.55rem',
+  },
   modalHead: {
     display: 'flex',
     justifyContent: 'space-between',
@@ -2280,8 +2296,10 @@ const styles: Record<string, CSSProperties> = {
   thumbsRow: { display: 'flex', flexWrap: 'wrap', gap: '0.55rem', alignItems: 'center' },
   slotsRow: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-    gap: '0.65rem',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(5.75rem, 1fr))',
+    gap: '0.4rem',
+    maxHeight: 'min(24rem, 58vh)',
+    overflowY: 'auto',
   },
   slot: { display: 'grid', gap: '0.35rem', justifyItems: 'stretch' },
   slotLabel: {

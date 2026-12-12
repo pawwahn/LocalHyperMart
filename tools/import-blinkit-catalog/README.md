@@ -5,7 +5,7 @@ One-time (or repeatable) import from vendor Excel into **master catalog** on **l
 - Reads product name, categories, MRP, barcode (`product_id`), description JSON.
 - **Downloads** `images` column URLs (e.g. `cdn.grofers.com`) and **uploads** to your `media-service`.
 - **Archives** the same files on your PC under **`D:\LocalHyperMart\BITImages`** (`{l0}/{l1}/{l2}/{product_id}_{name}/1.jpg` …) so you keep copies even if vendor links expire.
-- Attaches up to **3** images per master item — buyer app uses **your** `/api/v1/media/...` URLs forever.
+- Attaches up to **10** images per master item — buyer app uses **your** `/api/v1/media/...` URLs forever.
 
 ## Prerequisites
 
@@ -92,7 +92,7 @@ Safe to run whenever you receive an updated sheet:
 | In the Excel | In the app |
 |----------------|------------|
 | New `product_id` / name | **Creates** master + categories as needed |
-| Existing product (barcode, `ext:{id}`, or name) | **Updates** fields and **replaces** up to 3 images when the row has image URLs |
+| Existing product (barcode, `ext:{id}`, or name) | **Updates** fields and **replaces** up to 10 images when the row has image URLs |
 | Row with no image URLs | Master metadata updated; **existing images kept** |
 | Master/category **not** in this Excel | **Unchanged** — nothing deleted |
 

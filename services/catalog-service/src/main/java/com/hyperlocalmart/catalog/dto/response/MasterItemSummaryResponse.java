@@ -26,6 +26,6 @@ public class MasterItemSummaryResponse {
     private BigDecimal cessPercent;
     private Boolean priceIncludesTax;
     private String countryOfOrigin;
-    /** Ordered public URLs (max 3) from admin uploads. */
+    /** Ordered public URLs (max 10) from admin uploads. */
     private List<String> imageUrls;
 }

@@ -34,7 +34,7 @@ public class CatalogItemResponse {
     private String vendorNote;
     /** Primary image (sort order 0); kept for older clients. */
     private String imageUrl;
-    /** Up to 3 master-item images, ordered by sort_order. */
+    /** Up to 10 master-item images, ordered by sort_order. */
     private List<String> imageUrls;
     private BigDecimal avgRating;
     private int ratingCount;

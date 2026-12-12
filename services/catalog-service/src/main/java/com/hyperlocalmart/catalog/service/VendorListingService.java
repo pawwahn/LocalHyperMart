@@ -1,5 +1,6 @@
 package com.hyperlocalmart.catalog.service;
 
+import com.hyperlocalmart.catalog.CatalogImageLimits;
 import com.hyperlocalmart.catalog.audit.CatalogAuditChangeLines;
 import com.hyperlocalmart.catalog.audit.CatalogAuditSnapshots;
 import com.hyperlocalmart.catalog.client.AdminAuditClient;
@@ -456,8 +457,10 @@ public class VendorListingService {
         List<SetMasterItemImagesRequest.ImageRef> refs = request.getImages() == null
                 ? List.of()
                 : request.getImages();
-        if (refs.size() > 3) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "At most 3 images allowed");
+        if (refs.size() > CatalogImageLimits.MAX_PRODUCT_IMAGES) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "At most " + CatalogImageLimits.MAX_PRODUCT_IMAGES + " images allowed");
         }
         masterItemImageRepository.deleteByMasterItemId(masterItemId);
         masterItemImageRepository.flush();
@@ -496,8 +499,10 @@ public class VendorListingService {
         List<SetVendorListingImagesRequest.ImageRef> refs = request.getImages() == null
                 ? List.of()
                 : request.getImages();
-        if (refs.size() > 3) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "At most 3 images allowed");
+        if (refs.size() > CatalogImageLimits.MAX_PRODUCT_IMAGES) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "At most " + CatalogImageLimits.MAX_PRODUCT_IMAGES + " images allowed");
         }
         vendorListingImageRepository.deleteByListingId(listingId);
         vendorListingImageRepository.flush();
