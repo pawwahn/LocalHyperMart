@@ -28,6 +28,7 @@ public final class PublicRouteMatcher {
         }
         if (method == HttpMethod.POST && (path.equals("/api/v1/hire-drivers/register")
                 || path.equals("/api/v1/hire-drivers/register-otp/request")
+                || path.equals("/api/v1/hire-drivers/register-otp/verify")
                 || path.equals("/api/v1/hire-drivers/town-requests"))) {
             return true;
         }
