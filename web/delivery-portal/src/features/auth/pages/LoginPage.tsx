@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandMark } from '@hlm-brand';
 import { LoginThemeCorner } from '@hlm-theme';
 import { LegalLinks } from '@hlm-legal';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { Banner, Button, TextField } from '@/shared/ui';
 import { ApiError } from '@/shared/api/http';
 import { useLoginForm } from '../hooks/useLoginForm';
@@ -45,8 +46,10 @@ export function LoginPage() {
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetInfo, setResetInfo] = useState<string | null>(null);
   const [activateOtp, setActivateOtp] = useState('');
-  const [activateOtpSent, setActivateOtpSent] = useState(false);
   const [activateNewPassword, setActivateNewPassword] = useState('');
+  const forgotOtpCooldown = useOtpSendCooldown();
+  const activateOtpCooldown = useOtpSendCooldown();
+  const resetResendOtpCooldown = useOtpSendCooldown();
 
   useEffect(() => {
     const state = location.state as { notice?: string; openForgot?: boolean; phone?: string } | null;
@@ -65,26 +68,41 @@ export function LoginPage() {
     }
   }, [location.pathname, location.state, navigate, setPhone]);
 
-  async function onForgot() {
+  async function sendForgotPasswordOtp(): Promise<boolean> {
     setResetError(null);
     setResetInfo(null);
     if (!/^[6-9]\d{9}$/.test(phone.trim())) {
       setResetError('Enter a valid 10-digit phone');
-      return;
+      return false;
     }
     setResetBusy(true);
     try {
       await forgotPassword(phone.trim());
+      forgotOtpCooldown.start();
+      resetResendOtpCooldown.start();
       setResetInfo('If this account exists, enter the OTP sent to your phone.');
-      setMode('reset');
+      return true;
     } catch (err) {
       setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Request failed');
+      return false;
     } finally {
       setResetBusy(false);
     }
   }
 
+  async function onForgot() {
+    if (forgotOtpCooldown.onCooldown) return;
+    const ok = await sendForgotPasswordOtp();
+    if (ok) setMode('reset');
+  }
+
+  async function onResendResetOtp() {
+    if (resetResendOtpCooldown.onCooldown) return;
+    await sendForgotPasswordOtp();
+  }
+
   async function onSendActivateOtp() {
+    if (activateOtpCooldown.onCooldown) return;
     setResetError(null);
     setResetInfo(null);
     if (!/^[6-9]\d{9}$/.test(phone.trim())) {
@@ -94,10 +112,10 @@ export function LoginPage() {
     setResetBusy(true);
     try {
       await requestActivateOtp(phone.trim());
-      setActivateOtpSent(true);
+      activateOtpCooldown.start();
       setResetInfo('SMS activation code sent if this login is pending.');
     } catch (err) {
-      setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send code');
+      setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send OTP');
     } finally {
       setResetBusy(false);
     }
@@ -274,8 +292,17 @@ export function LoginPage() {
                   onChange={(e) => setActivateOtp(e.target.value)}
                   inputMode="numeric"
                 />
-                <Button type="button" size="md" disabled={resetBusy} onClick={() => void onSendActivateOtp()}>
-                  {resetBusy ? '…' : activateOtpSent ? 'Resend' : 'Send code'}
+                <Button
+                  type="button"
+                  size="md"
+                  disabled={resetBusy || activateOtpCooldown.onCooldown}
+                  onClick={() => void onSendActivateOtp()}
+                >
+                  {otpSendButtonLabel({
+                    sending: resetBusy,
+                    onCooldown: activateOtpCooldown.onCooldown,
+                    remainingSec: activateOtpCooldown.remainingSec,
+                  })}
                 </Button>
               </div>
               <TextField
@@ -308,8 +335,17 @@ export function LoginPage() {
               />
               {resetError ? <Banner tone="danger">{resetError}</Banner> : null}
               {resetInfo ? <Banner tone="success">{resetInfo}</Banner> : null}
-              <Button size="lg" fullWidth disabled={resetBusy} onClick={() => void onForgot()}>
-                {resetBusy ? 'Sending…' : 'Send OTP'}
+              <Button
+                size="lg"
+                fullWidth
+                disabled={resetBusy || forgotOtpCooldown.onCooldown}
+                onClick={() => void onForgot()}
+              >
+                {otpSendButtonLabel({
+                  sending: resetBusy,
+                  onCooldown: forgotOtpCooldown.onCooldown,
+                  remainingSec: forgotOtpCooldown.remainingSec,
+                })}
               </Button>
               <button type="button" style={styles.linkBtn} onClick={() => setMode('login')}>
                 Back to sign in
@@ -344,9 +380,20 @@ export function LoginPage() {
               <Button size="lg" fullWidth disabled={resetBusy} onClick={() => void onReset()}>
                 {resetBusy ? 'Updating…' : 'Reset password'}
               </Button>
-              <button type="button" style={styles.linkBtn} onClick={() => setMode('forgot')}>
-                Resend OTP
-              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                fullWidth
+                disabled={resetBusy || resetResendOtpCooldown.onCooldown}
+                onClick={() => void onResendResetOtp()}
+              >
+                {otpSendButtonLabel({
+                  sending: resetBusy,
+                  onCooldown: resetResendOtpCooldown.onCooldown,
+                  remainingSec: resetResendOtpCooldown.remainingSec,
+                })}
+              </Button>
               <button type="button" style={styles.linkBtn} onClick={() => setMode('login')}>
                 Back to sign in
               </button>

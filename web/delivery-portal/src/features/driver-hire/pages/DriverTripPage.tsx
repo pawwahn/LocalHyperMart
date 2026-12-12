@@ -11,6 +11,7 @@ import {
   type DriverHireTrip,
 } from '../api/driverHireDriverApi';
 import { driverTripEndIso, formatDriverTripWhen } from '../lib/driverTripSchedule';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { normalizeTripType, tripTypeLabel } from '../lib/driverHireTripType';
 
 const PAGE_CSS = `
@@ -620,6 +621,8 @@ export function DriverTripPage() {
   const [endOtp, setEndOtp] = useState('');
   const [banner, setBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState<'otp' | 'start' | 'complete-otp' | 'complete' | null>(null);
+  const tripStartOtpCooldown = useOtpSendCooldown();
+  const tripEndOtpCooldown = useOtpSendCooldown();
 
   const refresh = useCallback(async () => {
     if (!token || !orderId) return;
@@ -642,9 +645,9 @@ export function DriverTripPage() {
   const tripType = trip ? normalizeTripType(trip.tripType) : 'ROUND_TRIP';
   const typeLabel = trip?.tripTypeLabel ?? tripTypeLabel(tripType);
 
-  const canSendOtp = stage === 'assigned' && !busy;
+  const canSendOtp = stage === 'assigned' && !busy && !tripStartOtpCooldown.onCooldown;
   const canStart = stage === 'assigned' && otp.trim().length >= 4 && !busy;
-  const canSendEndOtp = stage === 'in_progress' && !busy;
+  const canSendEndOtp = stage === 'in_progress' && !busy && !tripEndOtpCooldown.onCooldown;
   const canComplete = stage === 'in_progress' && endOtp.trim().length >= 4 && !busy;
 
   const progressPct = useMemo(() => {
@@ -665,6 +668,7 @@ export function DriverTripPage() {
       const o = await requestTripOtp(token, orderId);
       setTrip(o);
       setBanner({ kind: 'ok', text: 'OTP sent to customer SMS. Ask them to share the code.' });
+      tripStartOtpCooldown.start();
     } catch (e) {
       setBanner({ kind: 'err', text: e instanceof Error ? e.message : 'Could not send OTP' });
     } finally {
@@ -696,6 +700,7 @@ export function DriverTripPage() {
       const o = await requestTripCompleteOtp(token, orderId);
       setTrip(o);
       setBanner({ kind: 'ok', text: 'End OTP sent to customer. Ask them to share the code.' });
+      tripEndOtpCooldown.start();
     } catch (e) {
       setBanner({ kind: 'err', text: e instanceof Error ? e.message : 'Could not send end OTP' });
     } finally {
@@ -890,7 +895,11 @@ export function DriverTripPage() {
                         disabled={!canSendOtp}
                         onClick={() => void sendOtp()}
                       >
-                        {busy === 'otp' ? 'Sending…' : 'Send trip OTP'}
+                        {otpSendButtonLabel({
+                          sending: busy === 'otp',
+                          onCooldown: tripStartOtpCooldown.onCooldown,
+                          remainingSec: tripStartOtpCooldown.remainingSec,
+                        })}
                       </button>
                     </div>
                   </div>
@@ -953,7 +962,11 @@ export function DriverTripPage() {
                     disabled={!canSendEndOtp}
                     onClick={() => void sendEndOtp()}
                   >
-                    {busy === 'complete-otp' ? 'Sending…' : 'Send end OTP'}
+                    {otpSendButtonLabel({
+                      sending: busy === 'complete-otp',
+                      onCooldown: tripEndOtpCooldown.onCooldown,
+                      remainingSec: tripEndOtpCooldown.remainingSec,
+                    })}
                   </button>
                   <div className="hlm-dtrip-otp-row">
                     <label className="hlm-dtrip-field">

@@ -19,6 +19,7 @@ import { CodReceivablesPanel } from '../components/CodReceivablesPanel';
 import { CodReceivableCalendar } from '../components/CodReceivableCalendar';
 import { codMoney, formatCodDate, todayIstIso } from '../lib/codFormat';
 import { fetchVendorCodPinStatus, setVendorCodPin, type VendorCodPinStatus } from '../api/vendorCodPinApi';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { requestCodPinResetOtp } from '@/shared/api/codPinOtpApi';
 
 const PIN_PATTERN = /^\d{4,6}$/;
@@ -49,6 +50,7 @@ export function VendorCodHandoverPage() {
   const [pinResetOtp, setPinResetOtp] = useState('');
   const [savingPin, setSavingPin] = useState(false);
   const [requestingPinOtp, setRequestingPinOtp] = useState(false);
+  const pinOtpCooldown = useOtpSendCooldown();
   const [pinOtpNotice, setPinOtpNotice] = useState<string | null>(null);
   const [pinSavedOpen, setPinSavedOpen] = useState(false);
 
@@ -153,12 +155,13 @@ export function VendorCodHandoverPage() {
   }, [session]);
 
   async function onRequestPinOtp() {
-    if (!session) return;
+    if (!session || pinOtpCooldown.onCooldown) return;
     setRequestingPinOtp(true);
     setError(null);
     setPinOtpNotice(null);
     try {
       await requestCodPinResetOtp(session.accessToken);
+      pinOtpCooldown.start();
       setPinOtpNotice('OTP sent to your registered phone. Pilot/dev: use 111111.');
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send OTP');
@@ -430,8 +433,17 @@ export function VendorCodHandoverPage() {
           </p>
           {pinOtpNotice ? <p style={styles.confirmLead}>{pinOtpNotice}</p> : null}
           <form onSubmit={onSaveShopPin} style={styles.form}>
-            <Button type="button" variant="ghost" disabled={requestingPinOtp} onClick={() => void onRequestPinOtp()}>
-              {requestingPinOtp ? 'Sending…' : 'Send OTP to my phone'}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={requestingPinOtp || pinOtpCooldown.onCooldown}
+              onClick={() => void onRequestPinOtp()}
+            >
+              {otpSendButtonLabel({
+                sending: requestingPinOtp,
+                onCooldown: pinOtpCooldown.onCooldown,
+                remainingSec: pinOtpCooldown.remainingSec,
+              })}
             </Button>
             <div style={styles.formRow}>
               <TextField label="OTP" inputMode="numeric" value={pinResetOtp} onChange={(e) => setPinResetOtp(e.target.value)} />

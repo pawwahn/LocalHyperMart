@@ -35,6 +35,8 @@
       "@hlm-vendor/*": ["../shared/vendor/*"],
       "@hlm-dates": ["../shared/dates"],
       "@hlm-dates/*": ["../shared/dates/*"],
+      "@hlm-otp": ["../shared/otp"],
+      "@hlm-otp/*": ["../shared/otp/*"],
       "@hlm-money-flow": ["../shared/moneyFlow/index.ts"],
       "@hlm-money-flow/*": ["../shared/moneyFlow/*"],
       "@hlm-native": ["../shared/native"],

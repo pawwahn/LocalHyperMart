@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { TermsAcceptBlock } from '@hlm-legal';
 import { Banner, Button, TextField } from '@/shared/ui';
 import { useAuthForms } from '../hooks/useAuthForms';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { forgotPassword, resetPassword } from '../api/authApi';
 import { useTown } from '@/shared/town/TownContext';
 import { TownPickerSheet } from '@/features/towns/components/TownPickerSheet';
@@ -135,27 +136,43 @@ export function LoginPage() {
   const [resetBusy, setResetBusy] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetInfo, setResetInfo] = useState<string | null>(null);
+  const forgotOtpCooldown = useOtpSendCooldown();
+  const resetResendOtpCooldown = useOtpSendCooldown();
 
   const login = !register && passwordFlow === 'login';
 
-  async function onForgotPassword() {
+  async function sendPasswordResetOtp(): Promise<boolean> {
     setResetError(null);
     setResetInfo(null);
     f.setError(null);
     if (!/^[6-9]\d{9}$/.test(f.phone.trim())) {
       setResetError('Enter a valid 10-digit phone');
-      return;
+      return false;
     }
     setResetBusy(true);
     try {
       await forgotPassword(f.phone.trim());
+      forgotOtpCooldown.start();
+      resetResendOtpCooldown.start();
       setResetInfo('If this account exists, check SMS for the reset code.');
-      setPasswordFlow('reset');
+      return true;
     } catch (err) {
       setResetError(err instanceof ApiError || err instanceof Error ? err.message : 'Request failed');
+      return false;
     } finally {
       setResetBusy(false);
     }
+  }
+
+  async function onForgotPassword() {
+    if (forgotOtpCooldown.onCooldown) return;
+    const ok = await sendPasswordResetOtp();
+    if (ok) setPasswordFlow('reset');
+  }
+
+  async function onResendResetOtp() {
+    if (resetResendOtpCooldown.onCooldown) return;
+    await sendPasswordResetOtp();
   }
 
   async function onResetPassword() {
@@ -345,13 +362,11 @@ export function LoginPage() {
                 onClick={() => void f.sendLoginOtp()}
                 style={{ marginBottom: '0.1rem' }}
               >
-                {f.sendingOtp
-                  ? 'Sending…'
-                  : f.loginOtpOnCooldown
-                    ? `Resend in ${f.loginOtpCooldownSec}s`
-                    : f.loginOtpSent
-                      ? 'Resend'
-                      : 'Send code'}
+                {otpSendButtonLabel({
+                  sending: f.sendingOtp,
+                  onCooldown: f.loginOtpOnCooldown,
+                  remainingSec: f.loginOtpCooldownSec,
+                })}
               </Button>
             </div>
           ) : null}
@@ -374,13 +389,11 @@ export function LoginPage() {
                 onClick={() => void f.sendRegisterOtp()}
                 style={{ marginBottom: '0.1rem' }}
               >
-                {f.sendingOtp
-                  ? 'Sending…'
-                  : f.registerOtpOnCooldown
-                    ? `Resend in ${f.registerOtpCooldownSec}s`
-                    : f.registerOtpSent
-                      ? 'Resend'
-                      : 'Send code'}
+                {otpSendButtonLabel({
+                  sending: f.sendingOtp,
+                  onCooldown: f.registerOtpOnCooldown,
+                  remainingSec: f.registerOtpCooldownSec,
+                })}
               </Button>
             </div>
           ) : login && f.otpStep ? (
@@ -416,23 +429,44 @@ export function LoginPage() {
               className="hlm-login-cta"
               size="lg"
               fullWidth
-              disabled={resetBusy}
+              disabled={resetBusy || forgotOtpCooldown.onCooldown}
               onClick={() => void onForgotPassword()}
               style={styles.cta}
             >
-              {resetBusy ? 'Sending…' : 'Send reset OTP'}
+              {otpSendButtonLabel({
+                sending: resetBusy,
+                onCooldown: forgotOtpCooldown.onCooldown,
+                remainingSec: forgotOtpCooldown.remainingSec,
+              })}
             </Button>
           ) : passwordFlow === 'reset' ? (
-            <Button
-              className="hlm-login-cta"
-              size="lg"
-              fullWidth
-              disabled={resetBusy}
-              onClick={() => void onResetPassword()}
-              style={styles.cta}
-            >
-              {resetBusy ? 'Updating…' : 'Reset password'}
-            </Button>
+            <>
+              <Button
+                className="hlm-login-cta"
+                size="lg"
+                fullWidth
+                disabled={resetBusy}
+                onClick={() => void onResetPassword()}
+                style={styles.cta}
+              >
+                {resetBusy ? 'Updating…' : 'Reset password'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                fullWidth
+                disabled={resetBusy || resetResendOtpCooldown.onCooldown}
+                onClick={() => void onResendResetOtp()}
+                style={{ marginTop: '0.35rem' }}
+              >
+                {otpSendButtonLabel({
+                  sending: resetBusy,
+                  onCooldown: resetResendOtpCooldown.onCooldown,
+                  remainingSec: resetResendOtpCooldown.remainingSec,
+                })}
+              </Button>
+            </>
           ) : (
             <Button
               className="hlm-login-cta"

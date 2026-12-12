@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { BrandMark } from '@hlm-brand';
 import { LoginThemeCorner } from '@hlm-theme';
 import { LegalLinks } from '@hlm-legal';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { Banner, Button, TextField } from '@/shared/ui';
 import { useLoginForm } from '../hooks/useLoginForm';
 import { activateAccount, requestActivateOtp } from '../api/loginOtpApi';
@@ -25,13 +26,14 @@ export function LoginPage() {
   } = useLoginForm();
   const [mode, setMode] = useState<Mode>('login');
   const [activateOtp, setActivateOtp] = useState('');
-  const [activateOtpSent, setActivateOtpSent] = useState(false);
   const [activateNewPassword, setActivateNewPassword] = useState('');
   const [activateBusy, setActivateBusy] = useState(false);
   const [activateError, setActivateError] = useState<string | null>(null);
   const [activateInfo, setActivateInfo] = useState<string | null>(null);
+  const activateOtpCooldown = useOtpSendCooldown();
 
   async function onSendActivateOtp() {
+    if (activateOtpCooldown.onCooldown) return;
     setActivateError(null);
     setActivateInfo(null);
     if (!/^[6-9]\d{9}$/.test(phone.trim())) {
@@ -41,10 +43,10 @@ export function LoginPage() {
     setActivateBusy(true);
     try {
       await requestActivateOtp(phone.trim());
-      setActivateOtpSent(true);
+      activateOtpCooldown.start();
       setActivateInfo('SMS code sent if this app-admin login is pending.');
     } catch (err) {
-      setActivateError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send code');
+      setActivateError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send OTP');
     } finally {
       setActivateBusy(false);
     }
@@ -156,8 +158,17 @@ export function LoginPage() {
                   onChange={(e) => setActivateOtp(e.target.value)}
                   inputMode="numeric"
                 />
-                <Button type="button" size="md" disabled={activateBusy} onClick={() => void onSendActivateOtp()}>
-                  {activateBusy ? '…' : activateOtpSent ? 'Resend' : 'Send code'}
+                <Button
+                  type="button"
+                  size="md"
+                  disabled={activateBusy || activateOtpCooldown.onCooldown}
+                  onClick={() => void onSendActivateOtp()}
+                >
+                  {otpSendButtonLabel({
+                    sending: activateBusy,
+                    onCooldown: activateOtpCooldown.onCooldown,
+                    remainingSec: activateOtpCooldown.remainingSec,
+                  })}
                 </Button>
               </div>
               <TextField

@@ -24,6 +24,7 @@ export default defineConfig({
       '@hlm-beauty': fileURLToPath(new URL('../shared/beauty/index.ts', import.meta.url)),
       '@hlm-diagnostics': fileURLToPath(new URL('../shared/diagnostics/index.ts', import.meta.url)),
       '@hlm-dates': fileURLToPath(new URL('../shared/dates', import.meta.url)),
+      '@hlm-otp': fileURLToPath(new URL('../shared/otp', import.meta.url)),
       '@hlm-money-flow': fileURLToPath(new URL('../shared/moneyFlow', import.meta.url)),
       '@hlm-native': fileURLToPath(new URL('../shared/native', import.meta.url)),
       react: fileURLToPath(new URL('./node_modules/react', import.meta.url)),

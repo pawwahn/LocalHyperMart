@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { BrandMark } from '@hlm-brand';
 import { LoginThemeCorner } from '@hlm-theme';
 import { LegalLinks } from '@hlm-legal';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { Banner, Button, TextField } from '@/shared/ui';
 import { login } from '@/features/auth/api/authApi';
 import { saveSession } from '@/shared/auth/session';
@@ -56,6 +57,7 @@ export function DriverRegisterPage() {
   const [registerOtp, setRegisterOtp] = useState('');
   const [registerOtpSent, setRegisterOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const registerOtpCooldown = useOtpSendCooldown();
   const [form, setForm] = useState<Record<FormKey, string>>({
     phone: '',
     password: '',
@@ -117,7 +119,7 @@ export function DriverRegisterPage() {
       }
       if (!form.displayName.trim()) return 'Enter your name';
       if (!isOtherTown) {
-        if (!registerOtpSent) return 'Send SMS code to your phone before continuing';
+        if (!registerOtpSent) return 'Tap Send OTP to your phone before continuing';
         if (registerOtp.trim().length < 4) return 'Enter the SMS code sent to your phone';
       }
     }
@@ -251,6 +253,7 @@ export function DriverRegisterPage() {
                     setField('phone', e.target.value);
                     setRegisterOtpSent(false);
                     setRegisterOtp('');
+                    registerOtpCooldown.reset();
                   }}
                   maxLength={10}
                   inputMode="numeric"
@@ -279,18 +282,30 @@ export function DriverRegisterPage() {
                       <Button
                         type="button"
                         size="md"
-                        disabled={sendingOtp || !/^[6-9]\d{9}$/.test(form.phone.trim())}
+                        disabled={
+                          sendingOtp ||
+                          registerOtpCooldown.onCooldown ||
+                          !/^[6-9]\d{9}$/.test(form.phone.trim())
+                        }
                         onClick={() => {
+                          if (registerOtpCooldown.onCooldown) return;
                           setSendingOtp(true);
                           void requestDriverRegisterOtp(form.phone.trim())
-                            .then(() => setRegisterOtpSent(true))
+                            .then(() => {
+                              setRegisterOtpSent(true);
+                              registerOtpCooldown.start();
+                            })
                             .catch((err) =>
-                              setError(err instanceof Error ? err.message : 'Could not send SMS code'),
+                              setError(err instanceof Error ? err.message : 'Could not send OTP'),
                             )
                             .finally(() => setSendingOtp(false));
                         }}
                       >
-                        {sendingOtp ? 'Sending…' : registerOtpSent ? 'Resend' : 'Send code'}
+                        {otpSendButtonLabel({
+                          sending: sendingOtp,
+                          onCooldown: registerOtpCooldown.onCooldown,
+                          remainingSec: registerOtpCooldown.remainingSec,
+                        })}
                       </Button>
                     </div>
                     <p style={styles.otherHint}>

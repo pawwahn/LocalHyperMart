@@ -1,3 +1,4 @@
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { useState, type CSSProperties } from 'react';
 import { CallPhoneLink } from '@/shared/ui/CallPhoneLink';
 import { DropMap } from './DropMap';
@@ -336,10 +337,15 @@ export function BuyerDeliveryCard({
   const laundryDrop = laundryTrip && task.laundryTripKind === 'DROP_TO_CUSTOMER';
   const vendorDirect =
     task.legType === 'VENDOR_DIRECT' || (laundryTrip && task.laundryTripKind === 'DROP_TO_CUSTOMER');
+  const sendsBuyerOtpOnFinish =
+    !laundryTrip &&
+    (task.legType === 'LAST_MILE' || task.legType === 'VENDOR_DIRECT') &&
+    Boolean(onRequestDeliveryOtp);
   const step = deliveryStep(task.status);
   const [otp, setOtp] = useState('');
   const [showCodeBox, setShowCodeBox] = useState(false);
   const [otpRequestBusy, setOtpRequestBusy] = useState(false);
+  const deliveryOtpCooldown = useOtpSendCooldown();
   const [laundryCashOutcome, setLaundryCashOutcome] = useState<LaundryCashOutcome | ''>('');
   const [laundryConfirm, setLaundryConfirm] = useState<LaundryAgentConfirmStep | null>(null);
 
@@ -584,18 +590,20 @@ export function BuyerDeliveryCard({
                   : null),
               }}
               disabled={
-                busy || otpRequestBusy || awaitingOnlinePayment || (laundryCashDropStep && !laundryCashReady)
+                busy ||
+                otpRequestBusy ||
+                (sendsBuyerOtpOnFinish && deliveryOtpCooldown.onCooldown) ||
+                awaitingOnlinePayment ||
+                (laundryCashDropStep && !laundryCashReady)
               }
               onClick={() => {
                 void (async () => {
-                  const shopHome =
-                    !laundryTrip &&
-                    (task.legType === 'LAST_MILE' || task.legType === 'VENDOR_DIRECT') &&
-                    onRequestDeliveryOtp;
-                  if (shopHome) {
+                  if (sendsBuyerOtpOnFinish) {
+                    if (deliveryOtpCooldown.onCooldown) return;
                     setOtpRequestBusy(true);
                     try {
-                      await onRequestDeliveryOtp(task.id, task.status);
+                      await onRequestDeliveryOtp!(task.id, task.status);
+                      deliveryOtpCooldown.start();
                     } catch {
                       return;
                     } finally {
@@ -608,8 +616,13 @@ export function BuyerDeliveryCard({
             >
               {awaitingOnlinePayment
                 ? 'Waiting for buyer payment'
-                : otpRequestBusy
-                  ? 'Sending code…'
+                : sendsBuyerOtpOnFinish &&
+                    (otpRequestBusy || deliveryOtpCooldown.onCooldown)
+                  ? otpSendButtonLabel({
+                      sending: otpRequestBusy,
+                      onCooldown: deliveryOtpCooldown.onCooldown,
+                      remainingSec: deliveryOtpCooldown.remainingSec,
+                    })
                   : 'Enter OTP & finish'}
             </button>
           ) : null}

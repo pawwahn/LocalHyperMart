@@ -1,4 +1,5 @@
 import { PickerDateField } from '@hlm-dates';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -52,6 +53,7 @@ export function HubCodPage() {
   const [pinStatus, setPinStatus] = useState<HubPinStatusDto | null>(null);
   const [savingPin, setSavingPin] = useState(false);
   const [requestingPinOtp, setRequestingPinOtp] = useState(false);
+  const pinOtpCooldown = useOtpSendCooldown();
   const [pinOtpNotice, setPinOtpNotice] = useState<string | null>(null);
   const [outstanding, setOutstanding] = useState<CodCustodianOutstanding | null>(null);
   const [outstandingLoading, setOutstandingLoading] = useState(false);
@@ -218,12 +220,13 @@ export function HubCodPage() {
   }, [session, date, view, ledgerFrom, ledgerTo, loadDayData, loadOutstanding, loadAgentRange, loadLedger]);
 
   async function onRequestPinOtp() {
-    if (!session) return;
+    if (!session || pinOtpCooldown.onCooldown) return;
     setRequestingPinOtp(true);
     setError(null);
     setPinOtpNotice(null);
     try {
       await requestCodPinResetOtp(session.accessToken);
+      pinOtpCooldown.start();
       setPinOtpNotice('OTP sent to your registered phone. Pilot/dev: use 111111.');
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not send OTP');
@@ -401,8 +404,17 @@ export function HubCodPage() {
             )}
             {pinOtpNotice ? <p style={styles.hint}>{pinOtpNotice}</p> : null}
             <form onSubmit={onSavePin} style={styles.form}>
-              <Button type="button" variant="ghost" disabled={requestingPinOtp} onClick={() => void onRequestPinOtp()}>
-                {requestingPinOtp ? 'Sending…' : 'Send OTP to my phone'}
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={requestingPinOtp || pinOtpCooldown.onCooldown}
+                onClick={() => void onRequestPinOtp()}
+              >
+                {otpSendButtonLabel({
+                  sending: requestingPinOtp,
+                  onCooldown: pinOtpCooldown.onCooldown,
+                  remainingSec: pinOtpCooldown.remainingSec,
+                })}
               </Button>
               <TextField
                 label="OTP from SMS"

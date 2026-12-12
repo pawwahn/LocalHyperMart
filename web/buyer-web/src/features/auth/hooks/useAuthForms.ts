@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft } from '../registerDraft';
 import { loginBuyer, loginBuyerWithSmsOtp, registerBuyer } from '../api/authApi';
@@ -9,8 +9,7 @@ import {
 } from '../api/platformSettingsApi';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-
-const OTP_RESEND_COOLDOWN_MS = 30_000;
+import { useOtpSendCooldown } from '@hlm-otp';
 
 export const BUYER_REGISTER_FLOW_KEY = 'hlm.buyer.registerFlow';
 
@@ -36,33 +35,6 @@ function initialAuthMode(searchParams: URLSearchParams): 'login' | 'register' {
   if (searchParams.get('mode') === 'register') return 'register';
   if (readRegisterFlow()) return 'register';
   return 'login';
-}
-
-function useOtpResendCooldown() {
-  const [untilMs, setUntilMs] = useState(0);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    if (untilMs <= Date.now()) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [untilMs]);
-
-  const remainingSec = useMemo(() => {
-    if (untilMs <= Date.now()) return 0;
-    return Math.max(1, Math.ceil((untilMs - Date.now()) / 1000));
-  }, [untilMs, tick]);
-  const onCooldown = remainingSec > 0;
-
-  const start = useCallback(() => {
-    setUntilMs(Date.now() + OTP_RESEND_COOLDOWN_MS);
-  }, []);
-
-  const reset = useCallback(() => {
-    setUntilMs(0);
-  }, []);
-
-  return { remainingSec, onCooldown, start, reset };
 }
 
 export function useAuthForms() {
@@ -92,8 +64,8 @@ export function useAuthForms() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [passwordlessLogin, setPasswordlessLogin] = useState(false);
   const [loginOtpSent, setLoginOtpSent] = useState(false);
-  const registerOtpCooldown = useOtpResendCooldown();
-  const loginOtpCooldown = useOtpResendCooldown();
+  const registerOtpCooldown = useOtpSendCooldown();
+  const loginOtpCooldown = useOtpSendCooldown();
 
   useEffect(() => {
     void getPublicPlatformSettings()
@@ -268,7 +240,7 @@ export function useAuthForms() {
           return;
         }
         if (!registerOtpSent) {
-          setError('Send SMS code to your phone before registering');
+          setError('Tap Send OTP to your phone before registering');
           return;
         }
         await registerBuyer({
@@ -296,7 +268,7 @@ export function useAuthForms() {
       }
       if (passwordlessLogin) {
         if (!loginOtpSent || !loginChallengeId) {
-          setError('Tap Send code to get an SMS login OTP');
+          setError('Tap Send OTP to get an SMS login OTP');
           return;
         }
         if (!otp.trim()) {

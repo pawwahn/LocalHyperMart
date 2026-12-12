@@ -35,6 +35,8 @@
       "@hlm-native/*": ["../shared/native/*"],
       "@hlm-dates": ["../shared/dates"],
       "@hlm-dates/*": ["../shared/dates/*"],
+      "@hlm-otp": ["../shared/otp"],
+      "@hlm-otp/*": ["../shared/otp/*"],
       "@hlm-vendor": ["../shared/vendor/index.ts"],
       "@hlm-vendor/*": ["../shared/vendor/*"],
       "react-router-dom": ["./node_modules/react-router-dom/dist/index.d.ts"],
