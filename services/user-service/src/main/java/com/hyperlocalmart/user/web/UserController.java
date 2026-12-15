@@ -68,7 +68,7 @@ public class UserController {
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @Valid @RequestBody DeleteAccountRequest request,
             HttpServletRequest httpRequest) {
-        accountPrivacyService.deleteBuyerAccount(principal.getUserId(), request);
+        accountPrivacyService.deleteAccount(principal.getUserId(), request);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Account deleted", null));
     }
 

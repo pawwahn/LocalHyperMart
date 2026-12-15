@@ -22,13 +22,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class AccountPrivacyService {
 
-    private static final Set<RoleName> BUYER_ONLY = Set.of(RoleName.BUYER);
+    private static final Set<RoleName> PLATFORM_STAFF = Set.of(
+            RoleName.SUPER_ADMIN, RoleName.APP_ADMIN_WRITE, RoleName.APP_ADMIN_READ);
 
     private final UserRepository userRepository;
     private final AddressRepository addressRepository;
@@ -50,9 +50,9 @@ public class AccountPrivacyService {
     }
 
     @Transactional
-    public void deleteBuyerAccount(UUID userId, DeleteAccountRequest request) {
+    public void deleteAccount(UUID userId, DeleteAccountRequest request) {
         User user = loadActiveUser(userId);
-        assertBuyerOnly(user);
+        assertDeletable(user);
         if (user.getAccountDeletedAt() != null) {
             throw new BusinessException(ErrorCode.CONFLICT, "Account already deleted");
         }
@@ -88,14 +88,14 @@ public class AccountPrivacyService {
         return user;
     }
 
-    private static void assertBuyerOnly(User user) {
-        Set<RoleName> roles = user.getUserRoles().stream()
+    private static void assertDeletable(User user) {
+        boolean staff = user.getUserRoles().stream()
                 .map(UserRole::getRole)
                 .map(r -> r.getName())
-                .collect(Collectors.toSet());
-        if (!roles.equals(BUYER_ONLY)) {
+                .anyMatch(PLATFORM_STAFF::contains);
+        if (staff) {
             throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "Account deletion is only available for buyer accounts. Contact support for staff accounts.");
+                    "Platform admin accounts cannot be deleted here. Ask another admin.");
         }
     }
 

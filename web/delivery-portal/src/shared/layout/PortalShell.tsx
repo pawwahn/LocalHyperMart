@@ -145,6 +145,9 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
                   ↻
                 </HeaderIconButton>
               ) : null}
+              <HeaderIconButton label="Privacy and account" onClick={() => navigate('/account')}>
+                ⓘ
+              </HeaderIconButton>
               <HeaderIconButton label="Sign out" onClick={logout}>
                 ⎋
               </HeaderIconButton>
@@ -197,6 +200,9 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
                 ↻
               </HeaderIconButton>
             ) : null}
+            <HeaderIconButton label="Privacy and account" onClick={() => navigate('/account')}>
+              ⓘ
+            </HeaderIconButton>
             <HeaderIconButton label="Sign out" onClick={logout}>
               ⎋
             </HeaderIconButton>

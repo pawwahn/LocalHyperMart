@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
  * Vendor portal in APK (webDir: dist). Web dev unchanged via Vite proxy.
- * Physical phone → build with VITE_API_BASE_URL=http://<LAN-IP>:8080
+ * Store builds stay HTTPS. Flip cleartext only for a local HTTP APK you will not upload.
  */
 const config: CapacitorConfig = {
   appId: 'com.koyakart.vendor',
@@ -10,10 +10,10 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: {
     androidScheme: 'https',
-    cleartext: true,
+    cleartext: false,
   },
   android: {
-    allowMixedContent: true,
+    allowMixedContent: false,
     backgroundColor: '#1B8B4C',
   },
   plugins: {

@@ -94,8 +94,8 @@ public class SmsDeliveryService {
                     providerRef);
             return SmsDeliveryResult.sent(providerRef);
         } catch (Exception ex) {
-            log.warn("SMSGatewayHub request failed event={}: {}", request.getEventCode(), ex.getMessage());
-            return SmsDeliveryResult.failed(truncate(ex.getMessage(), 100));
+            log.warn("SMSGatewayHub request failed event={}: {}", request.getEventCode(), ex.getClass().getSimpleName());
+            return SmsDeliveryResult.failed("SEND_FAILED");
         }
     }
 

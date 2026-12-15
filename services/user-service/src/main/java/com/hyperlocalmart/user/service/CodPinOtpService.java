@@ -4,7 +4,6 @@ import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.user.config.OtpProperties;
 import com.hyperlocalmart.user.entity.CodPinResetOtp;
-import com.hyperlocalmart.user.entity.User;
 import com.hyperlocalmart.user.repository.CodPinResetOtpRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
 import com.hyperlocalmart.user.security.HashUtils;
@@ -32,7 +31,7 @@ public class CodPinOtpService {
 
     @Transactional
     public void requestOtp(UUID userId) {
-        User user = userRepository.findById(userId)
+        userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
 
         Instant oneHourAgo = Instant.now().minus(1, ChronoUnit.HOURS);
@@ -48,8 +47,7 @@ public class CodPinOtpService {
                 .expiresAt(Instant.now().plus(otpProperties.getExpirationMinutes(), ChronoUnit.MINUTES))
                 .build();
         codPinResetOtpRepository.save(entity);
-        log.info("COD PIN reset OTP for user {} phone {}: {} (dev log — use SMS in production)",
-                userId, user.getPhone(), otp);
+        log.info("COD PIN reset OTP issued for user {} (code not logged)", userId);
     }
 
     @Transactional

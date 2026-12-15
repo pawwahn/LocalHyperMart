@@ -3,7 +3,9 @@ import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { Banner, Button, Card, TextField } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
+import { Link } from 'react-router-dom';
 import { changePassword } from '@/features/auth/api/authApi';
+import { deleteMyAccount } from '@/features/auth/api/privacyApi';
 import { useVendorShop } from '@/features/shop/hooks/useVendorShop';
 import { useOrderAlert } from '@/features/orders/OrderAlertContext';
 
@@ -25,6 +27,9 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwdBusy, setPwdBusy] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   useEffect(() => {
     if (!shop) return;
@@ -81,6 +86,26 @@ export function SettingsPage() {
       });
     } finally {
       setPwdBusy(false);
+    }
+  }
+
+  async function onDeleteAccount() {
+    if (!session || !confirmDelete) return;
+    setStatus(null);
+    if (!deletePassword) {
+      setStatus({ tone: 'danger', text: 'Enter your password to delete the account' });
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await deleteMyAccount(session.accessToken, deletePassword);
+      logout();
+    } catch (err) {
+      setStatus({
+        tone: 'danger',
+        text: err instanceof ApiError || err instanceof Error ? err.message : 'Could not delete account',
+      });
+      setDeleteBusy(false);
     }
   }
 
@@ -201,6 +226,35 @@ export function SettingsPage() {
               {pwdBusy ? 'Updating…' : 'Update password'}
             </Button>
           </Card>
+
+          <Card padding="sm" elevated style={styles.panel}>
+            <h2 style={styles.heading}>Delete account</h2>
+            <p style={styles.hint}>
+              Disables login and clears saved profile fields. Orders and payouts stay for tax records. See the{' '}
+              <Link to="/legal/privacy">privacy policy</Link>.
+            </p>
+            <div style={styles.row}>
+              <TextField
+                label="Password"
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                autoComplete="current-password"
+                style={compactInput}
+              />
+              <label style={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={confirmDelete}
+                  onChange={(e) => setConfirmDelete(e.target.checked)}
+                />
+                <span>I understand this cannot be undone</span>
+              </label>
+            </div>
+            <Button size="sm" disabled={deleteBusy || !confirmDelete} onClick={() => void onDeleteAccount()}>
+              {deleteBusy ? 'Deleting…' : 'Delete account'}
+            </Button>
+          </Card>
         </div>
       </div>
     </>
@@ -222,4 +276,11 @@ const styles: Record<string, CSSProperties> = {
   muted: { color: 'var(--text-muted)', fontSize: '0.78rem' },
   row: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' },
   btnRow: { display: 'flex', flexWrap: 'wrap', gap: '0.4rem' },
+  check: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    fontSize: '0.78rem',
+    fontWeight: 650,
+  },
 };

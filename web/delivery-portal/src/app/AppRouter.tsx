@@ -31,6 +31,7 @@ import { AgentPayPage } from '@/features/agent/pages/AgentPayPage';
 import { AgentCodHandoverPage } from '@/features/agent/pages/AgentCodHandoverPage';
 import { AgentAssignmentAlertProvider } from '@/features/agent/context/AgentAssignmentAlertContext';
 import { HireDriverInviteAlertProvider } from '@/features/driver-hire/context/HireDriverInviteAlertContext';
+import { AccountPrivacyPage } from '@/features/account/pages/AccountPrivacyPage';
 import { DeliveryNativeBridge } from '@/shared/native/DeliveryNativeBridge';
 import { DeliveryPushBridge } from '@/shared/native/DeliveryPushBridge';
 
@@ -103,6 +104,9 @@ export function AppRouter() {
                     <Route path="/agent/cod-handover" element={<AgentCodHandoverPage />} />
                   </Route>
                 ) : null}
+                <Route element={<RequireAuth />}>
+                  <Route path="/account" element={<AccountPrivacyPage />} />
+                </Route>
                 <Route path="*" element={<HomeRedirect />} />
               </Routes>
               <DeliveryNativeBridge />

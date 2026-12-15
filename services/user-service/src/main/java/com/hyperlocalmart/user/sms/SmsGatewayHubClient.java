@@ -56,8 +56,8 @@ public class SmsGatewayHubClient {
                     .body(String.class);
             return parseResponse(body);
         } catch (Exception ex) {
-            log.error("SMS Gateway Hub send failed: {}", ex.getMessage());
-            return SendSmsResult.failed(ex.getMessage());
+            log.error("SMS Gateway Hub send failed: {}", ex.getClass().getSimpleName());
+            return SendSmsResult.failed("send failed");
         }
     }
 
@@ -81,7 +81,7 @@ public class SmsGatewayHubClient {
             }
             return SendSmsResult.ok(jobId, messageId);
         } catch (Exception ex) {
-            log.warn("Could not parse SMS response: {}", body);
+            log.warn("Could not parse SMS response ({} chars)", body.length());
             return SendSmsResult.failed("parse error");
         }
     }

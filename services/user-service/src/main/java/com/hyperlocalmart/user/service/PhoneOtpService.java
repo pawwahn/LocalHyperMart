@@ -56,7 +56,7 @@ public class PhoneOtpService {
                         PhoneNumberSupport.toSmsGatewayNumber(phone), message, dltTemplateId);
 
         if (!smsProperties.isEnabled()) {
-            log.info("Phone OTP {} for {}: {} (dev — SMS disabled)", purpose, phone, code);
+            log.info("Phone OTP issued purpose={} (SMS disabled, code not logged)", purpose);
         } else if (!result.success()) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not send SMS. Try again later.");
         }

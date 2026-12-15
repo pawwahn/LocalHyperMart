@@ -137,6 +137,7 @@ export function TownPickerSheet() {
         >
           {locating ? 'Finding…' : 'Use my location'}
         </button>
+        <p style={styles.locNote}>Location is used only to suggest the nearest town. It is not saved or tracked.</p>
         {locNote ? <p style={styles.locNote}>{locNote}</p> : null}
 
         {error ? (

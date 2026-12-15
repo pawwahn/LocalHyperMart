@@ -6,12 +6,12 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: {
     path: 'android-agent',
-    allowMixedContent: true,
+    allowMixedContent: false,
     backgroundColor: '#0f766e',
   },
   server: {
     androidScheme: 'https',
-    cleartext: true,
+    cleartext: false,
   },
   plugins: {
     App: { disableBackButtonHandler: true },
