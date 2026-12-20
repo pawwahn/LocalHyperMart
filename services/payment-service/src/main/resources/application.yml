@@ -64,6 +64,11 @@ hyperlocalmart:
       queue-capacity: ${HLM_PAYMENT_WEBHOOK_QUEUE_CAPACITY:1024}
     webhook-recovery:
       fixed-delay-ms: ${HLM_PAYMENT_WEBHOOK_RECOVERY_MS:60000}
+    webhook-retention:
+      retention-days: ${HLM_PAYMENT_WEBHOOK_RETENTION_DAYS:21}
+      fixed-delay-ms: ${HLM_PAYMENT_WEBHOOK_RETENTION_MS:86400000}
+      batch-size: 5000
+      max-batches-per-run: 40
     order-notify:
       # SYNC (default) | KAFKA_WITH_SYNC_FALLBACK | KAFKA — enable consumer on order-service for Kafka modes
       mode: ${HLM_PAYMENT_ORDER_NOTIFY_MODE:SYNC}
