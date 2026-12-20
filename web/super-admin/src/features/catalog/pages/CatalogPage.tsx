@@ -151,7 +151,7 @@ function mergeItemTaxFromPrior(prev: MasterItemVm[], incoming: MasterItemVm[]): 
 
 type Tab = 'items' | 'categories' | 'history';
 type ItemSortKey = 'name' | 'category' | 'unit' | 'mrp';
-type CatSortKey = 'name' | 'description';
+type CatSortKey = 'name' | 'description' | 'items';
 type SortDir = 'asc' | 'desc';
 
 function mediaFromUrl(url: string): UploadedMedia | null {
@@ -258,6 +258,11 @@ export function CatalogPage() {
         )
       : categories;
     return [...list].sort((a, b) => {
+      if (catSort === 'items') {
+        const cmp = (a.itemCount ?? 0) - (b.itemCount ?? 0);
+        if (cmp !== 0) return catDir === 'desc' ? -cmp : cmp;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
       const av = catSort === 'description' ? (a.description ?? '') : a.name;
       const bv = catSort === 'description' ? (b.description ?? '') : b.name;
       const cmp = av.localeCompare(bv, undefined, { sensitivity: 'base' });
@@ -448,6 +453,7 @@ export function CatalogPage() {
       setItemGst('18');
       setItemCess('0');
       setPage(0);
+      void loadLookups();
       setLoading(true);
       try {
         const data = await listMasterItemsPage(token, {
@@ -540,6 +546,7 @@ export function CatalogPage() {
       setPendingItemDelete(null);
       setItemDeleteAlert(null);
       await loadItems();
+      await loadLookups();
     } catch (err) {
       setItemDeleteAlert(err instanceof Error ? err.message : 'Delete item failed');
     } finally {
@@ -713,6 +720,7 @@ export function CatalogPage() {
       setHistoryRefresh((n) => n + 1);
       setNotice(`Item “${updated.name}” updated`);
       void loadItems();
+      void loadLookups();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Update item failed');
     } finally {
@@ -1330,6 +1338,8 @@ export function CatalogPage() {
                   <option value="name-desc">Name Z–A</option>
                   <option value="description-asc">Description A–Z</option>
                   <option value="description-desc">Description Z–A</option>
+                  <option value="items-desc">Items high–low</option>
+                  <option value="items-asc">Items low–high</option>
                 </select>
               </label>
               <div style={styles.bulkActions}>
@@ -1384,6 +1394,14 @@ export function CatalogPage() {
                     dir={catDir}
                     onSort={toggleCatSort}
                   />
+                  <SortTh
+                    label="Items"
+                    column="items"
+                    active={catSort}
+                    dir={catDir}
+                    onSort={toggleCatSort}
+                    align="right"
+                  />
                   <th style={styles.th}>Status</th>
                   <th style={styles.thRight}> </th>
                 </tr>
@@ -1391,7 +1409,7 @@ export function CatalogPage() {
               <tbody>
                 {pagedCategories.length === 0 ? (
                   <tr>
-                    <td colSpan={5} style={styles.empty}>
+                    <td colSpan={6} style={styles.empty}>
                       {catQuery.trim() ? 'No categories match.' : 'No categories yet.'}
                     </td>
                   </tr>
@@ -1414,6 +1432,16 @@ export function CatalogPage() {
                       </td>
                       <td style={styles.tdMuted}>
                         {scrubCompetitorBranding(c.description || '') || '—'}
+                      </td>
+                      <td
+                        style={{
+                          ...styles.tdMuted,
+                          textAlign: 'right',
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {c.itemCount ?? 0}
                       </td>
                       <td style={styles.tdMuted}>{visibilityLabel(c)}</td>
                       <td style={styles.tdRight}>

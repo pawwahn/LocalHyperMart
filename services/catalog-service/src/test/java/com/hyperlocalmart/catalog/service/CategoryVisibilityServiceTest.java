@@ -6,8 +6,11 @@ import com.hyperlocalmart.catalog.dto.response.CategoryResponse;
 import com.hyperlocalmart.catalog.entity.CatalogItemStatus;
 import com.hyperlocalmart.catalog.entity.Category;
 import com.hyperlocalmart.catalog.entity.CategoryTownOverride;
+import com.hyperlocalmart.catalog.client.AdminAuditClient;
 import com.hyperlocalmart.catalog.repository.CategoryRepository;
 import com.hyperlocalmart.catalog.repository.CategoryTownOverrideRepository;
+import com.hyperlocalmart.catalog.repository.MasterItemRepository;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -22,6 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,9 +34,29 @@ class CategoryVisibilityServiceTest {
 
     @Mock private CategoryRepository categoryRepository;
     @Mock private CategoryTownOverrideRepository overrideRepository;
-    @Mock private com.hyperlocalmart.catalog.client.AdminAuditClient adminAuditClient;
+    @Mock private MasterItemRepository masterItemRepository;
+    @Mock private AdminAuditClient adminAuditClient;
     @Mock private CatalogBrowseCache catalogBrowseCache;
     @InjectMocks private CategoryVisibilityService service;
+
+    @Test
+    void listForAdmin_includesItemCounts() {
+        UUID dairy = UUID.randomUUID();
+        UUID snacks = UUID.randomUUID();
+        Category dairyCat = Category.builder().id(dairy).name("Dairy").status(CatalogItemStatus.ACTIVE).build();
+        Category snacksCat = Category.builder().id(snacks).name("Snacks").status(CatalogItemStatus.ACTIVE).build();
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(dairyCat, snacksCat));
+        when(overrideRepository.countGroupedByCategoryAndVisible()).thenReturn(List.of());
+        MasterItemRepository.CategoryCountRow dairyCount = mock(MasterItemRepository.CategoryCountRow.class);
+        when(dairyCount.getCategoryId()).thenReturn(dairy);
+        when(dairyCount.getCnt()).thenReturn(18L);
+        when(masterItemRepository.countGroupedByCategory()).thenReturn(List.of(dairyCount));
+
+        List<CategoryResponse> result = service.listForAdmin();
+
+        assertThat(result).extracting(CategoryResponse::getName, CategoryResponse::getItemCount)
+                .containsExactly(Tuple.tuple("Dairy", 18L), Tuple.tuple("Snacks", 0L));
+    }
 
     @Test
     void setAllPaused_hidesEverywhereAndClearsAllOverrides() {

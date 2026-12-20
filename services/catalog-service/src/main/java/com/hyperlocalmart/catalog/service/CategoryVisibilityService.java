@@ -10,6 +10,7 @@ import com.hyperlocalmart.catalog.entity.Category;
 import com.hyperlocalmart.catalog.entity.CategoryTownOverride;
 import com.hyperlocalmart.catalog.repository.CategoryRepository;
 import com.hyperlocalmart.catalog.repository.CategoryTownOverrideRepository;
+import com.hyperlocalmart.catalog.repository.MasterItemRepository;
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class CategoryVisibilityService {
 
     private final CategoryRepository categoryRepository;
     private final CategoryTownOverrideRepository overrideRepository;
+    private final MasterItemRepository masterItemRepository;
     private final AdminAuditClient adminAuditClient;
     private final CatalogBrowseCache catalogBrowseCache;
 
@@ -55,10 +57,11 @@ public class CategoryVisibilityService {
     @Transactional(readOnly = true)
     public List<CategoryResponse> listForAdmin() {
         Map<UUID, long[]> counts = loadOverrideCounts();
+        Map<UUID, Long> itemCounts = loadItemCounts();
         return categoryRepository.findAllByOrderByNameAsc().stream()
                 .map(category -> {
                     long[] pair = counts.getOrDefault(category.getId(), new long[] {0, 0});
-                    return toCategory(category, pair[0], pair[1]);
+                    return toCategory(category, pair[0], pair[1], itemCounts.getOrDefault(category.getId(), 0L));
                 })
                 .toList();
     }
@@ -78,7 +81,7 @@ public class CategoryVisibilityService {
                 null,
                 categoryId);
         catalogBrowseCache.evictAll();
-        return toCategory(category, 0, 0);
+        return toCategory(category, 0, 0, itemCount(categoryId));
     }
 
     @Transactional
@@ -142,7 +145,7 @@ public class CategoryVisibilityService {
                 categoryId);
         catalogBrowseCache.evictAll();
         long[] pair = countsFor(categoryId);
-        return toCategory(category, pair[0], pair[1]);
+        return toCategory(category, pair[0], pair[1], itemCount(categoryId));
     }
 
     @Transactional(readOnly = true)
@@ -190,6 +193,18 @@ public class CategoryVisibilityService {
         return counts;
     }
 
+    private Map<UUID, Long> loadItemCounts() {
+        Map<UUID, Long> counts = new HashMap<>();
+        for (MasterItemRepository.CategoryCountRow row : masterItemRepository.countGroupedByCategory()) {
+            counts.put(row.getCategoryId(), row.getCnt());
+        }
+        return counts;
+    }
+
+    private long itemCount(UUID categoryId) {
+        return masterItemRepository.countByCategory_Id(categoryId);
+    }
+
     private long[] countsFor(UUID categoryId) {
         long hidden = 0;
         long live = 0;
@@ -204,6 +219,10 @@ public class CategoryVisibilityService {
     }
 
     static CategoryResponse toCategory(Category category, long hiddenTownCount, long liveTownCount) {
+        return toCategory(category, hiddenTownCount, liveTownCount, 0);
+    }
+
+    static CategoryResponse toCategory(Category category, long hiddenTownCount, long liveTownCount, long itemCount) {
         return CategoryResponse.builder()
                 .id(category.getId())
                 .name(category.getName())
@@ -213,6 +232,7 @@ public class CategoryVisibilityService {
                 .status(category.getStatus() == null ? CatalogItemStatus.ACTIVE.name() : category.getStatus().name())
                 .hiddenTownCount(hiddenTownCount)
                 .liveTownCount(liveTownCount)
+                .itemCount(itemCount)
                 .build();
     }
 }

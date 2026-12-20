@@ -318,7 +318,7 @@ public class VendorListingService {
                 null,
                 CatalogAuditSnapshots.category(saved));
         catalogBrowseCache.evictAll();
-        return CategoryVisibilityService.toCategory(saved, 0, 0);
+        return CategoryVisibilityService.toCategory(saved, 0, 0, 0);
     }
 
     @Transactional
@@ -376,6 +376,11 @@ public class VendorListingService {
         return toCategory(saved);
     }
 
+    private CategoryResponse toCategoryWithItemCount(Category category) {
+        return CategoryVisibilityService.toCategory(
+                category, 0, 0, masterItemRepository.countByCategory_Id(category.getId()));
+    }
+
     @Transactional
     public CategoryResponse setCategoryImage(UUID categoryId, SetCategoryImageRequest request) {
         Category category = categoryRepository.findById(categoryId)
@@ -390,7 +395,7 @@ public class VendorListingService {
             category.setImageMediaId(request.getMediaId());
             category.setImageUrl(request.getUrl().trim());
         }
-        return toCategory(categoryRepository.save(category));
+        return toCategoryWithItemCount(categoryRepository.save(category));
     }
 
     static String normalizeCategoryName(String raw) {
@@ -848,7 +853,7 @@ public class VendorListingService {
     }
 
     private CategoryResponse toCategory(Category category) {
-        return CategoryVisibilityService.toCategory(category, 0, 0);
+        return toCategoryWithItemCount(category);
     }
 
     private UnitResponse toUnit(Unit unit) {

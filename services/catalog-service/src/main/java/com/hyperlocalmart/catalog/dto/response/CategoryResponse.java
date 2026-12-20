@@ -19,4 +19,6 @@ public class CategoryResponse {
     private long hiddenTownCount;
     /** Show-overrides while globally INACTIVE. */
     private long liveTownCount;
+    /** Master items assigned to this category. */
+    private long itemCount;
 }

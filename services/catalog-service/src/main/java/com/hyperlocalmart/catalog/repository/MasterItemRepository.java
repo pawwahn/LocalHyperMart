@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -51,4 +52,17 @@ public interface MasterItemRepository extends JpaRepository<MasterItem, UUID> {
     Optional<MasterItem> findByIdAndStatus(UUID id, CatalogItemStatus status);
 
     long countByCategory_Id(UUID categoryId);
+
+    interface CategoryCountRow {
+        UUID getCategoryId();
+
+        long getCnt();
+    }
+
+    @Query("""
+            SELECT m.category.id AS categoryId, COUNT(m) AS cnt
+            FROM MasterItem m
+            GROUP BY m.category.id
+            """)
+    List<CategoryCountRow> countGroupedByCategory();
 }

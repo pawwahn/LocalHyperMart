@@ -29,6 +29,7 @@ export type CategoryVm = {
   imageMediaId?: string | null;
   hiddenTownCount?: number;
   liveTownCount?: number;
+  itemCount?: number;
 };
 
 export type UnitVm = { id: string; code: string; displayName?: string; label?: string };
