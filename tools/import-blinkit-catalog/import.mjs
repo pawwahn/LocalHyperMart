@@ -16,6 +16,11 @@
  *   LOCAL_IMAGE_ROOT  default D:\LocalHyperMart\BITImages — category/product folders
  *   SKIP_LOCAL_ARCHIVE=1   do not write BITImages (still uploads to media-service)
  *   PREFER_LOCAL_ARCHIVE=1 read images from BITImages when present (links expired)
+ *   LOCAL_ONLY=1           never download vendor CDN; skip a slot if the file is missing
+ *   IMPORT_IMAGE_LIMIT=2   upload at most this many photos (QA disk uses 2)
+ *   MATCH_BY_NAME=0        match barcode / ext:id only, so a shared name cannot rewrite another master
+ *   RESUME=1               skip a master that already has photos
+ *   RESUME_LOG=path        skip product ids that already finished in a previous import log
  *
  * Import scope (incremental — safe to re-run with a new vendor Excel):
  *   - Rows in the sheet: create or update master items; replace images when URLs are present.
@@ -23,14 +28,16 @@
  *   - Categories named in l0/l1/l2 columns: created in catalog when missing.
  */
 
+import fs from 'node:fs';
+import { openAsBlob } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_LOCAL_IMAGE_ROOT,
   DEFAULT_XLSX_PATH,
   archiveProductImages,
-  loadRows,
   parseImageUrls,
+  streamRows,
 } from './excel-catalog-common.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,8 +53,38 @@ const SKIP_LOCAL_ARCHIVE =
   process.env.SKIP_LOCAL_ARCHIVE === '1' || process.env.SKIP_LOCAL_ARCHIVE === 'true';
 const PREFER_LOCAL_ARCHIVE =
   process.env.PREFER_LOCAL_ARCHIVE === '1' || process.env.PREFER_LOCAL_ARCHIVE === 'true';
+const LOCAL_ONLY = process.env.LOCAL_ONLY === '1' || process.env.LOCAL_ONLY === 'true';
+const MATCH_BY_NAME = process.env.MATCH_BY_NAME !== '0' && process.env.MATCH_BY_NAME !== 'false';
+const RESUME = process.env.RESUME === '1' || process.env.RESUME === 'true';
+const RESUME_LOG = process.env.RESUME_LOG || '';
 
 const EXTERNAL_REF_PREFIX = 'ext:';
+
+function loadDoneProductIds(logPath) {
+  const done = new Set();
+  if (!logPath) return done;
+  for (const onePath of logPath.split(';').map((part) => part.trim()).filter(Boolean)) {
+    if (!fs.existsSync(onePath)) continue;
+    const buf = fs.readFileSync(onePath);
+    const text =
+      buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
+    let current = '';
+    for (const line of text.split(/\r?\n/)) {
+      const start = line.match(/→ .* \(([^)]+)\)\s*$/);
+      if (start) {
+        current = start[1].trim();
+        continue;
+      }
+      if (current && line.includes('image(s) updated on master')) {
+        done.add(current);
+        current = '';
+        continue;
+      }
+      if (current && line.includes('✗')) current = '';
+    }
+  }
+  return done;
+}
 
 /** API uses masterItemId; some clients use id. */
 function masterId(row) {
@@ -59,9 +96,13 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+let activeToken = '';
+let tokenIssuedAt = 0;
+
 async function api(method, apiPath, { token, body, formData } = {}) {
   const headers = { Accept: 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const bearer = token || activeToken;
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
   let payload;
   if (formData) {
     payload = formData;
@@ -71,6 +112,11 @@ async function api(method, apiPath, { token, body, formData } = {}) {
   }
   const res = await fetch(`${API_BASE}${apiPath}`, { method, headers, body: payload });
   const json = await res.json().catch(() => ({}));
+  if (res.status === 401 && bearer && !apiPath.startsWith('/api/v1/auth/')) {
+    const err = new Error(`${method} ${apiPath}: unauthorized`);
+    err.code = 'UNAUTHORIZED';
+    throw err;
+  }
   if (!res.ok || json.success === false) {
     const msg = json.message || json.error || res.statusText || `HTTP ${res.status}`;
     throw new Error(`${method} ${apiPath}: ${msg}`);
@@ -182,6 +228,44 @@ function mergeSearchNames(existing, productId, brand) {
   return [...seen.values()].join(', ');
 }
 
+function rememberMaster(index, item) {
+  if (!index || !item) return;
+  const id = masterId(item);
+  if (!id) return;
+  item = {
+    masterItemId: id,
+    barcode: item.barcode,
+    searchNames: item.searchNames,
+    name: item.name,
+    imageUrls: Array.isArray(item.imageUrls) ? item.imageUrls.slice(0, 2) : [],
+  };
+  if (item.barcode) index.byBarcode.set(String(item.barcode), item);
+  const names = String(item.searchNames ?? '');
+  for (const part of names.split(',')) {
+    const tag = part.trim().toLowerCase();
+    if (tag.startsWith(EXTERNAL_REF_PREFIX)) index.byExt.set(tag, item);
+  }
+  const key = normName(item.name);
+  if (key && !index.byName.has(key)) index.byName.set(key, item);
+}
+
+async function loadMasterIndex(token) {
+  const index = { byBarcode: new Map(), byExt: new Map(), byName: new Map() };
+  if (!token) return index;
+  let page = 0;
+  let totalPages = 1;
+  while (page < totalPages) {
+    const data = await api('GET', `/api/v1/catalog/master-items?page=${page}&size=200`, { token });
+    totalPages = data.totalPages || 1;
+    for (const item of data.items || []) rememberMaster(index, item);
+    page += 1;
+  }
+  console.log(
+    `Loaded ${index.byBarcode.size} barcodes and ${index.byExt.size} external refs from the current catalog`,
+  );
+  return index;
+}
+
 async function findMasterByBarcode(token, barcode) {
   if (!token || !barcode) return null;
   const data = await api('GET', `/api/v1/catalog/master-items?q=${encodeURIComponent(barcode)}&size=50`, {
@@ -272,9 +356,14 @@ async function warmCategoryCache(token, categoryCache) {
   }
 }
 
-async function uploadImage(token, buf, contentType, filename) {
+async function uploadImage(token, buf, contentType, filename, localPath) {
   const form = new FormData();
-  form.append('file', new Blob([buf], { type: contentType }), filename);
+  const blobPath =
+    localPath && process.platform === 'win32' && !localPath.startsWith('\\\\?\\')
+      ? `\\\\?\\${path.resolve(localPath)}`
+      : localPath;
+  const file = blobPath ? await openAsBlob(blobPath, { type: contentType }) : new Blob([buf], { type: contentType });
+  form.append('file', file, filename);
   form.append('context', 'CATALOG_PRODUCT');
   const data = await api('POST', '/api/v1/media/upload', { token, formData: form });
   const mediaId = data.mediaId || data.id;
@@ -292,8 +381,9 @@ async function mirrorImages(token, urls, productId, row, productName) {
     productName,
     urls,
     dryRun: DRY_RUN,
-    preferLocal: PREFER_LOCAL_ARCHIVE,
-    skipLocalWrite: SKIP_LOCAL_ARCHIVE,
+    preferLocal: PREFER_LOCAL_ARCHIVE || LOCAL_ONLY,
+    skipLocalWrite: SKIP_LOCAL_ARCHIVE || LOCAL_ONLY,
+    localOnly: LOCAL_ONLY,
   });
 
   const refs = [];
@@ -302,12 +392,15 @@ async function mirrorImages(token, urls, productId, row, productName) {
     if (DRY_RUN) {
       console.log(`[dry-run] would upload ${filename}`);
       refs.push({ mediaId: `dry-media-${item.index}`, url: `/api/v1/media/dry-${item.index}/content` });
+      item.buf = null;
       continue;
     }
-    const up = await uploadImage(token, item.buf, item.contentType, filename);
+    const up = await uploadImage(token, item.buf, item.contentType, filename, item.localPath);
+    item.buf = null;
     refs.push(up);
-    await sleep(150);
+    await sleep(Number.parseInt(process.env.UPLOAD_GAP_MS || '40', 10) || 0);
   }
+  archived.length = 0;
   return refs;
 }
 
@@ -323,14 +416,43 @@ async function main() {
   console.log(`API: ${API_BASE}`);
   console.log(`XLSX: ${XLSX_PATH}`);
   if (!SKIP_LOCAL_ARCHIVE) console.log(`Local archive: ${LOCAL_IMAGE_ROOT}`);
-  if (PREFER_LOCAL_ARCHIVE) console.log('PREFER_LOCAL_ARCHIVE — use BITImages when files exist');
+  if (PREFER_LOCAL_ARCHIVE) console.log('PREFER_LOCAL_ARCHIVE — use local archive when files exist');
+  if (LOCAL_ONLY) console.log('LOCAL_ONLY — vendor CDN downloads are off');
+  if (!MATCH_BY_NAME) console.log('MATCH_BY_NAME=0 — barcode and ext:id only');
   if (DRY_RUN) console.log('DRY RUN — no writes');
 
-  const token =
+  let token =
     DRY_RUN && !process.env.ADMIN_TOKEN?.trim() ? '' : await login();
-  const rows = await loadRows(XLSX_PATH);
-  const slice = rows.slice(0, Number.isFinite(LIMIT) ? LIMIT : rows.length);
-  console.log(`Rows to process: ${slice.length} / ${rows.length}`);
+  activeToken = token;
+  tokenIssuedAt = Date.now();
+
+  async function refreshTokenIfNeeded() {
+    if (!token || process.env.ADMIN_TOKEN?.trim()) return token;
+    if (Date.now() - tokenIssuedAt < 40 * 60 * 1000) return token;
+    token = await login();
+    activeToken = token;
+    tokenIssuedAt = Date.now();
+    console.log('Admin session refreshed');
+    return token;
+  }
+  const doneIds = loadDoneProductIds(RESUME_LOG);
+  if (doneIds.size > 0) console.log(`Resume log: skipping ${doneIds.size} products already finished`);
+  const categoryRows = [];
+  let totalRows = 0;
+  if (!RESUME_LOG) {
+    for await (const row of streamRows(XLSX_PATH)) {
+      totalRows += 1;
+      categoryRows.push({
+        l0_category: row.l0_category,
+        l1_category: row.l1_category,
+        l2_category: row.l2_category,
+      });
+      if (Number.isFinite(LIMIT) && totalRows >= LIMIT) break;
+    }
+    console.log(`Rows to process: ${totalRows}`);
+  } else {
+    console.log('Resume: skipping the category pre-scan; missing categories are created per product');
+  }
 
   let unitsList;
   if (DRY_RUN && !process.env.ADMIN_TOKEN?.trim()) {
@@ -347,30 +469,50 @@ async function main() {
   const unitsByCode = new Map(unitsList.map((u) => [String(u.code).toUpperCase(), u.id]));
   const categoryCache = new Map();
   await warmCategoryCache(token, categoryCache);
-  await ensureCategoriesFromRows(token, categoryCache, slice);
+  if (categoryRows.length > 0) await ensureCategoriesFromRows(token, categoryCache, categoryRows);
+  categoryRows.length = 0;
+  const masterIndex = await loadMasterIndex(token);
 
   let ok = 0;
   let fail = 0;
+  let authRetriedIndex = -1;
 
   console.log('Incremental import — only rows in this Excel are updated; nothing else is deleted.');
 
-  for (const row of slice) {
+  let rowIndex = 0;
+  for await (const row of streamRows(XLSX_PATH)) {
+    if (Number.isFinite(LIMIT) && rowIndex >= LIMIT) break;
+    rowIndex += 1;
     const productId = String(row.product_id ?? '').trim();
-    const name = String(row.product_name).trim();
+    if (doneIds.has(productId)) {
+      ok++;
+      if (ok % 500 === 0) console.log(`progress ok=${ok} fail=${fail} skipped-done`);
+      continue;
+    }
+    const name = String(row.product_name).trim().slice(0, 200);
     const brand = String(row.brand ?? '').trim();
     const barcode = safeBarcode(productId);
     const imageUrls = parseImageUrls(row.images);
     const details = parseProductDetails(row.Product_details);
-    const categoryName = row.l2_category || row.l1_category || row.l0_category;
+    const categoryName = [row.l2_category, row.l1_category, row.l0_category]
+      .map((v) => String(v ?? '').trim())
+      .find((v) => v && v.toUpperCase() !== 'N/A');
     const mrp = Number.parseFloat(String(row.mrp ?? row.price ?? '0')) || undefined;
 
     console.log(`\n→ ${name} (${productId})`);
 
+    let attempts = 0;
+    while (attempts < 2) {
+    attempts += 1;
     try {
+      token = await refreshTokenIfNeeded();
       let master =
+        (barcode && masterIndex.byBarcode.get(barcode)) ||
+        masterIndex.byExt.get(externalRefTag(productId).toLowerCase()) ||
+        (MATCH_BY_NAME ? masterIndex.byName.get(normName(name)) : null) ||
         (barcode && (await findMasterByBarcode(token, barcode))) ||
         (await findMasterByExternalRef(token, productId)) ||
-        (await findMasterByName(token, name));
+        (MATCH_BY_NAME ? await findMasterByName(token, name) : null);
 
       const categoryId = await ensureCategory(token, categoryCache, categoryName, row.l0_category);
       const unitCode = pickUnitCode(row.grammage, unitsByCode);
@@ -398,6 +540,7 @@ async function main() {
         if (!DRY_RUN && !String(id).startsWith('dry-')) {
           master = await api('PATCH', `/api/v1/catalog/master-items/${id}`, { token, body });
           id = masterId(master);
+          rememberMaster(masterIndex, master);
         }
       } else if (DRY_RUN) {
         console.log('[dry-run] create master', name);
@@ -407,34 +550,63 @@ async function main() {
         master = await api('POST', '/api/v1/catalog/master-items', { token, body });
         id = masterId(master);
         if (!id) throw new Error('create master response missing masterItemId');
+        rememberMaster(masterIndex, { ...master, barcode, searchNames: body.searchNames, name });
         console.log(`  + master ${id}`);
       }
 
       const existingImages = master.imageUrls?.length ?? 0;
-      if (SKIP_EXISTING && existingImages > 0) {
+      if ((SKIP_EXISTING || RESUME) && existingImages > 0) {
         console.log(`  skip images (${existingImages} already)`);
         ok++;
-        continue;
+        break;
       }
 
       if (SKIP_IMAGES) {
         ok++;
-        continue;
+        break;
       }
       if (imageUrls.length === 0) {
         console.log('  no image URLs in row — keeping existing catalog images');
         ok++;
-        continue;
+        break;
       }
 
       const refs = await mirrorImages(token, imageUrls, productId, row, name);
       if (!id) throw new Error('no masterItemId before set images');
+      if (refs.length === 0) {
+        console.log('  no local images — keeping existing catalog images');
+        ok++;
+        break;
+      }
       await setMasterImages(token, id, refs);
       console.log(`  ✓ ${refs.length} image(s) updated on master`);
       ok++;
+      break;
     } catch (e) {
+      if (e.code === 'UNAUTHORIZED' && attempts === 1 && !process.env.ADMIN_TOKEN?.trim()) {
+        try {
+          token = await login();
+          activeToken = token;
+          tokenIssuedAt = Date.now();
+          console.log('Admin session refreshed after unauthorized response');
+          continue;
+        } catch (loginError) {
+          console.error(`  ✗ ${loginError.message}`);
+          fail++;
+          break;
+        }
+      }
       console.error(`  ✗ ${e.message}`);
       fail++;
+      break;
+    }
+    }
+    if ((ok + fail) % 50 === 0) {
+      if (global.gc) global.gc();
+      const mem = process.memoryUsage();
+      console.log(
+        `progress ok=${ok} fail=${fail} rssMb=${Math.round(mem.rss / 1024 / 1024)} heapMb=${Math.round(mem.heapUsed / 1024 / 1024)}`,
+      );
     }
   }
 

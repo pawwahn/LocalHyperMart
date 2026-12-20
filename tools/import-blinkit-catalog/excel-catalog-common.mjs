@@ -27,6 +27,20 @@ export function sanitizePathSegment(value, fallback = 'Unknown') {
   return segment || fallback;
 }
 
+function cellText(value) {
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    if (value.text) return String(value.text).trim();
+    if (value.result != null) return String(value.result).trim();
+    if (value.hyperlink) return String(value.hyperlink).trim();
+  }
+  return String(value).trim();
+}
+
+function archiveSegment(value, fallback, max) {
+  return sanitizePathSegment(cellText(value) || fallback, fallback).slice(0, max);
+}
+
 /** Folder: {root}/{l0}/{l1}/{l2}/{productId}_{shortName}/ */
 export function productImageDir(root, row, productId, productName) {
   const l0 = sanitizePathSegment(row.l0_category, 'Uncategorized');
@@ -40,8 +54,42 @@ export function productImageDir(root, row, productId, productName) {
   return path.join(root, l0, l1, l2, `${id}_${shortName}`);
 }
 
+/** Folder layout written by archive-bit-main-prod.mjs. */
+export function bitMainProductImageDir(root, row, productId, productName) {
+  const l0 = archiveSegment(row.l0_category, 'Uncategorized', 40);
+  const l1 = archiveSegment(row.l1_category || row.l0_category, 'General', 40);
+  const l2 = archiveSegment(
+    row.l2_category || row.l1_category || row.l0_category,
+    'Items',
+    40,
+  );
+  const id = archiveSegment(productId, 'no-id', 24);
+  const shortName = archiveSegment(productName, 'product', 40);
+  return path.join(root, l0, l1, l2, `${id}_${shortName}`);
+}
+
+export function resolveProductImageDir(root, row, productId, productName) {
+  const bitMain = bitMainProductImageDir(root, row, productId, productName);
+  if (fs.existsSync(lp(bitMain))) return bitMain;
+  return productImageDir(root, row, productId, productName);
+}
+
+function lp(filePath) {
+  const full = path.resolve(filePath);
+  if (process.platform === 'win32' && !full.startsWith('\\\\?\\')) return `\\\\?\\${full}`;
+  return full;
+}
+
 /** Grocery SKU photos — keep in sync with CatalogImageLimits.MAX_PRODUCT_IMAGES. */
 export const MAX_PRODUCT_IMAGES = 10;
+
+export function importImageLimit() {
+  const raw = process.env.IMPORT_IMAGE_LIMIT;
+  if (!raw) return MAX_PRODUCT_IMAGES;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n < 1) return MAX_PRODUCT_IMAGES;
+  return Math.min(n, MAX_PRODUCT_IMAGES);
+}
 
 export function parseImageUrls(cell) {
   if (cell == null || cell === 'N/A') return [];
@@ -50,36 +98,70 @@ export function parseImageUrls(cell) {
   try {
     const arr = JSON.parse(raw);
     const urls = arr.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u));
-    if (urls.length > MAX_PRODUCT_IMAGES) {
-      console.warn(`  truncated images ${urls.length} → ${MAX_PRODUCT_IMAGES}`);
-    }
-    return urls.slice(0, MAX_PRODUCT_IMAGES);
+    const limit = importImageLimit();
+    return urls.slice(0, limit);
   } catch {
     return [];
   }
 }
 
 export async function loadRows(xlsxPath = DEFAULT_XLSX_PATH) {
+  const rows = [];
+  for await (const row of streamRows(xlsxPath)) rows.push(row);
+  return rows;
+}
+
+function streamCellText(value) {
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    if (value.text) return String(value.text).trim();
+    if (value.result != null) return String(value.result).trim();
+    if (value.hyperlink) return String(value.hyperlink).trim();
+    if (Array.isArray(value.richText)) {
+      return value.richText.map((part) => part.text || '').join('').trim();
+    }
+  }
+  return String(value).trim();
+}
+
+/** Stream the first worksheet so a 90k-row workbook is not held in memory. */
+export async function* streamRows(xlsxPath = DEFAULT_XLSX_PATH) {
   if (!fs.existsSync(xlsxPath)) {
     throw new Error(`XLSX not found: ${xlsxPath}`);
   }
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(xlsxPath);
-  const sheet = wb.worksheets[0];
-  const headers = [];
-  sheet.getRow(1).eachCell({ includeEmpty: true }, (cell, col) => {
-    headers[col] = String(cell.value ?? '').trim();
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(xlsxPath, {
+    entries: 'emit',
+    sharedStrings: 'cache',
+    styles: 'ignore',
+    hyperlinks: 'ignore',
+    worksheets: 'emit',
   });
-  const rows = [];
-  for (let r = 2; r <= sheet.rowCount; r++) {
-    const obj = {};
-    sheet.getRow(r).eachCell({ includeEmpty: true }, (cell, col) => {
-      const key = headers[col];
-      if (key) obj[key] = cell.value;
-    });
-    if (obj.product_name) rows.push(obj);
+  let sheetIndex = 0;
+  for await (const worksheet of reader) {
+    sheetIndex += 1;
+    if (sheetIndex !== 1) {
+      for await (const _ of worksheet) {
+        // drain unused sheets so the reader can finish
+      }
+      continue;
+    }
+    let headers = [];
+    for await (const row of worksheet) {
+      if (row.number === 1) {
+        headers = [];
+        row.eachCell({ includeEmpty: true }, (cell, col) => {
+          headers[col] = streamCellText(cell.value);
+        });
+        continue;
+      }
+      const obj = {};
+      row.eachCell({ includeEmpty: true }, (cell, col) => {
+        const key = headers[col];
+        if (key) obj[key] = streamCellText(cell.value);
+      });
+      if (obj.product_name) yield obj;
+    }
   }
-  return rows;
 }
 
 /** Trust file magic bytes over CDN Content-Type (vendor often serves JPEG as image/png). */
@@ -126,11 +208,19 @@ export async function downloadImage(url) {
   return { buf, contentType: sniffed.contentType, ext: sniffed.ext };
 }
 
-function findExistingImageFile(dir, index) {
-  if (!fs.existsSync(dir)) return null;
+function findExistingImageFile(dir, index, { readBody = true } = {}) {
+  if (!fs.existsSync(lp(dir))) return null;
   for (const ext of ['jpg', 'jpeg', 'png', 'webp', 'gif']) {
     const p = path.join(dir, `${index + 1}.${ext}`);
-    if (fs.existsSync(p)) return { path: p, ext, buf: fs.readFileSync(p) };
+    if (!fs.existsSync(lp(p))) continue;
+    if (!readBody) {
+      const fd = fs.openSync(lp(p), 'r');
+      const header = Buffer.alloc(16);
+      fs.readSync(fd, header, 0, 16, 0);
+      fs.closeSync(fd);
+      return { path: p, ext, buf: header };
+    }
+    return { path: p, ext, buf: fs.readFileSync(lp(p)) };
   }
   return null;
 }
@@ -169,8 +259,9 @@ export async function archiveProductImages({
   dryRun = false,
   preferLocal = false,
   skipLocalWrite = false,
+  localOnly = false,
 }) {
-  const dir = productImageDir(root, row, productId, productName);
+  const dir = resolveProductImageDir(root, row, productId, productName);
   const results = [];
 
   for (let i = 0; i < urls.length; i++) {
@@ -178,14 +269,25 @@ export async function archiveProductImages({
     let ext;
     let contentType;
 
-    if (preferLocal) {
-      const existing = findExistingImageFile(dir, i);
+    if (preferLocal || localOnly) {
+      const existing = findExistingImageFile(dir, i, { readBody: !localOnly });
       if (existing) {
         buf = existing.buf;
         const sniffed = sniffImageType(buf);
         ext = sniffed.ext;
         contentType = sniffed.contentType;
-        results.push({ index: i, buf, contentType, ext, localPath: existing.path, fromDisk: true });
+        results.push({
+          index: i,
+          buf: localOnly ? null : buf,
+          contentType,
+          ext,
+          localPath: existing.path,
+          fromDisk: true,
+        });
+        continue;
+      }
+      if (localOnly) {
+        console.log(`    skip image ${i + 1}: not on local disk`);
         continue;
       }
     }
