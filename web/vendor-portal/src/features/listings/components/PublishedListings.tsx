@@ -1,6 +1,6 @@
 import { formatSearchNamesForUi, MAX_PRODUCT_IMAGES, productImageSlotIndexes } from '@hlm-catalog';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Button, Card } from '@/shared/ui';
+import { Button, Card, ConfirmDialog } from '@/shared/ui';
 import type { DraftPricing, ListingView, UploadedMedia } from '../api/listingsApi';
 import { TableScrollShell } from './TableScrollShell';
 import { SortableTh } from './SortableTh';
@@ -28,6 +28,7 @@ type Props = {
   actionId: string | null;
   bulkBusy?: boolean;
   onToggle: (listing: ListingView) => void;
+  onDelete: (listing: ListingView) => Promise<void>;
   onToggleOutOfStock: (listing: ListingView) => void;
   onHideSelected: (listingIds: string[]) => Promise<void>;
   onShowSelected: (listingIds: string[]) => Promise<void>;
@@ -68,6 +69,7 @@ export function PublishedListings({
   actionId,
   bulkBusy = false,
   onToggle,
+  onDelete,
   onToggleOutOfStock,
   onHideSelected,
   onShowSelected,
@@ -86,6 +88,8 @@ export function PublishedListings({
   const [imageError, setImageError] = useState<string | null>(null);
   const [pendingSlot, setPendingSlot] = useState<number | null>(null);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [pendingDelete, setPendingDelete] = useState<ListingView | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [bulkEditIds, setBulkEditIds] = useState<string[] | null>(null);
   const [bulkDrafts, setBulkDrafts] = useState<Record<string, DraftPricing>>({});
   const [bulkSaveBusy, setBulkSaveBusy] = useState(false);
@@ -404,7 +408,7 @@ export function PublishedListings({
           style={styles.search}
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Search name, other names, category…"
+          placeholder="Search name, product ID, other names, category…"
           aria-label="Search town listings"
         />
         <select
@@ -509,6 +513,7 @@ export function PublishedListings({
                   onSort={onSort}
                   style={styles.thProduct}
                 />
+                <th style={styles.th}>ID</th>
                 <SortableTh label="Unit" column="unit" sort={sort} onSort={onSort} style={styles.th} />
                 <SortableTh
                   label="MRP"
@@ -577,13 +582,13 @@ export function PublishedListings({
                     <td style={{ ...styles.tdProduct, ...cellBg }} title={`${listing.name}${listing.category ? ` · ${listing.category}` : ''}`}>
                       <div style={styles.productCell}>
                         <strong style={styles.name}>{listing.name}</strong>
-                        {listing.category ? (
-                          <span style={styles.category}>{listing.category}</span>
-                        ) : null}
                         {listing.buyerOutOfStock && onLiveTab ? (
                           <span style={styles.oosChip}>Out of stock for buyers</span>
                         ) : null}
                       </div>
+                    </td>
+                    <td style={{ ...styles.productId, ...cellBg }} title={listing.productCode || listing.masterItemId}>
+                      {listing.productCode || listing.masterItemId}
                     </td>
                     <td style={{ ...styles.tdMuted, ...cellBg }}>{listing.unit}</td>
                     <td style={{ ...styles.tdRight, ...cellBg }}>
@@ -685,6 +690,14 @@ export function PublishedListings({
                             onClick={() => onToggle(listing)}
                           >
                             {onLiveTab ? 'Hide' : 'Show'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy || Boolean(editingId) || inBulkEdit}
+                            onClick={() => setPendingDelete(listing)}
+                          >
+                            Delete
                           </Button>
                         </div>
                       )}
@@ -835,6 +848,31 @@ export function PublishedListings({
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete listing?"
+        description={
+          pendingDelete
+            ? `Delete “${pendingDelete.name}”${pendingDelete.productCode ? ` (${pendingDelete.productCode})` : ''} from your shop only. The catalog item stays, and other shops are not changed.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        danger
+        busy={deleteBusy}
+        onConfirm={() => {
+          if (!pendingDelete || deleteBusy) return;
+          setDeleteBusy(true);
+          void onDelete(pendingDelete).finally(() => {
+            setDeleteBusy(false);
+            setPendingDelete(null);
+          });
+        }}
+        onClose={() => {
+          if (!deleteBusy) setPendingDelete(null);
+        }}
+      />
     </Card>
   );
 }
@@ -903,7 +941,7 @@ const styles: Record<string, CSSProperties> = {
   },
   toolbar: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
     gap: '0.5rem',
   },
   bulkBar: {
@@ -971,8 +1009,7 @@ const styles: Record<string, CSSProperties> = {
     background: 'var(--bg-muted)',
     backgroundClip: 'padding-box',
     zIndex: 6,
-    minWidth: 160,
-    maxWidth: 200,
+    minWidth: 180,
     boxShadow: '4px 0 8px -4px rgba(15, 23, 42, 0.18)',
   },
   th: {
@@ -1013,8 +1050,7 @@ const styles: Record<string, CSSProperties> = {
     padding: '0.4rem 0.5rem',
     borderBottom: '1px solid var(--border)',
     verticalAlign: 'middle',
-    minWidth: 160,
-    maxWidth: 200,
+    minWidth: 180,
     minHeight: 48,
     boxSizing: 'border-box',
     boxShadow: '4px 0 8px -4px rgba(15, 23, 42, 0.18)',
@@ -1029,7 +1065,7 @@ const styles: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
-    maxWidth: 184,
+    maxWidth: '100%',
     lineHeight: 1.25,
   },
   category: {
@@ -1040,7 +1076,7 @@ const styles: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
-    maxWidth: 184,
+    maxWidth: '100%',
     lineHeight: 1.2,
   },
   td: {
@@ -1048,6 +1084,18 @@ const styles: Record<string, CSSProperties> = {
     borderBottom: '1px solid var(--border)',
     verticalAlign: 'middle',
     whiteSpace: 'nowrap',
+    height: 48,
+    boxSizing: 'border-box',
+  },
+  productId: {
+    padding: '0.4rem 0.5rem',
+    borderBottom: '1px solid var(--border)',
+    verticalAlign: 'middle',
+    whiteSpace: 'nowrap',
+    fontSize: '0.72rem',
+    color: 'var(--text)',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    userSelect: 'text',
     height: 48,
     boxSizing: 'border-box',
   },
@@ -1060,7 +1108,6 @@ const styles: Record<string, CSSProperties> = {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     minWidth: 90,
-    maxWidth: 160,
     height: 48,
     boxSizing: 'border-box',
   },

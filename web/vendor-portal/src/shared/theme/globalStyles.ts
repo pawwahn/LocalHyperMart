@@ -36,7 +36,7 @@ export function injectGlobalStyles(): void {
       --shadow-soft: ${tokens.shadow.soft};
       --motion-fast: ${tokens.motion.fast};
       --motion-normal: ${tokens.motion.normal};
-      --shell-max: 1120px;
+      --shell-max: 100%;
       --tabbar-h: 64px;
       --touch-min: 44px;
       --hlm-row-stripe-a: #ffffff;

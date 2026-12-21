@@ -2,6 +2,7 @@ import { apiRequest, type PageData } from '@/shared/api/http';
 
 export type MasterItemVm = {
   id: string;
+  productCode?: string | null;
   name: string;
   searchNames?: string | null;
   categoryId?: string | null;
@@ -51,6 +52,7 @@ export type UploadedMedia = {
 type MasterItemDto = {
   id?: string;
   masterItemId?: string;
+  productCode?: string | null;
   categoryId?: string | null;
   unitId?: string | null;
   name: string;
@@ -95,6 +97,7 @@ function mapMaster(i: MasterItemDto): MasterItemVm {
   const raw = i as MasterItemDto & { hsn_code?: string; gst_percent?: number; cess_percent?: number };
   return {
     id: i.id ?? i.masterItemId ?? '',
+    productCode: i.productCode?.trim() || null,
     name: i.name,
     searchNames: i.searchNames?.trim() || null,
     categoryId: i.categoryId ?? null,

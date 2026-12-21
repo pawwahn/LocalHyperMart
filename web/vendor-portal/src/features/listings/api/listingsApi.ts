@@ -6,6 +6,7 @@ const API_BASE = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 export type ListingDto = {
   listingId: string;
   masterItemId: string;
+  productCode?: string | null;
   categoryId?: string;
   category?: string;
   name: string;
@@ -33,6 +34,7 @@ export type ListingDto = {
 
 export type MasterItemDto = {
   masterItemId: string;
+  productCode?: string | null;
   categoryId?: string;
   name: string;
   searchNames?: string | null;
@@ -52,6 +54,7 @@ export type CategoryDto = {
 export type ListingView = {
   id: string;
   masterItemId: string;
+  productCode: string;
   categoryId: string;
   category: string;
   name: string;
@@ -75,6 +78,7 @@ export type ListingView = {
 
 export type MasterItemView = {
   id: string;
+  productCode: string;
   categoryId: string;
   category: string;
   name: string;
@@ -127,6 +131,7 @@ export function toListingView(dto: ListingDto): ListingView {
   return {
     id: dto.listingId,
     masterItemId: dto.masterItemId,
+    productCode: dto.productCode?.trim() || '',
     categoryId: dto.categoryId ?? '',
     category: dto.category ?? '',
     name: dto.name,
@@ -157,16 +162,21 @@ export function enrichListingsWithCategory(
 ): ListingView[] {
   const byMaster = new Map(masters.map((m) => [m.id, m]));
   return listings.map((listing) => {
-    if (listing.category) return listing;
     const master = byMaster.get(listing.masterItemId);
     if (!master) return listing;
-    return { ...listing, categoryId: master.categoryId, category: master.category };
+    return {
+      ...listing,
+      categoryId: listing.categoryId || master.categoryId,
+      category: listing.category || master.category,
+      productCode: listing.productCode || master.productCode,
+    };
   });
 }
 
 export function toMasterItemView(dto: MasterItemDto): MasterItemView {
   return {
     id: dto.masterItemId,
+    productCode: dto.productCode?.trim() || '',
     categoryId: dto.categoryId ?? '',
     category: dto.category ?? 'Other',
     name: dto.name,
@@ -264,27 +274,85 @@ export async function fetchCategories(token: string): Promise<CategoryView[]> {
   return (data.items ?? []).map((c) => ({ id: c.id, name: c.name }));
 }
 
+export type MasterItemPageQuery = {
+  page: number;
+  size: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
+  categoryId?: string;
+  q?: string;
+  hasImages?: boolean;
+};
+
+export type MasterItemPage = {
+  items: MasterItemView[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export function listingToMasterItemView(listing: ListingView): MasterItemView {
+  const parsedMrp = listing.vendorMrp.trim() ? Number(listing.vendorMrp) : Number.NaN;
+  const mrp = Number.isFinite(parsedMrp) ? parsedMrp : null;
+  return {
+    id: listing.masterItemId,
+    productCode: listing.productCode,
+    categoryId: listing.categoryId,
+    category: listing.category,
+    name: listing.name,
+    searchNames: listing.searchNames,
+    unit: listing.unit,
+    mrp,
+    mrpLabel: listing.mrpLabel,
+    barcode: '',
+    imageUrl: listing.imageUrls[0] ?? listing.masterImageUrls[0] ?? null,
+  };
+}
+
+export async function fetchMasterItemsPage(
+  token: string,
+  query: MasterItemPageQuery,
+): Promise<MasterItemPage> {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    size: String(query.size),
+    sort: query.sort ?? 'name',
+    dir: query.dir ?? 'asc',
+  });
+  if (query.categoryId) params.set('categoryId', query.categoryId);
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.hasImages != null) params.set('hasImages', String(query.hasImages));
+  const data = await apiRequest<PageData<MasterItemDto>>(
+    `/api/v1/catalog/master-items?${params}`,
+    { token },
+  );
+  return {
+    items: (data.items ?? []).map(toMasterItemView),
+    page: data.page ?? query.page,
+    size: data.size ?? query.size,
+    totalElements: data.totalElements ?? 0,
+    totalPages: Math.max(1, data.totalPages ?? 1),
+  };
+}
+
 export async function fetchMasterItems(token: string, categoryId?: string): Promise<MasterItemView[]> {
   const pageSize = 200;
   const all: MasterItemView[] = [];
   let page = 0;
   let totalPages = 1;
   while (page < totalPages) {
-    const params = new URLSearchParams({
-      page: String(page),
-      size: String(pageSize),
+    const data = await fetchMasterItemsPage(token, {
+      page,
+      size: pageSize,
       sort: 'name',
       dir: 'asc',
+      categoryId,
     });
-    if (categoryId) params.set('categoryId', categoryId);
-    const data = await apiRequest<PageData<MasterItemDto>>(
-      `/api/v1/catalog/master-items?${params}`,
-      { token },
-    );
-    all.push(...(data.items ?? []).map(toMasterItemView));
-    totalPages = Math.max(1, data.totalPages ?? 1);
+    all.push(...data.items);
+    totalPages = data.totalPages;
     page += 1;
-    if ((data.items ?? []).length === 0) break;
+    if (data.items.length === 0) break;
   }
   return all;
 }
@@ -336,6 +404,18 @@ export async function bulkPublishListings(
     },
   });
   return (data ?? []).map(toListingView);
+}
+
+export async function deleteListing(
+  token: string,
+  vendorId: string,
+  listingId: string,
+): Promise<void> {
+  await apiRequest<{ deleted: boolean }>(`/api/v1/catalog/vendors/me/listings/${listingId}`, {
+    method: 'DELETE',
+    token,
+    vendorId,
+  });
 }
 
 export async function updateListingActive(

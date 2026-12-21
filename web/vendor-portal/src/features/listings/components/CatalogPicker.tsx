@@ -1,5 +1,5 @@
 import { formatSearchNamesForUi } from '@hlm-catalog';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Button, Card, ConfirmDialog } from '@/shared/ui';
 import type { CategoryView, DraftPricing, ListingView, MasterItemView } from '../api/listingsApi';
 import type { PublishFailure, PublishResult } from '../hooks/useVendorListings';
@@ -11,7 +11,6 @@ import {
   PAGE_SIZES,
   compareNumber,
   compareText,
-  pageWindow,
   parseSortNumber,
   toggleSort,
   type SortState,
@@ -40,6 +39,12 @@ type Props = {
   selectedCount: number;
   adminTotal: number;
   inMyListing: number;
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  loading?: boolean;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   onToggle: (masterItemId: string, checked: boolean) => void;
   onDraftChange: (masterItemId: string, patch: Partial<DraftPricing>) => void;
   onPublish: () => Promise<PublishResult>;
@@ -89,6 +94,12 @@ export function CatalogPicker({
   selectedCount,
   adminTotal,
   inMyListing,
+  page,
+  pageSize,
+  totalItems,
+  loading = false,
+  onPageChange,
+  onPageSizeChange,
   onToggle,
   onDraftChange,
   onPublish,
@@ -100,8 +111,6 @@ export function CatalogPicker({
   onExcelError,
   onExcelUploadStart,
 }: Props) {
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
   const [sort, setSort] = useState<SortState<CatalogSortKey>>({ key: 'name', dir: 'asc' });
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
   const [publishSuccessCount, setPublishSuccessCount] = useState<number | null>(null);
@@ -123,7 +132,7 @@ export function CatalogPicker({
     setRefreshing(true);
     try {
       await onRefresh();
-      setPage(0);
+      onPageChange(0);
     } finally {
       setRefreshing(false);
       setPublishSuccessCount(null);
@@ -158,10 +167,6 @@ export function CatalogPicker({
         : publishSuccessCount === 1
           ? '1 product is now in your town listing. Check My listings to review or hide it.'
           : `${publishSuccessCount} products are now in your town listing. Check My listings to review or hide them.`;
-
-  useEffect(() => {
-    setPage(0);
-  }, [categoryId, query, statusFilter, imageFilter, pageSize, sort]);
 
   const sortedItems = useMemo(() => {
     const rows = [...items];
@@ -207,10 +212,20 @@ export function CatalogPicker({
     return rows;
   }, [items, sort, drafts, listedByMaster]);
 
-  const { total, totalPages, safePage, from, to, pageItems } = useMemo(
-    () => pageWindow(sortedItems, page, pageSize),
-    [sortedItems, page, pageSize],
-  );
+  const { total, totalPages, safePage, from, to, pageItems } = useMemo(() => {
+    const pagerTotal = totalItems;
+    const pages = Math.max(1, Math.ceil(pagerTotal / pageSize) || 1);
+    const current = Math.min(Math.max(0, page), pages - 1);
+    const start = pagerTotal === 0 ? 0 : current * pageSize;
+    return {
+      total: pagerTotal,
+      totalPages: pages,
+      safePage: current,
+      from: pagerTotal === 0 || sortedItems.length === 0 ? 0 : start + 1,
+      to: pagerTotal === 0 ? 0 : Math.min(start + sortedItems.length, pagerTotal),
+      pageItems: sortedItems,
+    };
+  }, [sortedItems, page, pageSize, totalItems]);
 
   const pageSelectedCount = pageItems.filter((item) => selected[item.id]).length;
   const allPageSelected = pageItems.length > 0 && pageSelectedCount === pageItems.length;
@@ -254,7 +269,7 @@ export function CatalogPicker({
           style={styles.search}
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Search name, other names, category…"
+          placeholder="Search name, product ID, other names, category…"
           aria-label="Search admin catalog"
         />
         <select
@@ -297,7 +312,7 @@ export function CatalogPicker({
         <select
           style={styles.select}
           value={pageSize}
-          onChange={(e) => setPageSize(Number(e.target.value))}
+          onChange={(e) => onPageSizeChange(Number(e.target.value))}
           aria-label="Rows per page"
         >
           {PAGE_SIZES.map((size) => (
@@ -308,7 +323,9 @@ export function CatalogPicker({
         </select>
       </div>
 
-      {items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <p style={styles.empty}>Loading products…</p>
+      ) : items.length === 0 ? (
         <p style={styles.empty}>No products match your search or filters.</p>
       ) : (
         <TableScrollShell label="Admin catalog table" maxHeight="min(68vh, 720px)">
@@ -330,6 +347,7 @@ export function CatalogPicker({
                   onSort={onSort}
                   style={styles.thProduct}
                 />
+                <th style={styles.th}>ID</th>
                 <SortableTh label="Unit" column="unit" sort={sort} onSort={onSort} style={styles.th} />
                 <SortableTh label="Status" column="status" sort={sort} onSort={onSort} style={styles.th} />
                 <SortableTh
@@ -398,6 +416,9 @@ export function CatalogPicker({
                           {rowError ? <span style={styles.inlineError}>{rowError}</span> : null}
                         </div>
                       </div>
+                    </td>
+                    <td style={{ ...styles.productId, ...cellBg }} title={item.productCode || item.id}>
+                      {item.productCode || item.id}
                     </td>
                     <td style={{ ...styles.tdMuted, ...cellBg }}>{item.unit}</td>
                     <td style={{ ...styles.td, ...cellBg }}>
@@ -507,7 +528,7 @@ export function CatalogPicker({
           page={safePage}
           totalPages={totalPages}
           selectedLabel={`${selectedCount} selected`}
-          onPageChange={setPage}
+          onPageChange={onPageChange}
         />
       ) : null}
     </Card>
@@ -567,7 +588,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: 'flex-start',
   },
   title: { margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.1rem', fontWeight: 800 },
-  hint: { margin: '0.2rem 0 0', color: 'var(--text-muted)', fontSize: '0.85rem', maxWidth: 560 },
+  hint: { margin: '0.2rem 0 0', color: 'var(--text-muted)', fontSize: '0.85rem' },
   toolbar: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
@@ -617,8 +638,7 @@ const styles: Record<string, CSSProperties> = {
     background: 'var(--bg-muted)',
     backgroundClip: 'padding-box',
     zIndex: 6,
-    minWidth: 160,
-    maxWidth: 200,
+    minWidth: 220,
     boxShadow: '4px 0 8px -4px rgba(15, 23, 42, 0.18)',
   },
   th: {
@@ -666,8 +686,7 @@ const styles: Record<string, CSSProperties> = {
     padding: '0.4rem 0.5rem',
     borderBottom: '1px solid var(--border)',
     verticalAlign: 'middle',
-    minWidth: 160,
-    maxWidth: 200,
+    minWidth: 220,
     height: 52,
     boxSizing: 'border-box',
     boxShadow: '4px 0 8px -4px rgba(15, 23, 42, 0.18)',
@@ -712,7 +731,6 @@ const styles: Record<string, CSSProperties> = {
     alignItems: 'center',
     gap: '0.45rem',
     minWidth: 0,
-    maxWidth: 220,
   },
   productText: {
     display: 'grid',
@@ -746,6 +764,19 @@ const styles: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
+  },
+  productId: {
+    padding: '0.4rem 0.5rem',
+    borderBottom: '1px solid var(--border)',
+    verticalAlign: 'middle',
+    whiteSpace: 'nowrap',
+    color: 'var(--text)',
+    fontSize: '0.72rem',
+    lineHeight: 1.2,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    userSelect: 'text',
+    height: 52,
+    boxSizing: 'border-box',
   },
   sub: {
     color: 'var(--text-muted)',

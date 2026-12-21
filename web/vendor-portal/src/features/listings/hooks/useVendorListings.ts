@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
+import { pageWindow } from '@/shared/table';
 import {
   bulkPublishListings,
+  deleteListing,
   enrichListingsWithCategory,
   emptyDraft,
   fetchCategories,
-  fetchMasterItems,
+  fetchMasterItemsPage,
   fetchMyListings,
+  listingToMasterItemView,
   parseDraftPricing,
   setListingImages,
   updateListingActive,
@@ -21,13 +24,16 @@ import {
   type UploadedMedia,
 } from '../api/listingsApi';
 
+type CatalogStatusFilter = 'all' | 'not_listed' | 'live' | 'hidden';
+type CatalogImageFilter = 'all' | 'with' | 'without';
+
 type ListingsCache = {
   vendorId: string;
   listings: ListingView[];
   categories: CategoryView[];
-  masterItems: MasterItemView[];
   drafts: Record<string, DraftPricing>;
   selected: Record<string, boolean>;
+  adminTotal: number;
 };
 
 export type PublishFailure = { masterItemId: string; name: string; message: string };
@@ -61,21 +67,56 @@ function cacheFor(vendorId: string): ListingsCache | null {
   return listingsCache;
 }
 
+function listingMatchesCatalogFilters(
+  listing: ListingView,
+  categoryId: string,
+  query: string,
+  imageFilter: CatalogImageFilter,
+): boolean {
+  if (categoryId !== 'all' && listing.categoryId !== categoryId && listing.category !== categoryId) {
+    return false;
+  }
+  const hasImage = listing.imageUrls.length > 0 || listing.masterImageUrls.length > 0;
+  if (imageFilter === 'with' && !hasImage) return false;
+  if (imageFilter === 'without' && hasImage) return false;
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    listing.name.toLowerCase().includes(q) ||
+    listing.searchNames.toLowerCase().includes(q) ||
+    listing.category.toLowerCase().includes(q) ||
+    listing.unit.toLowerCase().includes(q) ||
+    listing.masterItemId.toLowerCase().includes(q) ||
+    listing.productCode.toLowerCase().includes(q)
+  );
+}
+
+function rememberMasters(store: Map<string, MasterItemView>, items: MasterItemView[]) {
+  for (const item of items) store.set(item.id, item);
+}
+
 export function useVendorListings() {
   const { session } = useAuth();
   const cached = session ? cacheFor(session.vendorId) : null;
   const [listings, setListings] = useState<ListingView[]>(cached?.listings ?? []);
   const [categories, setCategories] = useState<CategoryView[]>(cached?.categories ?? []);
-  const [masterItems, setMasterItems] = useState<MasterItemView[]>(cached?.masterItems ?? []);
+  const [masterItems, setMasterItems] = useState<MasterItemView[]>([]);
+  const [adminTotal, setAdminTotal] = useState(cached?.adminTotal ?? 0);
+  const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogPage, setCatalogPage] = useState(0);
+  const [catalogPageSize, setCatalogPageSize] = useState(25);
   const [categoryId, setCategoryId] = useState<string>('all');
   const [catalogQuery, setCatalogQuery] = useState('');
-  const [catalogStatus, setCatalogStatus] = useState<'all' | 'not_listed' | 'live' | 'hidden'>('all');
-  const [catalogImageFilter, setCatalogImageFilter] = useState<'all' | 'with' | 'without'>('all');
+  const [debouncedCatalogQuery, setDebouncedCatalogQuery] = useState('');
+  const [catalogStatus, setCatalogStatus] = useState<CatalogStatusFilter>('all');
+  const [catalogImageFilter, setCatalogImageFilter] = useState<CatalogImageFilter>('all');
   const [listingQuery, setListingQuery] = useState('');
   const [listingStatus, setListingStatus] = useState<'live' | 'hidden'>('live');
   const [selected, setSelected] = useState<Record<string, boolean>>(cached?.selected ?? {});
   const [drafts, setDrafts] = useState<Record<string, DraftPricing>>(cached?.drafts ?? {});
   const [loading, setLoading] = useState(!cached);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [listingsReady, setListingsReady] = useState(Boolean(cached));
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +127,8 @@ export function useVendorListings() {
     drafts: Record<string, DraftPricing>;
     errors: Record<string, string>;
   } | null>(null);
+  const mastersByIdRef = useRef(new Map<string, MasterItemView>());
+  const catalogRequestRef = useRef(0);
 
   const reload = useCallback(async () => {
     if (!session) return;
@@ -93,24 +136,27 @@ export function useVendorListings() {
     if (!soft) setLoading(true);
     setError(null);
     try {
-      // Master items + my listings are required. Categories are optional (derive from items if API fails).
-      const [listResult, mastersResult, catsResult] = await Promise.allSettled([
+      // Listings and categories are enough to open the page. Catalog rows load one page at a time.
+      const [listResult, catsResult, countResult] = await Promise.allSettled([
         fetchMyListings(session.accessToken, session.vendorId),
-        fetchMasterItems(session.accessToken),
         fetchCategories(session.accessToken),
+        fetchMasterItemsPage(session.accessToken, { page: 0, size: 1 }),
       ]);
 
       if (listResult.status === 'rejected') {
         throw listResult.reason;
       }
-      if (mastersResult.status === 'rejected') {
-        throw mastersResult.reason;
-      }
 
-      const masters = mastersResult.value;
-      const list = enrichListingsWithCategory(listResult.value, masters);
+      const list = enrichListingsWithCategory(listResult.value, []);
       setListings(list);
-      setMasterItems(masters);
+
+      const nextAdminTotal =
+        countResult.status === 'fulfilled'
+          ? countResult.value.totalElements
+          : (cacheFor(session.vendorId)?.adminTotal ?? 0);
+      if (countResult.status === 'fulfilled') {
+        setAdminTotal(nextAdminTotal);
+      }
 
       let nextCategories: CategoryView[];
       if (catsResult.status === 'fulfilled' && catsResult.value.length > 0) {
@@ -118,42 +164,38 @@ export function useVendorListings() {
         setCategories(nextCategories);
       } else {
         const derived = new Map<string, CategoryView>();
-        for (const item of masters) {
-          const key = item.categoryId || item.category || 'other';
+        for (const listing of list) {
+          const key = listing.categoryId || listing.category || 'other';
           if (!derived.has(key)) {
-            derived.set(key, { id: key, name: item.category || 'Other' });
+            derived.set(key, { id: key, name: listing.category || 'Other' });
           }
         }
         nextCategories = [...derived.values()].sort((a, b) => a.name.localeCompare(b.name));
         setCategories(nextCategories);
       }
 
-      const nextDrafts: Record<string, DraftPricing> = {};
-      const nextSelected: Record<string, boolean> = {};
-      for (const master of masters) {
-        const existing = list.find((l) => l.masterItemId === master.id);
-        if (existing) {
-          nextSelected[master.id] = existing.active;
-          nextDrafts[master.id] = {
-            vendorMrp: existing.vendorMrp,
-            price: existing.price,
-            discountPrice: existing.discountPrice,
-            vendorNote: existing.note,
-            searchNames: existing.searchNames,
-          };
-        } else {
-          nextDrafts[master.id] = emptyDraft(master.mrp);
-        }
+      const nextDrafts: Record<string, DraftPricing> = { ...(cacheFor(session.vendorId)?.drafts ?? {}) };
+      const nextSelected: Record<string, boolean> = { ...(cacheFor(session.vendorId)?.selected ?? {}) };
+      for (const existing of list) {
+        nextSelected[existing.masterItemId] = existing.active;
+        nextDrafts[existing.masterItemId] = {
+          vendorMrp: existing.vendorMrp,
+          price: existing.price,
+          discountPrice: existing.discountPrice,
+          vendorNote: existing.note,
+          searchNames: existing.searchNames,
+        };
       }
       setDrafts(nextDrafts);
       setSelected(nextSelected);
+      setListingsReady(true);
       listingsCache = {
         vendorId: session.vendorId,
         listings: list,
         categories: nextCategories,
-        masterItems: masters,
         drafts: nextDrafts,
         selected: nextSelected,
+        adminTotal: nextAdminTotal,
       };
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Failed to load catalog');
@@ -185,29 +227,111 @@ export function useVendorListings() {
     return map;
   }, [listings]);
 
-  const visibleItems = useMemo(() => {
-    const q = catalogQuery.trim().toLowerCase();
-    return masterItems.filter((item) => {
-      if (categoryId !== 'all' && item.categoryId !== categoryId && item.category !== categoryId) {
-        return false;
+  const visibleItems = masterItems;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedCatalogQuery(catalogQuery), 250);
+    return () => window.clearTimeout(timer);
+  }, [catalogQuery]);
+
+  useEffect(() => {
+    setCatalogPage(0);
+  }, [categoryId, debouncedCatalogQuery, catalogStatus, catalogImageFilter, catalogPageSize]);
+
+  useEffect(() => {
+    if (!session || !listingsReady) return;
+    const requestId = ++catalogRequestRef.current;
+    const listedIds = new Set(listings.map((listing) => listing.masterItemId));
+    const listedMatches = listings.filter((listing) =>
+      listingMatchesCatalogFilters(listing, categoryId, debouncedCatalogQuery, catalogImageFilter),
+    );
+    const categoryFilter =
+      categoryId !== 'all' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId)
+        ? categoryId
+        : undefined;
+    const hasImages =
+      catalogImageFilter === 'with' ? true : catalogImageFilter === 'without' ? false : undefined;
+
+    setCatalogLoading(true);
+    void (async () => {
+      try {
+        let nextItems: MasterItemView[] = [];
+        let nextTotal = 0;
+
+        if (catalogStatus === 'live' || catalogStatus === 'hidden') {
+          const filtered = listedMatches
+            .filter((listing) => (catalogStatus === 'live' ? listing.active : !listing.active))
+            .map(listingToMasterItemView)
+            .sort((a, b) => a.name.localeCompare(b.name));
+          const windowed = pageWindow(filtered, catalogPage, catalogPageSize);
+          nextItems = windowed.pageItems;
+          nextTotal = windowed.total;
+          if (windowed.safePage !== catalogPage) setCatalogPage(windowed.safePage);
+        } else {
+          const page = await fetchMasterItemsPage(session.accessToken, {
+            page: catalogPage,
+            size: catalogPageSize,
+            sort: 'name',
+            dir: 'asc',
+            categoryId: categoryFilter,
+            q: debouncedCatalogQuery,
+            hasImages,
+          });
+          nextItems =
+            catalogStatus === 'not_listed'
+              ? page.items.filter((item) => !listedIds.has(item.id))
+              : page.items;
+          nextTotal =
+            catalogStatus === 'not_listed'
+              ? Math.max(0, page.totalElements - listedMatches.length)
+              : page.totalElements;
+        }
+
+        if (requestId !== catalogRequestRef.current) return;
+        rememberMasters(mastersByIdRef.current, nextItems);
+        setMasterItems(nextItems);
+        setCatalogTotal(nextTotal);
+        setDrafts((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const item of nextItems) {
+            if (next[item.id]) continue;
+            const existing = listedIds.has(item.id)
+              ? listings.find((listing) => listing.masterItemId === item.id)
+              : undefined;
+            next[item.id] = existing
+              ? {
+                  vendorMrp: existing.vendorMrp,
+                  price: existing.price,
+                  discountPrice: existing.discountPrice,
+                  vendorNote: existing.note,
+                  searchNames: existing.searchNames,
+                }
+              : emptyDraft(item.mrp);
+            changed = true;
+          }
+          return changed ? next : prev;
+        });
+      } catch (err) {
+        if (requestId !== catalogRequestRef.current) return;
+        setError(err instanceof ApiError || err instanceof Error ? err.message : 'Failed to load catalog');
+        setMasterItems([]);
+        setCatalogTotal(0);
+      } finally {
+        if (requestId === catalogRequestRef.current) setCatalogLoading(false);
       }
-      const existing = listedByMaster.get(item.id);
-      if (catalogStatus === 'not_listed' && existing) return false;
-      if (catalogStatus === 'live' && !existing?.active) return false;
-      if (catalogStatus === 'hidden' && !(existing && !existing.active)) return false;
-      const hasImage = Boolean(item.imageUrl?.trim());
-      if (catalogImageFilter === 'with' && !hasImage) return false;
-      if (catalogImageFilter === 'without' && hasImage) return false;
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.searchNames.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q) ||
-        item.unit.toLowerCase().includes(q) ||
-        (existing?.searchNames.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [masterItems, categoryId, catalogQuery, catalogStatus, catalogImageFilter, listedByMaster]);
+    })();
+  }, [
+    session,
+    listingsReady,
+    listings,
+    categoryId,
+    debouncedCatalogQuery,
+    catalogStatus,
+    catalogImageFilter,
+    catalogPage,
+    catalogPageSize,
+  ]);
 
   const visibleListings = useMemo(() => {
     const q = listingQuery.trim().toLowerCase();
@@ -220,7 +344,8 @@ export function useVendorListings() {
         listing.category.toLowerCase().includes(q) ||
         listing.unit.toLowerCase().includes(q) ||
         listing.note.toLowerCase().includes(q) ||
-        listing.searchNames.toLowerCase().includes(q)
+        listing.searchNames.toLowerCase().includes(q) ||
+        listing.masterItemId.toLowerCase().includes(q)
       );
     });
   }, [listings, listingQuery, listingStatus]);
@@ -231,13 +356,16 @@ export function useVendorListings() {
   );
 
   const catalogStats = useMemo(() => {
-    const adminTotal = masterItems.length;
     const inMyListing = listings.length;
     const live = listings.filter((l) => l.active).length;
     const hidden = inMyListing - live;
     const notListed = Math.max(0, adminTotal - inMyListing);
     return { adminTotal, inMyListing, live, hidden, notListed };
-  }, [masterItems, listings]);
+  }, [adminTotal, listings]);
+
+  function masterById(masterItemId: string): MasterItemView | undefined {
+    return mastersByIdRef.current.get(masterItemId) ?? masterItems.find((m) => m.id === masterItemId);
+  }
 
   function toggleItem(masterItemId: string, checked: boolean) {
     setSelected((prev) => ({ ...prev, [masterItemId]: checked }));
@@ -249,7 +377,7 @@ export function useVendorListings() {
     });
     setDrafts((prev) => {
       if (prev[masterItemId]) return prev;
-      const master = masterItems.find((m) => m.id === masterItemId);
+      const master = masterById(masterItemId);
       return { ...prev, [masterItemId]: emptyDraft(master?.mrp) };
     });
   }
@@ -294,8 +422,8 @@ export function useVendorListings() {
     }> = [];
 
     for (const masterItemId of ids) {
-      const master = masterItems.find((m) => m.id === masterItemId);
-      const productName = master?.name ?? 'Product';
+      const master = masterById(masterItemId);
+      const productName = master?.name ?? listedByMaster.get(masterItemId)?.name ?? 'Product';
       try {
         const draft = drafts[masterItemId] ?? emptyDraft(master?.mrp);
         const pricing = parseDraftPricing(draft, productName);
@@ -363,13 +491,13 @@ export function useVendorListings() {
         ok: true,
         count: payload.length,
         failed: failedIds.length,
-        failures: publishFailureRows(masterItems, nextRowErrors),
+        failures: publishFailureRows([...mastersByIdRef.current.values()], nextRowErrors),
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not publish listings';
       setError(message);
       // Backend may return "Rice: …" — attach to matching product row when possible.
-      const matched = masterItems.find((m) => message.startsWith(`${m.name}:`));
+      const matched = [...mastersByIdRef.current.values()].find((m) => message.startsWith(`${m.name}:`));
       setRowErrors({
         ...nextRowErrors,
         ...(matched ? { [matched.id]: message } : {}),
@@ -465,6 +593,42 @@ export function useVendorListings() {
 
   async function showSelectedListings(listingIds: string[]) {
     await setSelectedListingsActive(listingIds, true);
+  }
+
+  async function deleteOwnListing(listing: ListingView) {
+    if (!session) return;
+    setActionId(listing.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await deleteListing(session.accessToken, session.vendorId, listing.id);
+      setListings((prev) => {
+        const next = prev.filter((row) => row.id !== listing.id);
+        if (listingsCache?.vendorId === session.vendorId) {
+          const nextSelected = { ...listingsCache.selected };
+          const nextDrafts = { ...listingsCache.drafts };
+          delete nextSelected[listing.masterItemId];
+          delete nextDrafts[listing.masterItemId];
+          listingsCache = {
+            ...listingsCache,
+            listings: next,
+            selected: nextSelected,
+            drafts: nextDrafts,
+          };
+        }
+        return next;
+      });
+      const code = listing.productCode?.trim();
+      setNotice(
+        code
+          ? `Deleted “${listing.name}” (${code}) from your shop.`
+          : `Deleted “${listing.name}” from your shop.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete listing');
+    } finally {
+      setActionId(null);
+    }
   }
 
   async function toggleActive(listing: ListingView) {
@@ -718,6 +882,12 @@ export function useVendorListings() {
     setCatalogStatus,
     catalogImageFilter,
     setCatalogImageFilter,
+    catalogPage,
+    setCatalogPage,
+    catalogPageSize,
+    setCatalogPageSize,
+    catalogTotal,
+    catalogLoading,
     listingQuery,
     setListingQuery,
     listingStatus,
@@ -739,6 +909,7 @@ export function useVendorListings() {
     publishSelected,
     acknowledgePublish,
     toggleActive,
+    deleteOwnListing,
     toggleListingOutOfStock,
     hideSelectedListings,
     showSelectedListings,

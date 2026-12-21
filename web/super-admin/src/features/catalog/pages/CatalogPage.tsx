@@ -35,6 +35,7 @@ import {
   type UploadedMedia,
 } from '../api/catalogApi';
 import { CategoryTownVisibilityDialog } from '../components/CategoryTownVisibilityDialog';
+import { CategoryItemsDialog } from '../components/CategoryItemsDialog';
 
 const PAGE_SIZE = 25;
 const CAT_PAGE_SIZE = 15;
@@ -234,6 +235,8 @@ export function CatalogPage() {
   const [catPage, setCatPage] = useState(0);
   const [imageItemId, setImageItemId] = useState<string | null>(null);
   const [imageCategoryId, setImageCategoryId] = useState<string | null>(null);
+  const [addItemOpen, setAddItemOpen] = useState(false);
+  const [itemsCategory, setItemsCategory] = useState<CategoryVm | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [pendingImageSlot, setPendingImageSlot] = useState<number | null>(null);
 
@@ -457,6 +460,7 @@ export function CatalogPage() {
       setItemBarcode('');
       setItemGst('18');
       setItemCess('0');
+      setAddItemOpen(false);
       setPage(0);
       void loadLookups();
       setLoading(true);
@@ -539,6 +543,11 @@ export function CatalogPage() {
     }
   }
 
+  function itemDeleteLabel(item: MasterItemVm) {
+    const code = item.productCode?.trim() || item.id;
+    return `“${item.name}” (${code})`;
+  }
+
   async function onConfirmDeleteItem() {
     if (!pendingItemDelete || !token) return;
     setBusy(true);
@@ -546,7 +555,7 @@ export function CatalogPage() {
     try {
       await deleteMasterItem(token, pendingItemDelete.id);
       setHistoryRefresh((n) => n + 1);
-      setNotice(`Item “${pendingItemDelete.name}” deleted`);
+      setNotice(`Item ${itemDeleteLabel(pendingItemDelete)} deleted`);
       if (imageItemId === pendingItemDelete.id) setImageItemId(null);
       setPendingItemDelete(null);
       setItemDeleteAlert(null);
@@ -897,6 +906,15 @@ export function CatalogPage() {
     return () => document.removeEventListener('keydown', onKey);
   }, [imageCategoryId]);
 
+  useEffect(() => {
+    if (!addItemOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !busy) setAddItemOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [addItemOpen, busy]);
+
   return (
     <PortalShell
       title="Master catalog"
@@ -955,131 +973,27 @@ export function CatalogPage() {
 
       {tab === 'items' ? (
         <div style={styles.itemsPage}>
-          <section style={styles.sectionCard} aria-labelledby="catalog-add-item-heading">
-            <div style={styles.addStripHead}>
-              <h2 id="catalog-add-item-heading" style={styles.addTitle}>Add item</h2>
-              <span style={styles.addHintInline}>
-                HSN required (4–8 digits) · GST-inclusive MRP usual
-              </span>
-            </div>
-            <form style={styles.addForm} onSubmit={(e) => void onCreateItem(e)}>
-              <div style={styles.addRowPrimary}>
-                <TextField
-                  label="Name"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  placeholder="e.g. Tomato"
-                />
-                <TextField
-                  label="Other names"
-                  value={itemSearchNames}
-                  onChange={(e) => setItemSearchNames(e.target.value)}
-                  placeholder="tamatar, tomato local"
-                />
-                <SearchSelect
-                  compact
-                  label="Category"
-                  noun="categories"
-                  value={itemCategoryId}
-                  options={categoryOptions}
-                  onChange={setItemCategoryId}
-                  placeholder="Category"
-                />
-                <SearchSelect
-                  compact
-                  label="Unit"
-                  noun="units"
-                  value={itemUnitId}
-                  options={unitOptions}
-                  onChange={setItemUnitId}
-                  placeholder="Unit"
-                />
-                <TextField
-                  label="MRP"
-                  value={itemMrp}
-                  onChange={(e) => setItemMrp(e.target.value)}
-                  inputMode="decimal"
-                  placeholder="Opt."
-                />
-                <TextField
-                  label="HSN"
-                  value={itemHsn}
-                  onChange={(e) => setItemHsn(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                  inputMode="numeric"
-                  placeholder="4–8 digits"
-                />
-                <TextField
-                  label="Barcode"
-                  value={itemBarcode}
-                  onChange={(e) => setItemBarcode(e.target.value.replace(/\D/g, '').slice(0, 14))}
-                  inputMode="numeric"
-                  placeholder="Optional"
-                />
-              </div>
-              <div style={styles.addRowSecondary}>
-                <label style={styles.fieldMini}>
-                  GST %
-                  <select
-                    style={styles.miniSelectCompact}
-                    value={itemGst}
-                    onChange={(e) => setItemGst(e.target.value)}
-                  >
-                    {GST_SLAB_OPTIONS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}%
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <TextField
-                  label="Cess %"
-                  value={itemCess}
-                  onChange={(e) => setItemCess(e.target.value)}
-                  inputMode="decimal"
-                  placeholder="0"
-                />
-                <TextField
-                  label="Origin"
-                  value={itemOrigin}
-                  onChange={(e) => setItemOrigin(e.target.value.toUpperCase().slice(0, 2))}
-                  placeholder="IN"
-                />
-                <label style={styles.checkMini}>
-                  <input
-                    type="checkbox"
-                    checked={itemTaxIncl}
-                    onChange={(e) => setItemTaxIncl(e.target.checked)}
-                  />
-                  Incl. GST
-                </label>
-                <div style={styles.addCreateWrap}>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={busy || !itemName.trim() || !itemCategoryId || !itemUnitId}
-                  >
-                    Create
-                  </Button>
-                </div>
-              </div>
-              {!itemHsn.trim() || isValidHsn(itemHsn) ? null : (
-                <p style={styles.fieldError}>HSN must be 4–8 digits.</p>
-              )}
-              {!itemBarcode.trim() || isValidBarcode(itemBarcode) ? null : (
-                <p style={styles.fieldError}>Barcode must be 4–14 digits.</p>
-              )}
-            </form>
-          </section>
-
           <section style={styles.listSection} aria-labelledby="catalog-master-items-heading">
           <div style={styles.toolbar}>
             <div style={styles.toolbarTop}>
-              <h2 id="catalog-master-items-heading" style={styles.h2}>
-                Master items
-                <span style={styles.countInline}>
-                  {loading ? 'Loading…' : `${totalElements}`}
-                </span>
-              </h2>
+              <div style={styles.toolbarLead}>
+                <h2 id="catalog-master-items-heading" style={styles.h2}>
+                  Master items
+                  <span style={styles.countInline}>
+                    {loading ? 'Loading…' : `${totalElements}`}
+                  </span>
+                </h2>
+                <button
+                  type="button"
+                  style={styles.editLink}
+                  onClick={() => {
+                    setError(null);
+                    setAddItemOpen(true);
+                  }}
+                >
+                  Add item
+                </button>
+              </div>
                 <label style={styles.sortInline}>
                   Sort
                   <select
@@ -1113,7 +1027,7 @@ export function CatalogPage() {
                     style={styles.searchInput}
                     value={qDraft}
                     onChange={(e) => setQDraft(e.target.value)}
-                    placeholder="Search name, other names, or barcode"
+                    placeholder="Search name, other names, barcode, or product ID"
                     aria-label="Search master items"
                   />
                 </label>
@@ -1189,6 +1103,7 @@ export function CatalogPage() {
                       dir={itemDir}
                       onSort={toggleItemSort}
                     />
+                    <th style={styles.th}>ID</th>
                     <SortTh
                       label="Category"
                       column="category"
@@ -1220,7 +1135,7 @@ export function CatalogPage() {
                 <tbody>
                   {items.length === 0 && !loading ? (
                     <tr>
-                      <td colSpan={8} style={styles.empty}>
+                      <td colSpan={9} style={styles.empty}>
                         No master items match.
                       </td>
                     </tr>
@@ -1250,6 +1165,9 @@ export function CatalogPage() {
                               ) : null}
                             </span>
                           </div>
+                        </td>
+                        <td style={styles.productId} title={item.productCode || item.id}>
+                          {item.productCode || item.id}
                         </td>
                         <td style={styles.tdMuted}>{item.categoryName ?? '—'}</td>
                         <td style={styles.tdMuted}>{item.unitName ?? '—'}</td>
@@ -1465,7 +1383,14 @@ export function CatalogPage() {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {c.itemCount ?? 0}
+                        <button
+                          type="button"
+                          style={styles.countLink}
+                          aria-label={`Show ${c.itemCount ?? 0} items in ${c.name}`}
+                          onClick={() => setItemsCategory(c)}
+                        >
+                          {c.itemCount ?? 0}
+                        </button>
                       </td>
                       <td style={styles.tdMuted}>{visibilityLabel(c)}</td>
                       <td style={styles.tdRight}>
@@ -1523,6 +1448,164 @@ export function CatalogPage() {
           />
           </section>
         </div>
+      ) : null}
+
+      {addItemOpen ? (
+        <div
+          style={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !busy) setAddItemOpen(false);
+          }}
+        >
+          <form
+            style={styles.addItemDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="catalog-add-item-heading"
+            onSubmit={(e) => void onCreateItem(e)}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div style={styles.addStripHead}>
+              <h2 id="catalog-add-item-heading" style={styles.addTitle}>
+                Add item
+              </h2>
+              <span style={styles.addHintInline}>HSN required (4–8 digits) · GST-inclusive MRP usual</span>
+              <button
+                type="button"
+                style={styles.modalClose}
+                aria-label="Close"
+                disabled={busy}
+                onClick={() => setAddItemOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            {error ? <p style={styles.fieldError}>{error}</p> : null}
+            <div style={styles.addForm}>
+              <div style={styles.addRowPrimary}>
+                <TextField
+                  label="Name"
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  placeholder="e.g. Tomato"
+                />
+                <TextField
+                  label="Other names"
+                  value={itemSearchNames}
+                  onChange={(e) => setItemSearchNames(e.target.value)}
+                  placeholder="tamatar, tomato local"
+                />
+                <SearchSelect
+                  compact
+                  label="Category"
+                  noun="categories"
+                  value={itemCategoryId}
+                  options={categoryOptions}
+                  onChange={setItemCategoryId}
+                  placeholder="Category"
+                />
+                <SearchSelect
+                  compact
+                  label="Unit"
+                  noun="units"
+                  value={itemUnitId}
+                  options={unitOptions}
+                  onChange={setItemUnitId}
+                  placeholder="Unit"
+                />
+                <TextField
+                  label="MRP"
+                  value={itemMrp}
+                  onChange={(e) => setItemMrp(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="Opt."
+                />
+                <TextField
+                  label="HSN"
+                  value={itemHsn}
+                  onChange={(e) => setItemHsn(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  inputMode="numeric"
+                  placeholder="4–8 digits"
+                />
+                <TextField
+                  label="Barcode"
+                  value={itemBarcode}
+                  onChange={(e) => setItemBarcode(e.target.value.replace(/\D/g, '').slice(0, 14))}
+                  inputMode="numeric"
+                  placeholder="Optional"
+                />
+              </div>
+              <div style={styles.addRowSecondary}>
+                <label style={styles.fieldMini}>
+                  GST %
+                  <select
+                    style={styles.miniSelectCompact}
+                    value={itemGst}
+                    onChange={(e) => setItemGst(e.target.value)}
+                  >
+                    {GST_SLAB_OPTIONS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}%
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <TextField
+                  label="Cess %"
+                  value={itemCess}
+                  onChange={(e) => setItemCess(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="0"
+                />
+                <TextField
+                  label="Origin"
+                  value={itemOrigin}
+                  onChange={(e) => setItemOrigin(e.target.value.toUpperCase().slice(0, 2))}
+                  placeholder="IN"
+                />
+                <label style={styles.checkMini}>
+                  <input
+                    type="checkbox"
+                    checked={itemTaxIncl}
+                    onChange={(e) => setItemTaxIncl(e.target.checked)}
+                  />
+                  Incl. GST
+                </label>
+                <div style={styles.addCreateWrap}>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={busy || !itemName.trim() || !itemCategoryId || !itemUnitId}
+                  >
+                    {busy ? 'Creating…' : 'Create'}
+                  </Button>
+                </div>
+              </div>
+              {!itemHsn.trim() || isValidHsn(itemHsn) ? null : (
+                <p style={styles.fieldError}>HSN must be 4–8 digits.</p>
+              )}
+              {!itemBarcode.trim() || isValidBarcode(itemBarcode) ? null : (
+                <p style={styles.fieldError}>Barcode must be 4–14 digits.</p>
+              )}
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {itemsCategory && token ? (
+        <CategoryItemsDialog
+          token={token}
+          category={itemsCategory}
+          categoryOptions={categoryOptions}
+          canWrite={canWriteConfig}
+          onClose={() => setItemsCategory(null)}
+          onChanged={() => {
+            setHistoryRefresh((n) => n + 1);
+            void loadLookups();
+            void loadItems();
+          }}
+        />
       ) : null}
 
       {imageItem ? (
@@ -1979,7 +2062,7 @@ export function CatalogPage() {
           itemDeleteAlert
             ? itemDeleteAlert
             : pendingItemDelete
-              ? `“${pendingItemDelete.name}” will be removed from the master catalog.`
+              ? `${itemDeleteLabel(pendingItemDelete)} will be removed from the master catalog.`
               : ''
         }
         confirmLabel={itemDeleteAlert ? 'OK' : 'Delete'}
@@ -1993,7 +2076,16 @@ export function CatalogPage() {
         extraVariant="ghost"
         extraDisabled={itemVendorUsagesBusy}
         onExtra={itemDeleteAlert ? () => void onViewItemVendors() : undefined}
-        onConfirm={() => void onConfirmDeleteItem()}
+        onConfirm={() => {
+          if (itemDeleteAlert) {
+            setPendingItemDelete(null);
+            setItemDeleteAlert(null);
+            setItemVendorUsages(null);
+            setItemVendorUsagesError(null);
+            return;
+          }
+          void onConfirmDeleteItem();
+        }}
         onClose={() => {
           if (!busy && !itemVendorUsagesBusy) {
             setPendingItemDelete(null);
@@ -2008,6 +2100,9 @@ export function CatalogPage() {
         title="Vendors using this item"
         description={
           <div style={styles.vendorUsageBox}>
+            {pendingItemDelete ? (
+              <p style={styles.vendorUsageEmpty}>{itemDeleteLabel(pendingItemDelete)}</p>
+            ) : null}
             {itemVendorUsagesError ? <p style={styles.vendorUsageError}>{itemVendorUsagesError}</p> : null}
             {!itemVendorUsagesError && itemVendorUsages && itemVendorUsages.length === 0 ? (
               <p style={styles.vendorUsageEmpty}>No vendor listings found for this item.</p>
@@ -2239,15 +2334,14 @@ const styles: Record<string, CSSProperties> = {
   addRowPrimary: {
     display: 'grid',
     width: '100%',
-    gridTemplateColumns:
-      'minmax(0, 2.4fr) minmax(0, 1.45fr) minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1fr)',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(9.5rem, 1fr))',
     gap: '0.4rem',
     alignItems: 'end',
   },
   addRowSecondary: {
     display: 'grid',
     width: '100%',
-    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.75fr) auto minmax(0, 1.35fr)',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(7.5rem, 1fr))',
     gap: '0.4rem',
     alignItems: 'end',
   },
@@ -2317,13 +2411,24 @@ const styles: Record<string, CSSProperties> = {
   itemText: { display: 'grid', gap: '0.05rem', minWidth: 0 },
   aliasLine: {
     display: 'block',
-    maxWidth: 220,
+    maxWidth: 280,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     color: 'var(--text-muted)',
     fontSize: '0.72rem',
     lineHeight: 1.2,
+  },
+  productId: {
+    padding: '0.7rem 0.75rem',
+    borderBottom: '1px solid var(--border)',
+    color: 'var(--text)',
+    fontSize: '0.75rem',
+    lineHeight: 1.25,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    whiteSpace: 'nowrap',
+    userSelect: 'text',
+    verticalAlign: 'middle',
   },
   thumbBtn: {
     border: 'none',
@@ -2430,6 +2535,30 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 700,
     color: 'var(--text-muted)',
     flexShrink: 0,
+    marginLeft: 'auto',
+  },
+  addItemDialog: {
+    width: 'min(56rem, 100%)',
+    maxHeight: 'min(42rem, calc(100dvh - 1.5rem))',
+    overflow: 'auto',
+    background: 'var(--bg-elevated)',
+    borderRadius: 16,
+    border: '1px solid var(--border)',
+    boxShadow: 'var(--shadow-elevated)',
+    padding: '0.85rem 0.95rem 0.95rem',
+    display: 'grid',
+    gap: '0.55rem',
+  },
+  countLink: {
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--accent)',
+    fontWeight: 800,
+    fontSize: '0.86rem',
+    cursor: 'pointer',
+    minHeight: 44,
+    padding: '0.2rem 0.15rem',
+    fontVariantNumeric: 'tabular-nums',
   },
   thumbsRow: { display: 'flex', flexWrap: 'wrap', gap: '0.55rem', alignItems: 'center' },
   slotsRow: {
@@ -2603,6 +2732,12 @@ const styles: Record<string, CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '0.5rem',
+    flexWrap: 'wrap',
+  },
+  toolbarLead: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.15rem',
     flexWrap: 'wrap',
   },
   countInline: {

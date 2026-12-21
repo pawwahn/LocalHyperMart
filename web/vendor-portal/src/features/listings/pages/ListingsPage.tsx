@@ -25,6 +25,12 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
     setCatalogStatus,
     catalogImageFilter,
     setCatalogImageFilter,
+    catalogPage,
+    setCatalogPage,
+    catalogPageSize,
+    setCatalogPageSize,
+    catalogTotal,
+    catalogLoading,
     listingQuery,
     setListingQuery,
     listingStatus,
@@ -46,6 +52,7 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
     publishSelected,
     acknowledgePublish,
     toggleActive,
+    deleteOwnListing,
     toggleListingOutOfStock,
     hideSelectedListings,
     showSelectedListings,
@@ -77,8 +84,8 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
       {notice ? <Banner tone="success">{notice}</Banner> : null}
       {excelNotice ? <Banner tone="success">{excelNotice}</Banner> : null}
 
-      {loading && listings.length === 0 && visibleItems.length === 0 ? (
-        <p style={styles.muted}>Loading catalog…</p>
+      {loading ? (
+        <p style={styles.muted}>Loading listings…</p>
       ) : (
         <>
           <div style={styles.tabs} role="tablist" aria-label="Listings views">
@@ -129,6 +136,12 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
               selectedCount={selectedCount}
               adminTotal={catalogStats.adminTotal}
               inMyListing={catalogStats.inMyListing}
+              page={catalogPage}
+              pageSize={catalogPageSize}
+              totalItems={catalogTotal}
+              loading={catalogLoading}
+              onPageChange={setCatalogPage}
+              onPageSizeChange={setCatalogPageSize}
               onToggle={toggleItem}
               onDraftChange={updateDraft}
               onPublish={publishSelected}
@@ -155,6 +168,7 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
               onStatusFilterChange={setListingStatus}
               actionId={actionId}
               onToggle={(listing) => void toggleActive(listing)}
+              onDelete={(listing) => deleteOwnListing(listing)}
               onToggleOutOfStock={(listing) => void toggleListingOutOfStock(listing)}
               onHideSelected={(ids) => hideSelectedListings(ids)}
               onShowSelected={(ids) => showSelectedListings(ids)}

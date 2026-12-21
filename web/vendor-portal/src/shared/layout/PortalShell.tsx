@@ -275,7 +275,7 @@ function isNavActive(pathname: string, to: string, end: boolean): boolean {
 
 const styles: Record<string, CSSProperties> = {
   page: {
-    maxWidth: 'var(--shell-max, 1120px)',
+    maxWidth: 'var(--shell-max, 100%)',
     width: '100%',
     minHeight: '100dvh',
     margin: '0 auto',
@@ -334,7 +334,7 @@ const styles: Record<string, CSSProperties> = {
   },
   shopChip: {
     flexShrink: 0,
-    maxWidth: 'min(46vw, 12.5rem)',
+    maxWidth: 'min(42vw, 22rem)',
     padding: '0.14rem 0.5rem',
     borderRadius: 999,
     background: 'color-mix(in srgb, var(--accent) 14%, var(--bg-elevated))',
