@@ -3,6 +3,7 @@ package com.hyperlocalmart.catalog.web;
 import com.hyperlocalmart.catalog.dto.request.CreateMasterItemRequest;
 import com.hyperlocalmart.catalog.dto.request.SetMasterItemImagesRequest;
 import com.hyperlocalmart.catalog.dto.response.MasterItemSummaryResponse;
+import com.hyperlocalmart.catalog.dto.response.MasterItemVendorUsageResponse;
 import com.hyperlocalmart.catalog.security.AuthUserPrincipal;
 import com.hyperlocalmart.catalog.security.PlatformAdminPrincipalAuth;
 import com.hyperlocalmart.catalog.service.VendorListingService;
@@ -94,6 +95,16 @@ public class MasterItemController {
         PlatformAdminPrincipalAuth.requireWrite(principal);
         vendorListingService.deleteMasterItem(masterItemId, principal.getUserId());
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of("deleted", true)));
+    }
+
+    @GetMapping("/master-items/{masterItemId}/vendor-usages")
+    public ResponseEntity<ApiResponse<Map<String, List<MasterItemVendorUsageResponse>>>> listMasterItemVendorUsages(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID masterItemId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireStaff(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                Map.of("items", vendorListingService.listMasterItemVendorUsages(masterItemId))));
     }
 
     @GetMapping("/master-items/{masterItemId}/images")

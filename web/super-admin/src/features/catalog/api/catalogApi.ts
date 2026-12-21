@@ -203,6 +203,26 @@ export async function deleteMasterItem(token: string, masterItemId: string): Pro
   });
 }
 
+export type MasterItemVendorUsageVm = {
+  listingId: string;
+  vendorId: string;
+  shopId: string;
+  shopName: string;
+  townId: string;
+  active: boolean;
+};
+
+export async function listMasterItemVendorUsages(
+  token: string,
+  masterItemId: string,
+): Promise<MasterItemVendorUsageVm[]> {
+  const data = await apiRequest<{ items?: MasterItemVendorUsageVm[] }>(
+    `/api/v1/catalog/master-items/${masterItemId}/vendor-usages`,
+    { token },
+  );
+  return data.items ?? [];
+}
+
 export async function createCategory(
   token: string,
   input: CreateCategoryInput,

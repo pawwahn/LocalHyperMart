@@ -14,9 +14,10 @@ type Props = {
   confirmDisabled?: boolean;
   /** Single OK button — use for errors after a failed action. */
   alertOnly?: boolean;
-  /** Extra action, shown before Cancel. Used for Not received. */
+  /** Extra action, shown before Cancel. Used for Not received / View vendors. */
   extraLabel?: string;
   extraDisabled?: boolean;
+  extraVariant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   onExtra?: () => void;
   onConfirm: () => void;
   onClose: () => void;
@@ -34,6 +35,7 @@ export function ConfirmDialog({
   alertOnly,
   extraLabel,
   extraDisabled,
+  extraVariant = 'danger',
   onExtra,
   onConfirm,
   onClose,
@@ -76,7 +78,7 @@ export function ConfirmDialog({
         )}
         <div style={styles.actions}>
           {extraLabel && onExtra ? (
-            <Button type="button" variant="danger" disabled={busy || extraDisabled} onClick={onExtra}>
+            <Button type="button" variant={extraVariant} disabled={busy || extraDisabled} onClick={onExtra}>
               {extraLabel}
             </Button>
           ) : null}

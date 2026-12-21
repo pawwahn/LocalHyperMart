@@ -3,10 +3,12 @@ package com.hyperlocalmart.catalog.service;
 import com.hyperlocalmart.catalog.client.VendorShopClient;
 import com.hyperlocalmart.catalog.dto.request.CreateCategoryRequest;
 import com.hyperlocalmart.catalog.dto.request.CreateVendorListingRequest;
+import com.hyperlocalmart.catalog.dto.response.MasterItemVendorUsageResponse;
 import com.hyperlocalmart.catalog.dto.response.VendorListingResponse;
 import com.hyperlocalmart.catalog.entity.CatalogItemStatus;
 import com.hyperlocalmart.catalog.entity.MasterItem;
 import com.hyperlocalmart.catalog.entity.Unit;
+import com.hyperlocalmart.catalog.entity.VendorListing;
 import com.hyperlocalmart.catalog.repository.CategoryRepository;
 import com.hyperlocalmart.catalog.repository.MasterItemRepository;
 import com.hyperlocalmart.catalog.repository.UnitRepository;
@@ -20,6 +22,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -131,5 +135,34 @@ class VendorListingServiceTest {
 
         verify(masterItemImageRepository).deleteByMasterItemId(id);
         verify(masterItemRepository).delete(item);
+    }
+
+    @Test
+    void listMasterItemVendorUsages_returnsShopNames() {
+        UUID masterItemId = UUID.randomUUID();
+        UUID shopId = UUID.randomUUID();
+        UUID vendorId = UUID.randomUUID();
+        UUID listingId = UUID.randomUUID();
+        UUID townId = UUID.randomUUID();
+
+        when(masterItemRepository.existsById(masterItemId)).thenReturn(true);
+        when(vendorListingRepository.findByMasterItem_IdOrderByCreatedAtDesc(masterItemId)).thenReturn(List.of(
+                VendorListing.builder()
+                        .id(listingId)
+                        .vendorId(vendorId)
+                        .shopId(shopId)
+                        .townId(townId)
+                        .active(true)
+                        .build()));
+        when(vendorShopClient.getShopsByIds(List.of(shopId))).thenReturn(Map.of(
+                shopId, new VendorShopClient.ShopInfo(shopId, vendorId, "Ravi Kirana", "UNISEX")));
+
+        List<MasterItemVendorUsageResponse> usages =
+                vendorListingService.listMasterItemVendorUsages(masterItemId);
+
+        assertThat(usages).hasSize(1);
+        assertThat(usages.get(0).getShopName()).isEqualTo("Ravi Kirana");
+        assertThat(usages.get(0).getVendorId()).isEqualTo(vendorId);
+        assertThat(usages.get(0).isActive()).isTrue();
     }
 }

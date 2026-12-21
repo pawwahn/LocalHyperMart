@@ -19,6 +19,7 @@ import {
   fetchMasterItem,
   listCategories,
   listMasterItemsPage,
+  listMasterItemVendorUsages,
   listUnits,
   setMasterItemImages,
   setCategoryImage,
@@ -28,6 +29,7 @@ import {
   setCategoryPaused,
   setAllCategoriesPaused,
   type CategoryVm,
+  type MasterItemVendorUsageVm,
   type MasterItemVm,
   type UnitVm,
   type UploadedMedia,
@@ -208,6 +210,9 @@ export function CatalogPage() {
   const [deleteAlert, setDeleteAlert] = useState<string | null>(null);
   const [pendingItemDelete, setPendingItemDelete] = useState<MasterItemVm | null>(null);
   const [itemDeleteAlert, setItemDeleteAlert] = useState<string | null>(null);
+  const [itemVendorUsages, setItemVendorUsages] = useState<MasterItemVendorUsageVm[] | null>(null);
+  const [itemVendorUsagesBusy, setItemVendorUsagesBusy] = useState(false);
+  const [itemVendorUsagesError, setItemVendorUsagesError] = useState<string | null>(null);
   const [editing, setEditing] = useState<CategoryVm | null>(null);
   const [townsCategory, setTownsCategory] = useState<CategoryVm | null>(null);
   const [pendingPause, setPendingPause] = useState<CategoryVm | null>(null);
@@ -545,12 +550,29 @@ export function CatalogPage() {
       if (imageItemId === pendingItemDelete.id) setImageItemId(null);
       setPendingItemDelete(null);
       setItemDeleteAlert(null);
+      setItemVendorUsages(null);
+      setItemVendorUsagesError(null);
       await loadItems();
       await loadLookups();
     } catch (err) {
       setItemDeleteAlert(err instanceof Error ? err.message : 'Delete item failed');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onViewItemVendors() {
+    if (!pendingItemDelete || !token || itemVendorUsagesBusy) return;
+    setItemVendorUsagesBusy(true);
+    setItemVendorUsagesError(null);
+    try {
+      const usages = await listMasterItemVendorUsages(token, pendingItemDelete.id);
+      setItemVendorUsages(usages);
+    } catch (err) {
+      setItemVendorUsagesError(err instanceof Error ? err.message : 'Could not load vendors');
+      setItemVendorUsages([]);
+    } finally {
+      setItemVendorUsagesBusy(false);
     }
   }
 
@@ -1259,6 +1281,8 @@ export function CatalogPage() {
                               disabled={busy}
                               onClick={() => {
                                 setItemDeleteAlert(null);
+                                setItemVendorUsages(null);
+                                setItemVendorUsagesError(null);
                                 setPendingItemDelete(item);
                               }}
                             >
@@ -1949,7 +1973,7 @@ export function CatalogPage() {
         }}
       />
       <ConfirmDialog
-        open={Boolean(pendingItemDelete)}
+        open={Boolean(pendingItemDelete) && itemVendorUsages == null}
         title={itemDeleteAlert ? 'Cannot delete' : 'Delete item?'}
         description={
           itemDeleteAlert
@@ -1963,12 +1987,52 @@ export function CatalogPage() {
         danger={!itemDeleteAlert}
         alertOnly={Boolean(itemDeleteAlert)}
         busy={busy}
+        extraLabel={
+          itemDeleteAlert ? (itemVendorUsagesBusy ? 'Loading…' : 'View vendors') : undefined
+        }
+        extraVariant="ghost"
+        extraDisabled={itemVendorUsagesBusy}
+        onExtra={itemDeleteAlert ? () => void onViewItemVendors() : undefined}
         onConfirm={() => void onConfirmDeleteItem()}
         onClose={() => {
-          if (!busy) {
+          if (!busy && !itemVendorUsagesBusy) {
             setPendingItemDelete(null);
             setItemDeleteAlert(null);
+            setItemVendorUsages(null);
+            setItemVendorUsagesError(null);
           }
+        }}
+      />
+      <ConfirmDialog
+        open={itemVendorUsages != null}
+        title="Vendors using this item"
+        description={
+          <div style={styles.vendorUsageBox}>
+            {itemVendorUsagesError ? <p style={styles.vendorUsageError}>{itemVendorUsagesError}</p> : null}
+            {!itemVendorUsagesError && itemVendorUsages && itemVendorUsages.length === 0 ? (
+              <p style={styles.vendorUsageEmpty}>No vendor listings found for this item.</p>
+            ) : null}
+            {itemVendorUsages && itemVendorUsages.length > 0 ? (
+              <ul style={styles.vendorUsageList}>
+                {itemVendorUsages.map((usage) => (
+                  <li key={usage.listingId} style={styles.vendorUsageRow}>
+                    <span style={styles.vendorUsageName}>{usage.shopName}</span>
+                    <span style={styles.vendorUsageMeta}>{usage.active ? 'Active' : 'Inactive'}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        }
+        confirmLabel="OK"
+        alertOnly
+        onConfirm={() => {
+          setItemVendorUsages(null);
+          setItemVendorUsagesError(null);
+        }}
+        onClose={() => {
+          setItemVendorUsages(null);
+          setItemVendorUsagesError(null);
         }}
       />
       <Toast
@@ -2069,6 +2133,52 @@ function Pager({
 }
 
 const styles: Record<string, CSSProperties> = {
+  vendorUsageBox: {
+    display: 'grid',
+    gap: '0.4rem',
+    margin: 0,
+  },
+  vendorUsageList: {
+    listStyle: 'none',
+    margin: 0,
+    padding: 0,
+    display: 'grid',
+    gap: '0.3rem',
+    maxHeight: '14rem',
+    overflow: 'auto',
+  },
+  vendorUsageRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+    padding: '0.35rem 0.45rem',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    background: 'var(--bg)',
+  },
+  vendorUsageName: {
+    color: 'var(--text)',
+    fontWeight: 600,
+    fontSize: '0.88rem',
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  vendorUsageMeta: {
+    color: 'var(--text-muted)',
+    fontSize: '0.78rem',
+    flexShrink: 0,
+  },
+  vendorUsageEmpty: {
+    margin: 0,
+    color: 'var(--text-muted)',
+  },
+  vendorUsageError: {
+    margin: 0,
+    color: 'var(--danger, #dc2626)',
+  },
   historyPane: {
     display: 'flex',
     flexDirection: 'column',

@@ -33,6 +33,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/catalog/master-items").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/catalog/master-items/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/catalog/master-items/*/images").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/catalog/master-items/*/vendor-usages").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/catalog/master-items").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/catalog/master-items/*").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/catalog/master-items/*").authenticated()

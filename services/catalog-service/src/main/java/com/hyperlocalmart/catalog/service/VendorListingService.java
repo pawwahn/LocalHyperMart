@@ -19,6 +19,7 @@ import com.hyperlocalmart.catalog.dto.response.AdminListingResponse;
 import com.hyperlocalmart.catalog.dto.response.CategoryResponse;
 import com.hyperlocalmart.catalog.dto.response.UnitResponse;
 import com.hyperlocalmart.catalog.dto.response.MasterItemSummaryResponse;
+import com.hyperlocalmart.catalog.dto.response.MasterItemVendorUsageResponse;
 import com.hyperlocalmart.catalog.dto.response.BulkSyncVendorListingsResponse;
 import com.hyperlocalmart.catalog.dto.response.VendorListingResponse;
 import com.hyperlocalmart.catalog.entity.CatalogItemStatus;
@@ -630,6 +631,32 @@ public class VendorListingService {
                 CatalogAuditSnapshots.masterItem(savedItem));
         catalogBrowseCache.evictAll();
         return updated;
+    }
+
+    @Transactional(readOnly = true)
+    public List<MasterItemVendorUsageResponse> listMasterItemVendorUsages(UUID masterItemId) {
+        if (!masterItemRepository.existsById(masterItemId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Master item not found");
+        }
+        List<VendorListing> listings = vendorListingRepository.findByMasterItem_IdOrderByCreatedAtDesc(masterItemId);
+        List<UUID> shopIds = listings.stream().map(VendorListing::getShopId).distinct().toList();
+        Map<UUID, VendorShopClient.ShopInfo> shops = vendorShopClient.getShopsByIds(shopIds);
+        return listings.stream()
+                .map(listing -> {
+                    VendorShopClient.ShopInfo shop = shops.get(listing.getShopId());
+                    String shopName = shop != null && shop.shopName() != null && !shop.shopName().isBlank()
+                            ? shop.shopName()
+                            : "Unknown shop";
+                    return MasterItemVendorUsageResponse.builder()
+                            .listingId(listing.getId())
+                            .vendorId(listing.getVendorId())
+                            .shopId(listing.getShopId())
+                            .shopName(shopName)
+                            .townId(listing.getTownId())
+                            .active(listing.isActive())
+                            .build();
+                })
+                .toList();
     }
 
     @Transactional

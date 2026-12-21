@@ -43,6 +43,8 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
 
     long countByMasterItem_Id(UUID masterItemId);
 
+    List<VendorListing> findByMasterItem_IdOrderByCreatedAtDesc(UUID masterItemId);
+
     @Query(
             value = """
                     SELECT vl FROM VendorListing vl
