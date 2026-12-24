@@ -73,7 +73,12 @@ function listingMatchesCatalogFilters(
   query: string,
   imageFilter: CatalogImageFilter,
 ): boolean {
-  if (categoryId !== 'all' && listing.categoryId !== categoryId && listing.category !== categoryId) {
+  if (
+    categoryId !== 'all' &&
+    listing.categoryId !== categoryId &&
+    listing.parentCategoryId !== categoryId &&
+    listing.category !== categoryId
+  ) {
     return false;
   }
   const hasImage = listing.imageUrls.length > 0 || listing.masterImageUrls.length > 0;
@@ -167,7 +172,12 @@ export function useVendorListings() {
         for (const listing of list) {
           const key = listing.categoryId || listing.category || 'other';
           if (!derived.has(key)) {
-            derived.set(key, { id: key, name: listing.category || 'Other' });
+            derived.set(key, {
+              id: key,
+              name: listing.category || 'Other',
+              parentId: listing.parentCategoryId || null,
+              parentName: listing.parentCategory || null,
+            });
           }
         }
         nextCategories = [...derived.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -595,6 +605,75 @@ export function useVendorListings() {
     await setSelectedListingsActive(listingIds, true);
   }
 
+  async function deleteSelectedListings(listingIds: string[]) {
+    if (!session || listingIds.length === 0) return;
+    const targets = listings.filter((l) => listingIds.includes(l.id));
+    if (targets.length === 0) return;
+    setActionId('bulk');
+    setError(null);
+    setNotice(null);
+    try {
+      const settled = await Promise.allSettled(
+        targets.map((listing) => deleteListing(session.accessToken, session.vendorId, listing.id)),
+      );
+      const deleted: ListingView[] = [];
+      const failures: string[] = [];
+      for (let i = 0; i < settled.length; i += 1) {
+        const result = settled[i];
+        const listing = targets[i];
+        if (result.status === 'fulfilled' && listing) {
+          deleted.push(listing);
+        } else {
+          const name = listing?.name ?? 'Product';
+          const msg =
+            result.status === 'rejected' && result.reason instanceof Error
+              ? result.reason.message
+              : 'Could not delete listing';
+          failures.push(`${name}: ${msg}`);
+        }
+      }
+      if (deleted.length > 0) {
+        const deletedIds = new Set(deleted.map((row) => row.id));
+        const deletedMasterIds = new Set(deleted.map((row) => row.masterItemId));
+        setListings((prev) => {
+          const next = prev.filter((row) => !deletedIds.has(row.id));
+          if (listingsCache?.vendorId === session.vendorId) {
+            const nextSelected = { ...listingsCache.selected };
+            const nextDrafts = { ...listingsCache.drafts };
+            for (const masterId of deletedMasterIds) {
+              delete nextSelected[masterId];
+              delete nextDrafts[masterId];
+            }
+            listingsCache = {
+              ...listingsCache,
+              listings: next,
+              selected: nextSelected,
+              drafts: nextDrafts,
+            };
+          }
+          return next;
+        });
+      }
+      if (failures.length > 0) {
+        setError(
+          deleted.length > 0
+            ? `Deleted ${deleted.length}; ${failures.length} failed:\n${failures.join('\n')}`
+            : failures.join('\n'),
+        );
+        return;
+      }
+      setNotice(
+        deleted.length === 1
+          ? `Deleted “${deleted[0].name}” from your shop.`
+          : `Deleted ${deleted.length} listings from your shop.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete selected listings');
+    } finally {
+      setActionId(null);
+    }
+  }
+
   async function deleteOwnListing(listing: ListingView) {
     if (!session) return;
     setActionId(listing.id);
@@ -910,6 +989,7 @@ export function useVendorListings() {
     acknowledgePublish,
     toggleActive,
     deleteOwnListing,
+    deleteSelectedListings,
     toggleListingOutOfStock,
     hideSelectedListings,
     showSelectedListings,

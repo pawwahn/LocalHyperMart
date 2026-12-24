@@ -1,0 +1,29 @@
+---
+description: Home services — town toggles, prices, alerts, live-job rules, every rupee in Accounts
+alwaysApply: true
+---
+
+# Home services (town mindset)
+
+Locked in `docs/HOME_SERVICES_PRD_v1.0_LOCKED.md` and `docs/HOME_SERVICES_PRODUCT_RULES.md`. Build per `docs/HOME_SERVICES_IMPLEMENTATION_PLAN.md`. Any person may hold multiple roles on one account — see `.cursor/rules/multi-role-users.mdc`.
+
+## Toggles and prices
+
+- **Every feature:** app-level default + town override (Inherit / On / Off). See `.cursor/rules/feature-toggles-app-and-town.mdc`.
+- Master, Enable all / Disable all, per category, per sub-job at both levels.
+- App-level default prices and commissions; town may override any field. Snapshot on booking.
+- Hide a job if the town has no approved technician with that skill.
+
+## Town live job
+
+- Hub walk-in/phone booking with buyer OTP. COD on by default. Platform fee default ₹0.
+- 2-hour slots. Same-day accept 2 min then hub **calls**. Later slots 30 min, named by 20:00 IST the evening before.
+- Town toggle `servicesFreeCancelBeforeTravel` (default on): free cancel/reschedule until en route. Off = hub only. After start OTP, buyer cannot self-cancel; hub closes; pay visit + work done + parts fitted.
+- OTP start/end; hub override audited. Quote from rate card; hub may record elder approve/decline.
+- Female helper option for InstaAssist. Adult must be home.
+
+## Every rupee
+
+- No buyer pay until settlement candidates, technician payouts, Accounts, Settlements, and finance ledger are wired.
+- Full UPI → Pay technician. COD → Send bill. Mixed jobs use SUCCESS gateway sum.
+- Commission at COMPLETED. Weekly payout. Warranty revisit ₹0.

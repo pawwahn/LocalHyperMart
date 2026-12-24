@@ -119,6 +119,29 @@ public class TownOperationalConfigResponse {
     @Builder.Default
     private BigDecimal diagnosticsCodSurchargeAmount = BigDecimal.ZERO;
 
+    /** null = inherit platform home-services master switch. */
+    private Boolean homeServicesEnabled;
+
+    private Boolean homeServicesCodEnabled;
+
+    private Boolean homeServicesUpiEnabled;
+
+    private BigDecimal homeServicesPlatformFeeFlat;
+
+    private BigDecimal homeServicesCodSurchargeAmount;
+
+    private Boolean servicesFreeCancelBeforeTravel;
+
+    private Boolean homeServicesHubWalkInEnabled;
+
+    private Boolean homeServicesFemaleHelperEnabled;
+
+    /** Town override. Null = inherit app InstaAssist booker commission %. */
+    private BigDecimal instaAssistBuyerCommissionPercent;
+
+    /** Town override. Null = inherit app InstaAssist helper commission %. */
+    private BigDecimal instaAssistLabourCommissionPercent;
+
     @Builder.Default
     private BigDecimal beautyMinPrepayAmount = BigDecimal.ZERO;
 

@@ -17,6 +17,7 @@ const NAV = [
   { to: '/hub/claims', label: 'Claims', icon: '🧾', end: false },
   { to: '/hub/reports', label: 'Reports', icon: '📊', end: false },
   { to: '/hub/accounts', label: 'Accounts', icon: '₹', end: false },
+  { to: '/hub/home-services', label: 'Home', icon: '🔧', end: false },
 ] as const;
 
 export function HubShell({ title, subtitle, onRefresh, children }: Props) {
@@ -60,7 +61,7 @@ const styles: Record<string, CSSProperties> = {
     height: 'calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px))',
     paddingBottom: 'env(safe-area-inset-bottom, 0px)',
     display: 'grid',
-    gridTemplateColumns: 'repeat(7, 1fr)',
+    gridTemplateColumns: 'repeat(8, 1fr)',
     background: 'var(--bg-elevated)',
     borderTop: '1px solid var(--border)',
     zIndex: 50,

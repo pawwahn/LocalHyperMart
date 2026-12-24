@@ -63,11 +63,14 @@ public class VendorListingService {
     private final MasterItemRepository masterItemRepository;
     private final MasterItemImageRepository masterItemImageRepository;
     private final VendorListingImageRepository vendorListingImageRepository;
+    private final com.hyperlocalmart.catalog.repository.FoodMenuItemRepository foodMenuItemRepository;
+    private final com.hyperlocalmart.catalog.repository.RecipeIngredientRepository recipeIngredientRepository;
     private final CategoryRepository categoryRepository;
     private final UnitRepository unitRepository;
     private final VendorShopClient vendorShopClient;
     private final AdminAuditClient adminAuditClient;
     private final CatalogBrowseCache catalogBrowseCache;
+    private final ProductCodeService productCodeService;
 
     @Transactional(readOnly = true)
     public PageResponse<VendorListingResponse> listMyListings(UUID vendorId, int page, int size) {
@@ -278,11 +281,53 @@ public class VendorListingService {
         return response;
     }
 
+    @Transactional
+    public void deleteMyListing(UUID vendorId, UUID listingId, UUID actorUserId) {
+        VendorListing listing = loadVendorListing(vendorId, listingId);
+        MasterItem item = listing.getMasterItem();
+        String productCode = item.getProductCode() == null || item.getProductCode().isBlank()
+                ? item.getId().toString()
+                : item.getProductCode();
+        foodMenuItemRepository.clearVendorListingIds(List.of(listingId));
+        vendorListingImageRepository.deleteByListingId(listingId);
+        vendorListingImageRepository.flush();
+        vendorListingRepository.delete(listing);
+        vendorListingRepository.flush();
+        catalogBrowseCache.evictAll();
+        recordCatalogAudit(
+                "DELETE_VENDOR_LISTING",
+                "Deleted listing " + item.getName() + " (" + productCode + ")",
+                "VENDOR_LISTING",
+                listingId,
+                actorUserId,
+                Map.of(
+                        "listingId", listingId.toString(),
+                        "vendorId", vendorId.toString(),
+                        "masterItemId", item.getId().toString(),
+                        "productCode", productCode,
+                        "name", item.getName()),
+                null);
+    }
+
     @Transactional(readOnly = true)
     public List<CategoryResponse> listCategories() {
-        return categoryRepository.findByStatusOrderByNameAsc(CatalogItemStatus.ACTIVE).stream()
+        List<Category> all = categoryRepository.findAllByOrderByNameAsc();
+        return all.stream()
+                .filter(category -> isListedCategory(category)
+                        || (category.getParent() == null && all.stream().anyMatch(child ->
+                                child.getParent() != null
+                                        && category.getId().equals(child.getParent().getId())
+                                        && isListedCategory(child))))
                 .map(category -> CategoryVisibilityService.toCategory(category, 0, 0))
                 .toList();
+    }
+
+    private static boolean isListedCategory(Category category) {
+        if (category.getStatus() != CatalogItemStatus.ACTIVE) {
+            return false;
+        }
+        Category parent = category.getParent();
+        return parent == null || parent.getStatus() == CatalogItemStatus.ACTIVE;
     }
 
     @Transactional(readOnly = true)
@@ -301,10 +346,12 @@ public class VendorListingService {
         if (categoryRepository.existsByNameIgnoreCase(name)) {
             throw new BusinessException(ErrorCode.CONFLICT, "Category “" + name + "” already exists");
         }
+        Category parent = resolveParentCategory(request.getParentId(), null);
         Category category = Category.builder()
                 .name(name)
                 .description(blankToNull(
                         SearchNames.scrubCompetitorBranding(request.getDescription())))
+                .parent(parent)
                 .status(CatalogItemStatus.ACTIVE)
                 .build();
         category.setCreatedBy(actorUserId);
@@ -326,6 +373,11 @@ public class VendorListingService {
     public void deleteCategory(UUID categoryId, UUID actorUserId) {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Category not found"));
+        if (categoryRepository.existsByParent_Id(categoryId)) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "Cannot delete “" + category.getName() + "” — move or delete its sub-categories first.");
+        }
         long itemCount = masterItemRepository.countByCategory_Id(categoryId);
         if (itemCount > 0) {
             throw new BusinessException(
@@ -362,6 +414,9 @@ public class VendorListingService {
         category.setName(name);
         category.setDescription(blankToNull(
                 SearchNames.scrubCompetitorBranding(request.getDescription())));
+        if (Boolean.TRUE.equals(request.getApplyParent()) || request.getParentId() != null) {
+            category.setParent(resolveParentCategory(request.getParentId(), categoryId));
+        }
         category.setUpdatedBy(actorUserId);
         Category saved = categoryRepository.save(category);
         Map<String, Object> afterCategory = CatalogAuditSnapshots.category(saved);
@@ -378,8 +433,13 @@ public class VendorListingService {
     }
 
     private CategoryResponse toCategoryWithItemCount(Category category) {
-        return CategoryVisibilityService.toCategory(
-                category, 0, 0, masterItemRepository.countByCategory_Id(category.getId()));
+        long items = masterItemRepository.countByCategory_Id(category.getId());
+        if (category.getParent() == null) {
+            for (Category child : categoryRepository.findByParent_Id(category.getId())) {
+                items += masterItemRepository.countByCategory_Id(child.getId());
+            }
+        }
+        return CategoryVisibilityService.toCategory(category, 0, 0, items);
     }
 
     @Transactional
@@ -397,6 +457,28 @@ public class VendorListingService {
             category.setImageUrl(request.getUrl().trim());
         }
         return toCategoryWithItemCount(categoryRepository.save(category));
+    }
+
+    private Category resolveParentCategory(UUID parentId, UUID categoryId) {
+        if (parentId == null) {
+            return null;
+        }
+        if (categoryId != null && parentId.equals(categoryId)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A category cannot be its own parent");
+        }
+        Category parent = categoryRepository.findById(parentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Parent category not found"));
+        if (parent.getParent() != null) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Sub-category must sit under a top-level category");
+        }
+        if (categoryId != null && categoryRepository.existsByParent_Id(categoryId)) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Move sub-categories first before making this a sub-category");
+        }
+        return parent;
     }
 
     static String normalizeCategoryName(String raw) {
@@ -557,6 +639,7 @@ public class VendorListingService {
         MasterItem item = MasterItem.builder()
                 .category(category)
                 .unit(unit)
+                .productCode(productCodeService.nextCode())
                 .name(request.getName().trim())
                 .searchNames(SearchNames.normalize(request.getSearchNames()))
                 .description(blankToNull(request.getDescription()))
@@ -661,22 +744,35 @@ public class VendorListingService {
 
     @Transactional
     public void deleteMasterItem(UUID masterItemId, UUID actorUserId) {
+        deleteMasterItem(masterItemId, actorUserId, false);
+    }
+
+    @Transactional
+    public void deleteMasterItem(UUID masterItemId, UUID actorUserId, boolean removeListings) {
         MasterItem item = masterItemRepository.findById(masterItemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Master item not found"));
-        long listingCount = vendorListingRepository.countByMasterItem_Id(masterItemId);
-        if (listingCount > 0) {
+        String productCode = item.getProductCode() == null || item.getProductCode().isBlank()
+                ? masterItemId.toString()
+                : item.getProductCode();
+        List<VendorListing> listings = vendorListingRepository.findByMasterItem_IdOrderByCreatedAtDesc(masterItemId);
+        if (!listings.isEmpty()) {
             throw new BusinessException(
                     ErrorCode.CONFLICT,
-                    "Cannot delete “" + item.getName() + "” — " + listingCount
-                            + (listingCount == 1 ? " vendor listing uses" : " vendor listings use")
-                            + " this item. Remove those listings first.");
+                    "“" + item.getName() + "” (" + productCode + ") is used by " + listings.size()
+                            + (listings.size() == 1
+                                    ? " vendor listing. The vendor must delete that listing first."
+                                    : " vendor listings. Each vendor must delete their own listing first."));
         }
         Map<String, Object> beforeItem = CatalogAuditSnapshots.masterItem(item);
+        foodMenuItemRepository.clearMasterItemId(masterItemId);
+        recipeIngredientRepository.deleteByMasterItemId(masterItemId);
         masterItemImageRepository.deleteByMasterItemId(masterItemId);
+        masterItemImageRepository.flush();
         masterItemRepository.delete(item);
+        catalogBrowseCache.evictAll();
         recordCatalogAudit(
                 "DELETE_MASTER_ITEM",
-                "Deleted item " + item.getName(),
+                "Deleted item " + item.getName() + " (" + productCode + ")",
                 "MASTER_ITEM",
                 masterItemId,
                 actorUserId,
@@ -895,12 +991,19 @@ public class VendorListingService {
     private MasterItemSummaryResponse toMasterSummary(MasterItem item) {
         return MasterItemSummaryResponse.builder()
                 .masterItemId(item.getId())
+                .productCode(item.getProductCode())
                 .categoryId(item.getCategory().getId())
+                .parentCategoryId(item.getCategory().getParent() == null
+                        ? null
+                        : item.getCategory().getParent().getId())
                 .unitId(item.getUnit().getId())
                 .name(item.getName())
                 .searchNames(SearchNames.scrubCompetitorBranding(item.getSearchNames()))
                 .unit(item.getUnit().getCode())
                 .category(item.getCategory().getName())
+                .parentCategory(item.getCategory().getParent() == null
+                        ? null
+                        : item.getCategory().getParent().getName())
                 .mrp(item.getMrp())
                 .barcode(item.getBarcode())
                 .hsnCode(item.getHsnCode())
@@ -934,6 +1037,7 @@ public class VendorListingService {
                 .shopId(listing.getShopId())
                 .shopName(shopName)
                 .masterItemId(listing.getMasterItem().getId())
+                .productCode(listing.getMasterItem().getProductCode())
                 .itemName(listing.getMasterItem().getName())
                 .category(listing.getMasterItem().getCategory().getName())
                 .unit(listing.getMasterItem().getUnit().getCode())
@@ -962,8 +1066,15 @@ public class VendorListingService {
         return VendorListingResponse.builder()
                 .listingId(listing.getId())
                 .masterItemId(masterItem.getId())
+                .productCode(masterItem.getProductCode())
                 .categoryId(category != null ? category.getId() : null)
+                .parentCategoryId(category != null && category.getParent() != null
+                        ? category.getParent().getId()
+                        : null)
                 .category(category != null ? category.getName() : null)
+                .parentCategory(category != null && category.getParent() != null
+                        ? category.getParent().getName()
+                        : null)
                 .name(masterItem.getName())
                 .unit(masterItem.getUnit().getCode())
                 .townId(listing.getTownId())

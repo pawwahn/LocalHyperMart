@@ -45,6 +45,21 @@ public interface SettlementLineItemRepository extends JpaRepository<SettlementLi
             SELECT li FROM SettlementLineItem li
             JOIN FETCH li.settlement s
             WHERE li.orderId IN :orderIds
+              AND li.lineType = 'DELIVERY_ORDER'
+              AND s.payeeType = :payeeType
+              AND s.payeeId = :payeeId
+              AND s.status IN :statuses
+            """)
+    List<SettlementLineItem> findSettledDeliveryLines(
+            @Param("orderIds") Collection<UUID> orderIds,
+            @Param("payeeType") com.hyperlocalmart.payment.entity.SettlementPayeeType payeeType,
+            @Param("payeeId") UUID payeeId,
+            @Param("statuses") Collection<SettlementStatus> statuses);
+
+    @Query("""
+            SELECT li FROM SettlementLineItem li
+            JOIN FETCH li.settlement s
+            WHERE li.orderId IN :orderIds
               AND li.lineType = 'ORDER'
               AND s.payeeType = com.hyperlocalmart.payment.entity.SettlementPayeeType.VENDOR
             """)

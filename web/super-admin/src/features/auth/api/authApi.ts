@@ -43,6 +43,10 @@ export async function login(
     data = flow.auth;
   }
 
+  return completeAdminSession(data, phone);
+}
+
+export async function completeAdminSession(data: LoginApiResponse, phone: string): Promise<AuthSession> {
   const roles = data.roles ?? [];
   if (!isPlatformAdminLoginRole(roles)) {
     throw new Error('This portal is for KoyaKart app admins only.');

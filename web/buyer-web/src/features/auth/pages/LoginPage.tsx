@@ -226,6 +226,9 @@ export function LoginPage() {
               </span>
             ))}
           </div>
+          <Link to="/join" style={styles.heroJoin}>
+            Wanna be a driver, technician, or InstaAssist? Get OPS Portal →
+          </Link>
         </div>
 
         <div className="hlm-login-card" style={styles.card}>
@@ -531,6 +534,14 @@ export function LoginPage() {
               Browse as guest →
             </Link>
           </div>
+
+          <Link to="/join" style={styles.joinOps}>
+            <span style={styles.joinOpsCopy}>
+              <strong style={styles.joinOpsTitle}>Wanna be a driver, technician, or InstaAssist?</strong>
+              <span style={styles.joinOpsHint}>Download OPS Portal to register</span>
+            </span>
+            <span style={styles.joinOpsGo}>Get app →</span>
+          </Link>
         </div>
       </div>
     </div>
@@ -642,6 +653,15 @@ const styles: Record<string, CSSProperties> = {
     letterSpacing: '0',
   },
   chipRow: { position: 'relative', display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.28rem' },
+  heroJoin: {
+    position: 'relative',
+    marginTop: '0.2rem',
+    color: '#F7CE46',
+    textDecoration: 'none',
+    fontWeight: 800,
+    fontSize: '0.78rem',
+    lineHeight: 1.3,
+  },
   pill: {
     fontSize: '0.68rem',
     fontWeight: 800,
@@ -733,5 +753,30 @@ const styles: Record<string, CSSProperties> = {
     textDecoration: 'none',
     fontWeight: 800,
     fontSize: '0.82rem',
+  },
+  joinOps: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    alignItems: 'center',
+    gap: '0.5rem',
+    textDecoration: 'none',
+    border: '1px solid #D7E8DA',
+    borderRadius: 14,
+    background: 'linear-gradient(180deg, #F4FBF5 0%, #EEF6F0 100%)',
+    padding: '0.45rem 0.65rem',
+    minHeight: 48,
+    minWidth: 0,
+  },
+  joinOpsCopy: { display: 'grid', gap: 1, minWidth: 0 },
+  joinOpsTitle: { fontSize: '0.8rem', fontWeight: 800, color: 'var(--text)', lineHeight: 1.25 },
+  joinOpsHint: { fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' },
+  joinOpsGo: {
+    fontSize: '0.72rem',
+    color: '#009111',
+    fontWeight: 800,
+    background: '#E7F6EC',
+    borderRadius: 999,
+    padding: '0.22rem 0.5rem',
+    flexShrink: 0,
   },
 };

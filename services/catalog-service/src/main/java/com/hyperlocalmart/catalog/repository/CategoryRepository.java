@@ -12,13 +12,19 @@ import java.util.UUID;
 
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
 
-    List<Category> findByStatusOrderByNameAsc(CatalogItemStatus status);
+    @Query("SELECT c FROM Category c LEFT JOIN FETCH c.parent WHERE c.status = :status ORDER BY c.name ASC")
+    List<Category> findByStatusOrderByNameAsc(@Param("status") CatalogItemStatus status);
 
+    @Query("SELECT c FROM Category c LEFT JOIN FETCH c.parent ORDER BY c.name ASC")
     List<Category> findAllByOrderByNameAsc();
 
     boolean existsByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
+
+    boolean existsByParent_Id(UUID parentId);
+
+    List<Category> findByParent_Id(UUID parentId);
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Category c SET c.status = :status, c.updatedBy = :updatedBy")

@@ -67,6 +67,14 @@ function enrichMasterItemRow(
       item.categoryName ??
       categories.find((c) => c.id === item.categoryId)?.name ??
       null,
+    parentCategoryId:
+      item.parentCategoryId ??
+      categories.find((c) => c.id === item.categoryId)?.parentId ??
+      null,
+    parentCategoryName:
+      item.parentCategoryName ??
+      categories.find((c) => c.id === item.categoryId)?.parentName ??
+      null,
     unitName:
       item.unitName ??
       units.find((u) => u.id === item.unitId)?.displayName ??
@@ -81,6 +89,30 @@ const IMAGE_FILTER_OPTIONS = [
   { value: 'yes', label: 'With images' },
   { value: 'no', label: 'Without images' },
 ] as const;
+
+function categoryPath(cat: Pick<CategoryVm, 'name' | 'parentName'>): string {
+  return cat.parentName ? `${cat.parentName} › ${cat.name}` : cat.name;
+}
+
+function topLevelCategories(categories: CategoryVm[]): CategoryVm[] {
+  return categories.filter((c) => !c.parentId);
+}
+
+function childCategories(categories: CategoryVm[], parentId: string): CategoryVm[] {
+  return categories.filter((c) => c.parentId === parentId);
+}
+
+function parentIdForCategory(categories: CategoryVm[], categoryId: string): string {
+  const cat = categories.find((c) => c.id === categoryId);
+  return cat?.parentId || cat?.id || '';
+}
+
+function leafCategoryId(categories: CategoryVm[], parentId: string, subId: string): string {
+  if (!parentId) return '';
+  const kids = childCategories(categories, parentId);
+  if (kids.length === 0) return parentId;
+  return subId && kids.some((c) => c.id === subId) ? subId : '';
+}
 
 const GST_FILTER_OPTIONS = [
   { value: '', label: 'All GST' },
@@ -101,7 +133,11 @@ function patchMasterItemRow(
   filterHasImages: string,
 ): MasterItemVm[] {
   const row = enrichMasterItemRow(updated, categories, units);
-  if (filterCategoryId && row.categoryId !== filterCategoryId) {
+  if (
+    filterCategoryId &&
+    row.categoryId !== filterCategoryId &&
+    row.parentCategoryId !== filterCategoryId
+  ) {
     return prev.filter((i) => i.id !== row.id);
   }
   const imgCount = row.imageUrls?.length ?? 0;
@@ -152,9 +188,9 @@ function mergeItemTaxFromPrior(prev: MasterItemVm[], incoming: MasterItemVm[]): 
   });
 }
 
-type Tab = 'items' | 'categories' | 'history';
+type Tab = 'items' | 'categories' | 'subcategories' | 'history';
 type ItemSortKey = 'name' | 'category' | 'unit' | 'mrp';
-type CatSortKey = 'name' | 'description' | 'items';
+type CatSortKey = 'name' | 'parent' | 'description' | 'items';
 type SortDir = 'asc' | 'desc';
 
 function mediaFromUrl(url: string): UploadedMedia | null {
@@ -178,6 +214,8 @@ export function CatalogPage() {
   const [q, setQ] = useState('');
   const [qDraft, setQDraft] = useState('');
   const [filterCategoryId, setFilterCategoryId] = useState('');
+  const [filterParentId, setFilterParentId] = useState('');
+  const [filterSubCategoryId, setFilterSubCategoryId] = useState('');
   const [filterUnitId, setFilterUnitId] = useState('');
   const [filterGstPercent, setFilterGstPercent] = useState('');
   const [filterHasImages, setFilterHasImages] = useState('');
@@ -203,10 +241,13 @@ export function CatalogPage() {
   const [itemTaxIncl, setItemTaxIncl] = useState(true);
   const [itemOrigin, setItemOrigin] = useState('IN');
   const [itemCategoryId, setItemCategoryId] = useState('');
+  const [itemParentCategoryId, setItemParentCategoryId] = useState('');
+  const [itemSubCategoryId, setItemSubCategoryId] = useState('');
   const [itemUnitId, setItemUnitId] = useState('');
 
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
+  const [catParentId, setCatParentId] = useState('');
   const [pendingDelete, setPendingDelete] = useState<CategoryVm | null>(null);
   const [deleteAlert, setDeleteAlert] = useState<string | null>(null);
   const [pendingItemDelete, setPendingItemDelete] = useState<MasterItemVm | null>(null);
@@ -215,15 +256,20 @@ export function CatalogPage() {
   const [itemVendorUsagesBusy, setItemVendorUsagesBusy] = useState(false);
   const [itemVendorUsagesError, setItemVendorUsagesError] = useState<string | null>(null);
   const [editing, setEditing] = useState<CategoryVm | null>(null);
+  const [converting, setConverting] = useState<CategoryVm | null>(null);
+  const [convertParentId, setConvertParentId] = useState('');
   const [townsCategory, setTownsCategory] = useState<CategoryVm | null>(null);
   const [pendingPause, setPendingPause] = useState<CategoryVm | null>(null);
   const [pendingPauseAll, setPendingPauseAll] = useState<boolean | null>(null);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editParentId, setEditParentId] = useState('');
   const [editingItem, setEditingItem] = useState<MasterItemVm | null>(null);
   const [editItemName, setEditItemName] = useState('');
   const [editItemSearchNames, setEditItemSearchNames] = useState('');
   const [editItemCategoryId, setEditItemCategoryId] = useState('');
+  const [editItemParentCategoryId, setEditItemParentCategoryId] = useState('');
+  const [editItemSubCategoryId, setEditItemSubCategoryId] = useState('');
   const [editItemUnitId, setEditItemUnitId] = useState('');
   const [editItemMrp, setEditItemMrp] = useState('');
   const [editItemHsn, setEditItemHsn] = useState('');
@@ -256,27 +302,40 @@ export function CatalogPage() {
           c.name.trim().toLowerCase() === editNameNormalized.toLowerCase(),
       ),
   );
+  const showingSubs = tab === 'subcategories';
   const filteredCategories = useMemo(() => {
+    const scoped = categories.filter((c) => (showingSubs ? Boolean(c.parentId) : !c.parentId));
     const needle = catQuery.trim().toLowerCase();
     const list = needle
-      ? categories.filter(
+      ? scoped.filter(
           (c) =>
             c.name.toLowerCase().includes(needle) ||
+            (c.parentName ?? '').toLowerCase().includes(needle) ||
             (c.description ?? '').toLowerCase().includes(needle),
         )
-      : categories;
+      : scoped;
     return [...list].sort((a, b) => {
       if (catSort === 'items') {
         const cmp = (a.itemCount ?? 0) - (b.itemCount ?? 0);
         if (cmp !== 0) return catDir === 'desc' ? -cmp : cmp;
         return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
       }
-      const av = catSort === 'description' ? (a.description ?? '') : a.name;
-      const bv = catSort === 'description' ? (b.description ?? '') : b.name;
+      const av =
+        catSort === 'description'
+          ? (a.description ?? '')
+          : catSort === 'parent'
+            ? (a.parentName ?? '')
+            : a.name;
+      const bv =
+        catSort === 'description'
+          ? (b.description ?? '')
+          : catSort === 'parent'
+            ? (b.parentName ?? '')
+            : b.name;
       const cmp = av.localeCompare(bv, undefined, { sensitivity: 'base' });
       return catDir === 'desc' ? -cmp : cmp;
     });
-  }, [categories, catQuery, catSort, catDir]);
+  }, [categories, catQuery, catSort, catDir, showingSubs]);
   const catTotalPages = Math.max(1, Math.ceil(filteredCategories.length / CAT_PAGE_SIZE));
   const safeCatPage = Math.min(catPage, catTotalPages - 1);
   const pagedCategories = filteredCategories.slice(
@@ -298,9 +357,9 @@ export function CatalogPage() {
     );
     return { canPauseAll: !allCleanPaused, canResumeAll: !allCleanLive };
   }, [categories]);
-  const categoryOptions = useMemo(
+  const parentCategoryOptions = useMemo(
     () =>
-      [...categories]
+      [...topLevelCategories(categories)]
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
         .map((c) => ({
           value: c.id,
@@ -308,6 +367,38 @@ export function CatalogPage() {
           searchText: `${c.name} ${c.description ?? ''}`,
         })),
     [categories],
+  );
+  const categoryOptions = useMemo(
+    () =>
+      [...categories]
+        .sort((a, b) => categoryPath(a).localeCompare(categoryPath(b), undefined, { sensitivity: 'base' }))
+        .map((c) => ({
+          value: c.id,
+          label: categoryPath(c),
+          searchText: `${c.name} ${c.parentName ?? ''} ${c.description ?? ''}`,
+        })),
+    [categories],
+  );
+  const filterSubOptions = useMemo(
+    () =>
+      childCategories(categories, filterParentId)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+        .map((c) => ({ value: c.id, label: c.name, searchText: c.name })),
+    [categories, filterParentId],
+  );
+  const itemSubOptions = useMemo(
+    () =>
+      childCategories(categories, itemParentCategoryId)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+        .map((c) => ({ value: c.id, label: c.name, searchText: c.name })),
+    [categories, itemParentCategoryId],
+  );
+  const editItemSubOptions = useMemo(
+    () =>
+      childCategories(categories, editItemParentCategoryId)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+        .map((c) => ({ value: c.id, label: c.name, searchText: c.name })),
+    [categories, editItemParentCategoryId],
   );
   const unitOptions = useMemo(
     () =>
@@ -325,7 +416,7 @@ export function CatalogPage() {
 
   useEffect(() => {
     setCatPage(0);
-  }, [catQuery]);
+  }, [catQuery, tab]);
 
   const loadLookups = useCallback(async () => {
     if (!token) return;
@@ -333,7 +424,14 @@ export function CatalogPage() {
     try {
       const cats = await listCategories(token);
       setCategories(cats);
-      setItemCategoryId((prev) => prev || cats[0]?.id || '');
+      setItemCategoryId((prev) => {
+        if (prev) return prev;
+        const firstLeaf = cats.find((c) => c.parentId) ?? cats[0];
+        const next = firstLeaf?.id || '';
+        setItemParentCategoryId(firstLeaf?.parentId || firstLeaf?.id || '');
+        setItemSubCategoryId(firstLeaf?.parentId ? firstLeaf.id : '');
+        return next;
+      });
     } catch (err) {
       errors.push(err instanceof Error ? err.message : 'Categories failed');
     }
@@ -490,13 +588,31 @@ export function CatalogPage() {
     }
   }
 
+  function startAddSubCategory(parent: CategoryVm) {
+    setTab('subcategories');
+    setCatParentId(parent.id);
+    setCatName('');
+    setCatQuery('');
+    setCatPage(0);
+    setError(null);
+    setNotice(null);
+    window.requestAnimationFrame(() => {
+      document.getElementById('catalog-category-name')?.focus();
+    });
+  }
+
   async function onCreateCategory(e: FormEvent) {
     e.preventDefault();
     const name = catName.trim().replace(/\s+/g, ' ');
     if (!name) return;
+    if (showingSubs && !catParentId) {
+      setError('Choose the category for this sub-category');
+      setNotice(null);
+      return;
+    }
     const duplicate = categories.some((c) => c.name.trim().toLowerCase() === name.toLowerCase());
     if (duplicate) {
-      setError(`Category “${name}” already exists`);
+      setError(`“${name}” already exists`);
       setNotice(null);
       return;
     }
@@ -507,11 +623,17 @@ export function CatalogPage() {
       const created = await createCategory(token, {
         name,
         description: catDesc.trim() || undefined,
+        parentId: showingSubs ? catParentId : null,
       });
       setHistoryRefresh((n) => n + 1);
-      setNotice(`Category “${created.name}” created`);
+      setNotice(
+        created.parentName
+          ? `Sub-category “${created.name}” created under ${created.parentName}`
+          : `Category “${created.name}” created`,
+      );
       setCatName('');
       setCatDesc('');
+      if (!showingSubs) setCatParentId('');
       setCatPage(0);
       await loadLookups();
       setItemCategoryId(created.id);
@@ -532,6 +654,8 @@ export function CatalogPage() {
       setNotice(`Category “${pendingDelete.name}” deleted`);
       if (imageCategoryId === pendingDelete.id) setImageCategoryId(null);
       setFilterCategoryId((prev) => (prev === pendingDelete.id ? '' : prev));
+      setFilterParentId((prev) => (prev === pendingDelete.id ? '' : prev));
+      setFilterSubCategoryId((prev) => (prev === pendingDelete.id ? '' : prev));
       setItemCategoryId((prev) => (prev === pendingDelete.id ? '' : prev));
       setPendingDelete(null);
       setDeleteAlert(null);
@@ -586,7 +710,10 @@ export function CatalogPage() {
   }
 
   function visibilityLabel(cat: CategoryVm) {
-    const paused = cat.status === 'INACTIVE';
+    const parentPaused =
+      Boolean(cat.parentId) &&
+      categories.find((row) => row.id === cat.parentId)?.status === 'INACTIVE';
+    const paused = cat.status === 'INACTIVE' || parentPaused;
     const hidden = cat.hiddenTownCount ?? 0;
     const live = cat.liveTownCount ?? 0;
     if (paused && live === 0) return 'Paused';
@@ -644,7 +771,58 @@ export function CatalogPage() {
     setEditing(cat);
     setEditName(cat.name);
     setEditDesc(scrubCompetitorBranding(cat.description ?? ''));
+    setEditParentId(cat.parentId ?? '');
     setError(null);
+  }
+
+  function categoryHasChildren(cat: CategoryVm): boolean {
+    return categories.some((c) => c.parentId === cat.id);
+  }
+
+  function startConvertToSub(cat: CategoryVm) {
+    if (categoryHasChildren(cat)) {
+      setError(`Move sub-categories out of “${cat.name}” first, then convert it`);
+      setNotice(null);
+      return;
+    }
+    setConverting(cat);
+    setConvertParentId('');
+    setError(null);
+    setNotice(null);
+  }
+
+  async function onConvertToSub(e: FormEvent) {
+    e.preventDefault();
+    if (!converting || !token) return;
+    if (!convertParentId) {
+      setError('Choose the category this should sit under');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await updateCategory(token, converting.id, {
+        name: converting.name,
+        description: converting.description ?? undefined,
+        parentId: convertParentId,
+        applyParent: true,
+      });
+      setHistoryRefresh((n) => n + 1);
+      setNotice(
+        `“${updated.name}” is now a sub-category under ${updated.parentName ?? 'the selected category'}`,
+      );
+      setConverting(null);
+      setConvertParentId('');
+      await loadLookups();
+      setTab('subcategories');
+      setCatQuery(updated.name);
+      setCatPage(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not convert category');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onSaveEdit(e: FormEvent) {
@@ -659,9 +837,15 @@ export function CatalogPage() {
       const updated = await updateCategory(token, editing.id, {
         name,
         description: editDesc.trim() || undefined,
+        parentId: editParentId || null,
+        applyParent: true,
       });
       setHistoryRefresh((n) => n + 1);
-      setNotice(`Category “${updated.name}” updated`);
+      setNotice(
+        updated.parentName
+          ? `Sub-category “${updated.name}” updated`
+          : `Category “${updated.name}” updated`,
+      );
       setEditing(null);
       await loadLookups();
     } catch (err) {
@@ -674,7 +858,12 @@ export function CatalogPage() {
   function applyEditFormFromItem(item: MasterItemVm) {
     setEditItemName(item.name);
     setEditItemSearchNames(formatSearchNamesForUi(item.searchNames));
-    setEditItemCategoryId(item.categoryId ?? itemCategoryId);
+    const nextCategoryId = item.categoryId ?? itemCategoryId;
+    setEditItemCategoryId(nextCategoryId);
+    setEditItemParentCategoryId(parentIdForCategory(categories, nextCategoryId));
+    setEditItemSubCategoryId(
+      categories.find((c) => c.id === nextCategoryId)?.parentId ? nextCategoryId : '',
+    );
     setEditItemUnitId(item.unitId ?? itemUnitId);
     setEditItemMrp(item.mrp != null ? String(item.mrp) : '');
     setEditItemHsn(item.hsnCode?.trim() ?? '');
@@ -943,9 +1132,25 @@ export function CatalogPage() {
           role="tab"
           aria-selected={tab === 'categories'}
           style={tab === 'categories' ? styles.tabActive : styles.tab}
-          onClick={() => setTab('categories')}
+          onClick={() => {
+            setTab('categories');
+            setCatQuery('');
+            if (catSort === 'parent') setCatSort('name');
+          }}
         >
           Categories
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'subcategories'}
+          style={tab === 'subcategories' ? styles.tabActive : styles.tab}
+          onClick={() => {
+            setTab('subcategories');
+            setCatQuery('');
+          }}
+        >
+          Sub-categories
         </button>
         <button
           type="button"
@@ -1034,13 +1239,27 @@ export function CatalogPage() {
                 <SearchSelect
                   compact
                   noun="categories"
-                  value={filterCategoryId}
-                  options={[{ value: '', label: 'All categories' }, ...categoryOptions]}
+                  value={filterParentId}
+                  options={[{ value: '', label: 'All categories' }, ...parentCategoryOptions]}
                   onChange={(id) => {
+                    setFilterParentId(id);
+                    setFilterSubCategoryId('');
                     setFilterCategoryId(id);
                     setPage(0);
                   }}
                   placeholder="Category"
+                />
+                <SearchSelect
+                  compact
+                  noun="sub-categories"
+                  value={filterSubCategoryId}
+                  options={[{ value: '', label: filterParentId ? 'All sub-categories' : 'Sub-category' }, ...filterSubOptions]}
+                  onChange={(id) => {
+                    setFilterSubCategoryId(id);
+                    setFilterCategoryId(id || filterParentId);
+                    setPage(0);
+                  }}
+                  placeholder="Sub-category"
                 />
                 <SearchSelect
                   compact
@@ -1111,6 +1330,7 @@ export function CatalogPage() {
                       dir={itemDir}
                       onSort={toggleItemSort}
                     />
+                    <th style={styles.th}>Sub-category</th>
                     <SortTh
                       label="Unit"
                       column="unit"
@@ -1135,7 +1355,7 @@ export function CatalogPage() {
                 <tbody>
                   {items.length === 0 && !loading ? (
                     <tr>
-                      <td colSpan={9} style={styles.empty}>
+                      <td colSpan={10} style={styles.empty}>
                         No master items match.
                       </td>
                     </tr>
@@ -1169,7 +1389,10 @@ export function CatalogPage() {
                         <td style={styles.productId} title={item.productCode || item.id}>
                           {item.productCode || item.id}
                         </td>
-                        <td style={styles.tdMuted}>{item.categoryName ?? '—'}</td>
+                        <td style={styles.tdMuted}>{item.parentCategoryName ?? item.categoryName ?? '—'}</td>
+                        <td style={styles.tdMuted}>
+                          {item.parentCategoryName ? item.categoryName ?? '—' : '—'}
+                        </td>
                         <td style={styles.tdMuted}>{item.unitName ?? '—'}</td>
                         <td style={{ ...styles.td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                           {item.mrp != null ? `₹${Number(item.mrp).toFixed(0)}` : '—'}
@@ -1222,23 +1445,45 @@ export function CatalogPage() {
               loading={loading}
               onPrev={() => setPage((p) => Math.max(0, p - 1))}
               onNext={() => setPage((p) => p + 1)}
+              onPage={setPage}
             />
           </section>
         </div>
-      ) : tab === 'categories' ? (
+      ) : tab === 'categories' || tab === 'subcategories' ? (
         <div style={styles.itemsPage}>
           <section style={styles.sectionCard} aria-labelledby="catalog-add-category-heading">
             <div style={styles.addStripHead}>
-              <h2 id="catalog-add-category-heading" style={styles.addTitle}>Add category</h2>
-              <span style={styles.addHintInline}>Groups items (Vegetables, Dairy…)</span>
+              <h2 id="catalog-add-category-heading" style={styles.addTitle}>
+                {showingSubs ? 'Add sub-category' : 'Add category'}
+              </h2>
             </div>
-            <form style={styles.catFormInline} onSubmit={(e) => void onCreateCategory(e)}>
+            <form
+              style={{
+                ...styles.catFormInline,
+                gridTemplateColumns: showingSubs
+                  ? 'minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(160px, auto)'
+                  : 'minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(160px, auto)',
+              }}
+              onSubmit={(e) => void onCreateCategory(e)}
+            >
               <TextField
+                id="catalog-category-name"
                 label="Name"
                 value={catName}
                 onChange={(e) => setCatName(e.target.value)}
-                placeholder="e.g. Dairy"
+                placeholder={showingSubs ? 'e.g. Basmati' : 'e.g. Dairy'}
               />
+              {showingSubs ? (
+                <SearchSelect
+                  compact
+                  label="Category"
+                  noun="categories"
+                  value={catParentId}
+                  options={parentCategoryOptions}
+                  onChange={setCatParentId}
+                  placeholder="Choose category"
+                />
+              ) : null}
               <TextField
                 label="Description"
                 value={catDesc}
@@ -1246,8 +1491,17 @@ export function CatalogPage() {
                 placeholder="Optional"
               />
               <div style={styles.addCreateWrap}>
-                <Button type="submit" size="sm" disabled={busy || !catNameNormalized || catNameTaken}>
-                  Create
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    busy ||
+                    !catNameNormalized ||
+                    catNameTaken ||
+                    (showingSubs && !catParentId)
+                  }
+                >
+                  {showingSubs ? 'Create sub-category' : 'Create category'}
                 </Button>
               </div>
               {catNameTaken ? (
@@ -1260,7 +1514,7 @@ export function CatalogPage() {
           <div style={styles.toolbar}>
             <div style={styles.toolbarTop}>
               <h2 id="catalog-categories-heading" style={styles.h2}>
-                Categories
+                {showingSubs ? 'Sub-categories' : 'Categories'}
                 <span style={styles.countInline}>{filteredCategories.length}</span>
               </h2>
               <label style={styles.sortInline}>
@@ -1268,7 +1522,7 @@ export function CatalogPage() {
                 <select
                   style={styles.sortSelect}
                   value={`${catSort}-${catDir}`}
-                  aria-label="Sort categories"
+                  aria-label={showingSubs ? 'Sort sub-categories' : 'Sort categories'}
                   onChange={(e) => {
                     const [col, dir] = e.target.value.split('-') as [CatSortKey, SortDir];
                     setCatSort(col);
@@ -1278,6 +1532,12 @@ export function CatalogPage() {
                 >
                   <option value="name-asc">Name A–Z</option>
                   <option value="name-desc">Name Z–A</option>
+                  {showingSubs ? (
+                    <>
+                      <option value="parent-asc">Category A–Z</option>
+                      <option value="parent-desc">Category Z–A</option>
+                    </>
+                  ) : null}
                   <option value="description-asc">Description A–Z</option>
                   <option value="description-desc">Description Z–A</option>
                   <option value="items-desc">Items high–low</option>
@@ -1312,8 +1572,8 @@ export function CatalogPage() {
                 style={styles.searchInput}
                 value={catQuery}
                 onChange={(e) => setCatQuery(e.target.value)}
-                placeholder="Search categories"
-                aria-label="Search categories"
+                placeholder={showingSubs ? 'Search sub-categories' : 'Search categories'}
+                aria-label={showingSubs ? 'Search sub-categories' : 'Search categories'}
               />
             </label>
           </div>
@@ -1329,6 +1589,15 @@ export function CatalogPage() {
                     dir={catDir}
                     onSort={toggleCatSort}
                   />
+                  {showingSubs ? (
+                    <SortTh
+                      label="Category"
+                      column="parent"
+                      active={catSort}
+                      dir={catDir}
+                      onSort={toggleCatSort}
+                    />
+                  ) : null}
                   <SortTh
                     label="Description"
                     column="description"
@@ -1351,8 +1620,14 @@ export function CatalogPage() {
               <tbody>
                 {pagedCategories.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={styles.empty}>
-                      {catQuery.trim() ? 'No categories match.' : 'No categories yet.'}
+                    <td colSpan={showingSubs ? 7 : 6} style={styles.empty}>
+                      {catQuery.trim()
+                        ? showingSubs
+                          ? 'No sub-categories match.'
+                          : 'No categories match.'
+                        : showingSubs
+                          ? 'No sub-categories yet.'
+                          : 'No categories yet.'}
                     </td>
                   </tr>
                 ) : (
@@ -1372,6 +1647,7 @@ export function CatalogPage() {
                       <td style={styles.td}>
                         <strong>{c.name}</strong>
                       </td>
+                      {showingSubs ? <td style={styles.tdMuted}>{c.parentName || '—'}</td> : null}
                       <td style={styles.tdMuted}>
                         {scrubCompetitorBranding(c.description || '') || '—'}
                       </td>
@@ -1395,6 +1671,26 @@ export function CatalogPage() {
                       <td style={styles.tdMuted}>{visibilityLabel(c)}</td>
                       <td style={styles.tdRight}>
                         <div style={styles.rowActions}>
+                          {!c.parentId ? (
+                            <>
+                              <button
+                                type="button"
+                                style={styles.editLink}
+                                disabled={busy}
+                                onClick={() => startAddSubCategory(c)}
+                              >
+                                Add sub
+                              </button>
+                              <button
+                                type="button"
+                                style={styles.editLink}
+                                disabled={busy}
+                                onClick={() => startConvertToSub(c)}
+                              >
+                                Make sub
+                              </button>
+                            </>
+                          ) : null}
                           <button
                             type="button"
                             style={styles.editLink}
@@ -1442,9 +1738,10 @@ export function CatalogPage() {
             page={safeCatPage}
             totalPages={filteredCategories.length === 0 ? 0 : catTotalPages}
             total={filteredCategories.length}
-            noun="categories"
+            noun={showingSubs ? 'sub-categories' : 'categories'}
             onPrev={() => setCatPage((p) => Math.max(0, p - 1))}
             onNext={() => setCatPage((p) => p + 1)}
+            onPage={setCatPage}
           />
           </section>
         </div>
@@ -1500,10 +1797,28 @@ export function CatalogPage() {
                   compact
                   label="Category"
                   noun="categories"
-                  value={itemCategoryId}
-                  options={categoryOptions}
-                  onChange={setItemCategoryId}
+                  value={itemParentCategoryId}
+                  options={parentCategoryOptions}
+                  onChange={(id) => {
+                    setItemParentCategoryId(id);
+                    const kids = childCategories(categories, id);
+                    const nextSub = kids[0]?.id ?? '';
+                    setItemSubCategoryId(nextSub);
+                    setItemCategoryId(leafCategoryId(categories, id, nextSub) || (kids.length ? '' : id));
+                  }}
                   placeholder="Category"
+                />
+                <SearchSelect
+                  compact
+                  label="Sub-category"
+                  noun="sub-categories"
+                  value={itemSubCategoryId}
+                  options={itemSubOptions}
+                  onChange={(id) => {
+                    setItemSubCategoryId(id);
+                    setItemCategoryId(id);
+                  }}
+                  placeholder={itemSubOptions.length ? 'Sub-category' : 'None'}
                 />
                 <SearchSelect
                   compact
@@ -1836,10 +2151,29 @@ export function CatalogPage() {
                 compact
                 label="Category"
                 noun="categories"
-                value={editItemCategoryId}
-                options={categoryOptions}
-                onChange={setEditItemCategoryId}
+                value={editItemParentCategoryId}
+                options={parentCategoryOptions}
+                onChange={(id) => {
+                  setEditItemParentCategoryId(id);
+                  const kids = childCategories(categories, id);
+                  const nextSub = kids[0]?.id ?? '';
+                  setEditItemSubCategoryId(nextSub);
+                  setEditItemCategoryId(leafCategoryId(categories, id, nextSub) || (kids.length ? '' : id));
+                }}
                 placeholder="Search category"
+                disabled={busy}
+              />
+              <SearchSelect
+                compact
+                label="Sub-category"
+                noun="sub-categories"
+                value={editItemSubCategoryId}
+                options={editItemSubOptions}
+                onChange={(id) => {
+                  setEditItemSubCategoryId(id);
+                  setEditItemCategoryId(id);
+                }}
+                placeholder={editItemSubOptions.length ? 'Sub-category' : 'None'}
                 disabled={busy}
               />
               <SearchSelect
@@ -1935,6 +2269,49 @@ export function CatalogPage() {
         </div>
       ) : null}
 
+      {converting ? (
+        <div
+          style={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !busy) setConverting(null);
+          }}
+        >
+          <form
+            style={styles.editDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="convert-category-title"
+            onSubmit={(e) => void onConvertToSub(e)}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <h2 id="convert-category-title" style={styles.editTitle}>
+              Make sub-category
+            </h2>
+            <p style={styles.pagerMeta}>
+              “{converting.name}” will move under the category you choose. Its items stay with it.
+            </p>
+            <SearchSelect
+              compact
+              label="Category"
+              noun="categories"
+              value={convertParentId}
+              options={parentCategoryOptions.filter((opt) => opt.value !== converting.id)}
+              onChange={setConvertParentId}
+              placeholder="Choose category"
+            />
+            <div style={styles.editActions}>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => setConverting(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy || !convertParentId}>
+                {busy ? 'Saving…' : 'Convert'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
       {editing ? (
         <div
           style={styles.modalBackdrop}
@@ -1952,13 +2329,25 @@ export function CatalogPage() {
             onMouseDown={(e) => e.stopPropagation()}
           >
             <h2 id="edit-category-title" style={styles.editTitle}>
-              Edit category
+              {editing.parentId ? 'Edit sub-category' : 'Edit category'}
             </h2>
             <div style={styles.editRow}>
               <TextField
                 label="Name"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
+              />
+              <SearchSelect
+                compact
+                label="Parent category"
+                noun="categories"
+                value={editParentId}
+                options={[
+                  { value: '', label: 'Top-level category' },
+                  ...parentCategoryOptions.filter((opt) => opt.value !== editing?.id),
+                ]}
+                onChange={setEditParentId}
+                placeholder="Top-level category"
               />
               <TextField
                 label="Description"
@@ -2181,6 +2570,33 @@ function Thumb({ urls }: { urls?: string[] }) {
   return <img src={url} alt="" style={styles.thumb} />;
 }
 
+function pagerPages(page: number, totalPages: number): Array<number | 'gap'> {
+  const current = page + 1;
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const wanted = new Set<number>([1, totalPages, current - 1, current, current + 1]);
+  if (current <= 3) {
+    wanted.add(2);
+    wanted.add(3);
+    wanted.add(4);
+  }
+  if (current >= totalPages - 2) {
+    wanted.add(totalPages - 1);
+    wanted.add(totalPages - 2);
+    wanted.add(totalPages - 3);
+  }
+  const sorted = [...wanted].filter((n) => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+  const out: Array<number | 'gap'> = [];
+  let prev = 0;
+  for (const n of sorted) {
+    if (prev && n - prev > 1) out.push('gap');
+    out.push(n);
+    prev = n;
+  }
+  return out;
+}
+
 function Pager({
   page,
   totalPages,
@@ -2189,6 +2605,7 @@ function Pager({
   noun = 'items',
   onPrev,
   onNext,
+  onPage,
 }: {
   page: number;
   totalPages: number;
@@ -2197,32 +2614,53 @@ function Pager({
   noun?: string;
   onPrev: () => void;
   onNext: () => void;
+  onPage: (page: number) => void;
 }) {
   if (totalPages <= 1 && page === 0) return null;
   const canNext = page + 1 < totalPages;
+  const pages = pagerPages(page, totalPages);
   return (
     <div style={styles.pager}>
-      <button
-        type="button"
-        style={page <= 0 || loading ? styles.pagerBtnDisabled : styles.pagerBtn}
-        disabled={page <= 0 || loading}
-        onClick={onPrev}
-      >
-        ‹ Prev
-      </button>
+      <div style={styles.pagerPages}>
+        <button
+          type="button"
+          style={page <= 0 || loading ? styles.pagerBtnDisabled : styles.pagerBtn}
+          disabled={page <= 0 || loading}
+          onClick={onPrev}
+        >
+          ‹ Prev
+        </button>
+        {pages.map((entry, idx) =>
+          entry === 'gap' ? (
+            <span key={`gap-${idx}`} style={styles.pagerGap}>
+              …
+            </span>
+          ) : (
+            <button
+              key={entry}
+              type="button"
+              aria-label={`Page ${entry}`}
+              aria-current={entry === page + 1 ? 'page' : undefined}
+              style={entry === page + 1 ? styles.pagerBtnActive : styles.pagerBtn}
+              disabled={loading}
+              onClick={() => onPage(entry - 1)}
+            >
+              {entry}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          style={!canNext || loading ? styles.pagerBtnDisabled : styles.pagerBtn}
+          disabled={!canNext || loading}
+          onClick={onNext}
+        >
+          Next ›
+        </button>
+      </div>
       <span style={styles.pagerMeta}>
-        Page {page + 1}
-        {totalPages > 0 ? ` / ${totalPages}` : ''}
-        {` · ${total} ${noun}`}
+        {total} {noun}
       </span>
-      <button
-        type="button"
-        style={!canNext || loading ? styles.pagerBtnDisabled : styles.pagerBtn}
-        disabled={!canNext || loading}
-        onClick={onNext}
-      >
-        Next ›
-      </button>
     </div>
   );
 }
@@ -2348,7 +2786,7 @@ const styles: Record<string, CSSProperties> = {
   catFormInline: {
     display: 'grid',
     width: '100%',
-    gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 2fr) minmax(120px, auto)',
+    gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(120px, auto)',
     gap: '0.4rem',
     alignItems: 'end',
   },
@@ -2971,18 +3409,36 @@ const styles: Record<string, CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: '0.75rem',
+    gap: '0.55rem',
+    flexWrap: 'wrap',
+  },
+  pagerPages: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.3rem',
     flexWrap: 'wrap',
   },
   pagerMeta: { fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 },
+  pagerGap: { color: 'var(--text-muted)', fontWeight: 700, padding: '0 0.15rem' },
   pagerBtn: {
     border: '1px solid var(--border)',
     background: 'var(--bg)',
     color: 'var(--text)',
     borderRadius: 8,
-    padding: '0.4rem 0.75rem',
+    padding: '0.35rem 0.6rem',
+    minWidth: 36,
     fontWeight: 700,
     cursor: 'pointer',
+  },
+  pagerBtnActive: {
+    border: '1px solid var(--text)',
+    background: 'var(--text)',
+    color: 'var(--bg)',
+    borderRadius: 8,
+    padding: '0.35rem 0.6rem',
+    minWidth: 36,
+    fontWeight: 700,
+    cursor: 'default',
   },
   pagerBtnDisabled: {
     border: '1px solid var(--border)',

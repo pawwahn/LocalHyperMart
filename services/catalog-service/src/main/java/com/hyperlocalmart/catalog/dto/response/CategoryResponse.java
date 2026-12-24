@@ -12,6 +12,8 @@ public class CategoryResponse {
     private UUID id;
     private String name;
     private String description;
+    private UUID parentId;
+    private String parentName;
     private UUID imageMediaId;
     private String imageUrl;
     private String status;

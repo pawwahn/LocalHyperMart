@@ -29,7 +29,8 @@ public final class PublicRouteMatcher {
         if (method == HttpMethod.POST && (path.equals("/api/v1/hire-drivers/register")
                 || path.equals("/api/v1/hire-drivers/register-otp/request")
                 || path.equals("/api/v1/hire-drivers/register-otp/verify")
-                || path.equals("/api/v1/hire-drivers/town-requests"))) {
+                || path.equals("/api/v1/hire-drivers/town-requests")
+                || path.equals("/api/v1/service-technicians/apply"))) {
             return true;
         }
         if (method == HttpMethod.GET && (path.equals("/api/v1/towns") || path.equals("/api/v1/towns/"))) {

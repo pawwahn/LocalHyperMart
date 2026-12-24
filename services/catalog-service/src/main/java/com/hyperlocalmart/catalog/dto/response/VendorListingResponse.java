@@ -14,8 +14,11 @@ public class VendorListingResponse {
 
     private UUID listingId;
     private UUID masterItemId;
+    private String productCode;
     private UUID categoryId;
+    private UUID parentCategoryId;
     private String category;
+    private String parentCategory;
     private String name;
     private String unit;
     private UUID townId;

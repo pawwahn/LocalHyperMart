@@ -15,6 +15,7 @@ import com.hyperlocalmart.order.entity.VendorSubOrder;
 import com.hyperlocalmart.order.entity.VendorSubOrderStatus;
 import com.hyperlocalmart.order.repository.BeautyOrderRepository;
 import com.hyperlocalmart.order.repository.DiagnosticsOrderRepository;
+import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
 import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.repository.VendorSubOrderRepository;
@@ -60,6 +61,9 @@ class SettlementCandidateServiceTest {
     private DiagnosticsOrderRepository diagnosticsOrderRepository;
 
     @Mock
+    private HomeServiceOrderRepository homeServiceOrderRepository;
+
+    @Mock
     private TownClient townClient;
 
     @Mock
@@ -77,11 +81,16 @@ class SettlementCandidateServiceTest {
         lenient()
                 .when(shopRiderPaySnapshotService.resolveAmountForBag(any()))
                 .thenReturn(BigDecimal.ZERO.setScale(2));
+        lenient().when(homeServiceOrderRepository.findSettlementCandidates(any(), any(), any(), any()))
+                .thenReturn(List.of());
+        lenient().when(homeServiceOrderRepository.findSettlementKeys(any(), any())).thenReturn(List.of());
+        lenient().when(homeServiceOrderRepository.findDeliveredPayeeTowns(any(), any())).thenReturn(List.of());
         settlementCandidateService = new SettlementCandidateService(
                 vendorSubOrderRepository,
                 laundryOrderRepository,
                 beautyOrderRepository,
                 diagnosticsOrderRepository,
+                homeServiceOrderRepository,
                 orderId -> onlineByOrder.get(orderId),
                 townClient,
                 shopRiderPaySnapshotService);

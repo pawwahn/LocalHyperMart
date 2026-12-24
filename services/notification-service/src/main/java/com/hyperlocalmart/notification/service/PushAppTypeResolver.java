@@ -15,8 +15,11 @@ public final class PushAppTypeResolver {
         if (eventCode == null || eventCode.isBlank()) {
             return "BUYER";
         }
-        if (HUB_OPS.contains(eventCode)) {
+        if (HUB_OPS.contains(eventCode) || eventCode.startsWith("TECHNICIAN_APPLICATION")) {
             return "HUB";
+        }
+        if (eventCode.startsWith("HOME_SERVICE_")) {
+            return "DELIVERY";
         }
         if (eventCode.startsWith("DRIVER_HIRE_REQUEST")
                 || eventCode.startsWith("DRIVER_HIRE_ACCEPTED_OTHER")) {

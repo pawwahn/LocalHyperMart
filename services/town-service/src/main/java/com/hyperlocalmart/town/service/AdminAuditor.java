@@ -36,5 +36,30 @@ public interface AdminAuditor {
             List<String> actions,
             List<String> summaryPrefixes);
 
+    PageResponse<AdminAuditEntryResponse> list(
+            String screenKey,
+            UUID townId,
+            boolean starterOnly,
+            int page,
+            int size,
+            Instant from,
+            Instant to,
+            String q,
+            List<String> actions,
+            List<String> summaryPrefixes);
+
+    PageResponse<AdminAuditEntryResponse> list(
+            String screenKey,
+            UUID townId,
+            boolean starterOnly,
+            int page,
+            int size,
+            Instant from,
+            Instant to,
+            String q,
+            List<String> actions,
+            List<String> summaryPrefixes,
+            boolean homeServicesOnly);
+
     Map<String, Object> snapshot(Object value);
 }

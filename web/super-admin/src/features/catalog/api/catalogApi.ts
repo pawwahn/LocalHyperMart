@@ -7,6 +7,8 @@ export type MasterItemVm = {
   searchNames?: string | null;
   categoryId?: string | null;
   categoryName?: string | null;
+  parentCategoryId?: string | null;
+  parentCategoryName?: string | null;
   unitId?: string | null;
   unitName?: string | null;
   mrp?: number | null;
@@ -25,6 +27,7 @@ export type CategoryVm = {
   name: string;
   description?: string | null;
   parentId?: string | null;
+  parentName?: string | null;
   status?: string;
   imageUrl?: string | null;
   imageMediaId?: string | null;
@@ -54,11 +57,13 @@ type MasterItemDto = {
   masterItemId?: string;
   productCode?: string | null;
   categoryId?: string | null;
+  parentCategoryId?: string | null;
   unitId?: string | null;
   name: string;
   searchNames?: string | null;
   category?: string | null;
   categoryName?: string | null;
+  parentCategory?: string | null;
   unit?: string | null;
   unitName?: string | null;
   unitCode?: string | null;
@@ -91,6 +96,8 @@ export type CreateMasterItemInput = {
 export type CreateCategoryInput = {
   name: string;
   description?: string;
+  parentId?: string | null;
+  applyParent?: boolean;
 };
 
 function mapMaster(i: MasterItemDto): MasterItemVm {
@@ -102,6 +109,8 @@ function mapMaster(i: MasterItemDto): MasterItemVm {
     searchNames: i.searchNames?.trim() || null,
     categoryId: i.categoryId ?? null,
     categoryName: i.categoryName ?? i.category,
+    parentCategoryId: i.parentCategoryId ?? null,
+    parentCategoryName: i.parentCategory ?? null,
     unitId: i.unitId ?? null,
     unitName: i.unitName ?? i.unit ?? i.unitCode,
     mrp: i.mrp,

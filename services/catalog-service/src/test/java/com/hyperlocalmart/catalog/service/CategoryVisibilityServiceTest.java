@@ -59,6 +59,71 @@ class CategoryVisibilityServiceTest {
     }
 
     @Test
+    void listForAdmin_rollsChildItemsIntoParentCount() {
+        UUID atta = UUID.randomUUID();
+        UUID basmati = UUID.randomUUID();
+        Category parent = Category.builder().id(atta).name("Atta").status(CatalogItemStatus.ACTIVE).build();
+        Category child = Category.builder()
+                .id(basmati)
+                .name("Basmati")
+                .parent(parent)
+                .status(CatalogItemStatus.ACTIVE)
+                .build();
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(parent, child));
+        when(overrideRepository.countGroupedByCategoryAndVisible()).thenReturn(List.of());
+        MasterItemRepository.CategoryCountRow childCount = mock(MasterItemRepository.CategoryCountRow.class);
+        when(childCount.getCategoryId()).thenReturn(basmati);
+        when(childCount.getCnt()).thenReturn(12L);
+        when(masterItemRepository.countGroupedByCategory()).thenReturn(List.of(childCount));
+
+        List<CategoryResponse> result = service.listForAdmin();
+
+        assertThat(result).extracting(CategoryResponse::getName, CategoryResponse::getItemCount, CategoryResponse::getParentName)
+                .containsExactly(Tuple.tuple("Atta", 12L, null), Tuple.tuple("Basmati", 12L, "Atta"));
+    }
+
+    @Test
+    void listVisibleInTown_hidesPausedParentAndItsLiveChildren() {
+        UUID townId = UUID.randomUUID();
+        UUID paanId = UUID.randomUUID();
+        UUID hookahId = UUID.randomUUID();
+        Category paan = Category.builder().id(paanId).name("Paan Corner").status(CatalogItemStatus.INACTIVE).build();
+        Category hookah = Category.builder()
+                .id(hookahId)
+                .name("Hookah Needs")
+                .parent(paan)
+                .status(CatalogItemStatus.ACTIVE)
+                .build();
+        when(overrideRepository.findByTownId(townId)).thenReturn(List.of());
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(hookah, paan));
+
+        List<CategoryResponse> result = service.listVisibleInTown(townId);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void isVisibleInTown_hidesChildWhenParentPaused() {
+        UUID townId = UUID.randomUUID();
+        Category paan = Category.builder()
+                .id(UUID.randomUUID())
+                .name("Paan Corner")
+                .status(CatalogItemStatus.INACTIVE)
+                .build();
+        Category hookah = Category.builder()
+                .id(UUID.randomUUID())
+                .name("Hookah Needs")
+                .parent(paan)
+                .status(CatalogItemStatus.ACTIVE)
+                .build();
+        when(overrideRepository.findByCategoryIdAndTownId(hookah.getId(), townId)).thenReturn(Optional.empty());
+        when(overrideRepository.findByCategoryIdAndTownId(paan.getId(), townId)).thenReturn(Optional.empty());
+
+        assertThat(service.isVisibleInTown(hookah, townId)).isFalse();
+        assertThat(service.isVisibleInTown(paan, townId)).isFalse();
+    }
+
+    @Test
     void setAllPaused_hidesEverywhereAndClearsAllOverrides() {
         UUID actor = UUID.randomUUID();
         when(categoryRepository.updateAllStatuses(CatalogItemStatus.INACTIVE, actor)).thenReturn(45);

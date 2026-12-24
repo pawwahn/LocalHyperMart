@@ -25,7 +25,7 @@ export function DeliveryPushBridge() {
       });
       return;
     }
-    if (role !== 'DELIVERY_AGENT' && role !== 'HIRE_DRIVER') {
+    if (role !== 'DELIVERY_AGENT' && role !== 'HIRE_DRIVER' && role !== 'SERVICE_TECHNICIAN') {
       return;
     }
     void registerNativePush({

@@ -107,6 +107,34 @@ public class UpdateTownConfigRequest {
     @DecimalMin("0.0")
     private BigDecimal diagnosticsCodSurchargeAmount;
 
+    /** Home services master in this town (null = inherit platform). */
+    private Boolean homeServicesEnabled;
+
+    private Boolean homeServicesCodEnabled;
+
+    private Boolean homeServicesUpiEnabled;
+
+    @DecimalMin("0.0")
+    private BigDecimal homeServicesPlatformFeeFlat;
+
+    @DecimalMin("0.0")
+    private BigDecimal homeServicesCodSurchargeAmount;
+
+    /** Free cancel before technician travels (null = inherit platform). */
+    private Boolean servicesFreeCancelBeforeTravel;
+
+    private Boolean homeServicesHubWalkInEnabled;
+
+    private Boolean homeServicesFemaleHelperEnabled;
+
+    /** InstaAssist booker commission % for this town (null = inherit app). */
+    @DecimalMin("0.0")
+    private BigDecimal instaAssistBuyerCommissionPercent;
+
+    /** InstaAssist helper commission % for this town (null = inherit app). */
+    @DecimalMin("0.0")
+    private BigDecimal instaAssistLabourCommissionPercent;
+
     /** Minimum online prepay (INR) for glam “pay at parlour” bookings. 0 = full payment only. */
     @DecimalMin("0.0")
     private BigDecimal beautyMinPrepayAmount;

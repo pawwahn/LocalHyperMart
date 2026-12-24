@@ -6,6 +6,7 @@ import { ThemeProvider } from '@hlm-theme';
 import { AuthProvider } from '@/shared/auth/AuthContext';
 import { RequireAuth } from '@/shared/routing/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { SessionHandoffPage } from '@/features/auth/pages/SessionHandoffPage';
 import { CookieNotice, LegalDocumentPage, OpenSourceNoticesPage } from '@hlm-legal';
 import { DiagnosticsAdminPage } from '@/features/diagnostics/pages/DiagnosticsAdminPage';
 
@@ -57,6 +58,16 @@ const BeautyAdminPage = lazy(() =>
 );
 const HireDriversAdminPage = lazy(() =>
   import('@/features/driver-hire/pages/HireDriversAdminPage').then((m) => ({ default: m.HireDriversAdminPage })),
+);
+const HomeServicesAdminPage = lazy(() =>
+  import('@/features/home-services/pages/HomeServicesAdminPage').then((m) => ({
+    default: m.HomeServicesAdminPage,
+  })),
+);
+const TechnicianRegisterPage = lazy(() =>
+  import('@/features/home-services/pages/TechnicianRegisterPage').then((m) => ({
+    default: m.TechnicianRegisterPage,
+  })),
 );
 const ServicesPage = lazy(() =>
   import('@/features/services/pages/ServicesPage').then((m) => ({ default: m.ServicesPage })),
@@ -118,6 +129,7 @@ export function AppRouter() {
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/handoff" element={<SessionHandoffPage />} />
               <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/login" />} />
               <Route path="/legal/:doc" element={<LegalDocumentPage homeTo="/login" />} />
               <Route element={<RequireAuth />}>
@@ -142,6 +154,8 @@ export function AppRouter() {
                 <Route path="/diagnostics/*" element={<DiagnosticsAdminPage />} />
                 <Route path="/driver-hire" element={<HireDriversAdminPage />} />
                 <Route path="/driver-hire/fees" element={<Navigate to="/driver-hire?tab=platform" replace />} />
+                <Route path="/home-services" element={<HomeServicesAdminPage />} />
+                <Route path="/home-services/technicians/register" element={<TechnicianRegisterPage />} />
                 <Route path="/vendor-billing" element={<VendorBillingPage />} />
                 <Route path="/catalog" element={<CatalogPage />} />
                 <Route path="/recipes" element={<RecipesPage />} />

@@ -427,6 +427,8 @@ export type CategoryView = {
   name: string;
   description?: string | null;
   imageUrl?: string | null;
+  parentId?: string | null;
+  parentName?: string | null;
 };
 
 export async function fetchCategories(townId?: string): Promise<CategoryView[]> {

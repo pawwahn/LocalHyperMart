@@ -1,0 +1,66 @@
+package com.hyperlocalmart.order.homeservice;
+
+import com.hyperlocalmart.order.entity.HomeServiceOrder;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * Money mapping for Accounts / payouts (PRD §14).
+ * UPI → KoyaKart pays technician. COD → technician holds cash → Send bill.
+ */
+public final class HomeServiceSettlementMoney {
+
+    private HomeServiceSettlementMoney() {
+    }
+
+    public static boolean settlementEligible(HomeServiceOrder order) {
+        return order != null
+                && order.getStatus() == HomeServiceOrderStatus.COMPLETED
+                && order.getTechnicianUserId() != null;
+    }
+
+    public static BigDecimal labourGross(HomeServiceOrder order) {
+        if (order.getPricingKind() == HomeServicePricingKind.FIXED) {
+            return nz(order.getVisitOrFixedAmount());
+        }
+        // Visit-only (declined repair): visit fee is labour.
+        if (nz(order.getLabourAmount()).signum() == 0) {
+            return nz(order.getVisitOrFixedAmount());
+        }
+        return nz(order.getVisitOrFixedAmount()).add(nz(order.getLabourAmount()));
+    }
+
+    public static BigDecimal commissionAmount(HomeServiceOrder order) {
+        BigDecimal percent = order.getLabourCommissionPercent() == null
+                ? new BigDecimal("15")
+                : order.getLabourCommissionPercent();
+        return labourGross(order)
+                .multiply(percent)
+                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+    }
+
+    public static BigDecimal technicianLabourNet(HomeServiceOrder order) {
+        return labourGross(order).subtract(commissionAmount(order)).max(BigDecimal.ZERO);
+    }
+
+    public static BigDecimal partsReimbursement(HomeServiceOrder order) {
+        return nz(order.getPartsAmount());
+    }
+
+    /** True when technician held buyer cash (COD path → Send bill). */
+    public static boolean technicianHeldCash(HomeServiceOrder order) {
+        return order.getPaymentMethod() == HomeServicePaymentMethod.COD
+                || order.getPaymentStatus() == HomeServicePaymentStatus.COD_COLLECTED;
+    }
+
+    public static BigDecimal platformAndCodFees(HomeServiceOrder order) {
+        return nz(order.getPlatformFeeAmount())
+                .add(nz(order.getBuyerCommissionAmount()))
+                .add(nz(order.getCodFee()));
+    }
+
+    private static BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+}

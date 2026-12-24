@@ -86,6 +86,10 @@ public class HubAccountSummaryService {
         List<HubAccountSummaryResponse.UnpaidOrder> unpaidAll = new ArrayList<>();
         Map<UUID, DeliverySettlementCandidateView.Item> byOrder = new HashMap<>();
 
+        List<SettlementResponse> settlements = settlementService.list(
+                hub.townId(), SettlementPayeeType.HUB, hub.hubId(), null);
+        Map<UUID, BigDecimal> billedByOrder = billedAmounts(settlements);
+
         for (DeliverySettlementCandidateView.Item item : candidates.getItems()) {
             if (item.getOrderId() != null) {
                 byOrder.put(item.getOrderId(), item);
@@ -93,23 +97,26 @@ public class HubAccountSummaryService {
             if (item.isLastMileCompleted() || item.isPickupCompleted()) {
                 delivered++;
             }
-            if (item.getSkipReason() != null) {
+            boolean settledTrip = item.isAlreadySettled();
+            if (item.getSkipReason() != null && !settledTrip) {
+                continue;
+            }
+            BigDecimal amount = settledTrip && item.getOrderId() != null && billedByOrder.containsKey(item.getOrderId())
+                    ? money(billedByOrder.get(item.getOrderId()))
+                    : money(item.getAmount());
+            if (!settledTrip && amount.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
             payable++;
-            BigDecimal amount = money(item.getAmount());
             earned = earned.add(amount);
-            earnedAll.add(toTrip(item, amount, item.isAlreadySettled(), null, null));
-            if (item.isAlreadySettled()) {
+            earnedAll.add(toTrip(item, amount, settledTrip, null, null));
+            if (settledTrip) {
                 settled++;
             } else {
                 dueUnpaid = dueUnpaid.add(amount);
                 unpaidAll.add(toTrip(item, amount, false, null, null));
             }
         }
-
-        List<SettlementResponse> settlements = settlementService.list(
-                hub.townId(), SettlementPayeeType.HUB, hub.hubId(), null);
 
         List<SettlementResponse> paidPayouts = settlements.stream()
                 .filter(row -> row.getDirection() == SettlementDirection.PAYOUT)
@@ -123,14 +130,6 @@ public class HubAccountSummaryService {
                 .toList();
 
         List<HubAccountSummaryResponse.UnpaidOrder> paidAll = paidOrdersFromPayouts(paidPayouts, byOrder);
-        if (paidAll.isEmpty()) {
-            for (DeliverySettlementCandidateView.Item item : candidates.getItems()) {
-                if (item.getSkipReason() != null || !item.isAlreadySettled()) {
-                    continue;
-                }
-                paidAll.add(toTrip(item, money(item.getAmount()), true, null, null));
-            }
-        }
         Map<UUID, HubAccountSummaryResponse.UnpaidOrder> paidByOrder = new HashMap<>();
         for (HubAccountSummaryResponse.UnpaidOrder paid : paidAll) {
             if (paid.getOrderId() != null) {
@@ -366,6 +365,25 @@ public class HubAccountSummaryService {
             return List.copyOf(rows);
         }
         return List.copyOf(rows.subList(0, UNPAID_CAP));
+    }
+
+    /** Bill amounts stay on the trip even after today's town rate changes. */
+    private static Map<UUID, BigDecimal> billedAmounts(List<SettlementResponse> settlements) {
+        Map<UUID, BigDecimal> billed = new HashMap<>();
+        for (SettlementResponse row : settlements) {
+            if (row.getDirection() != SettlementDirection.PAYOUT
+                    || row.getStatus() != SettlementStatus.PAID
+                    || row.getLines() == null) {
+                continue;
+            }
+            for (SettlementResponse.Line line : row.getLines()) {
+                if (line.getOrderId() == null) {
+                    continue;
+                }
+                billed.merge(line.getOrderId(), money(line.getAmount()), BigDecimal::add);
+            }
+        }
+        return billed;
     }
 
     private static int countOrderLines(SettlementResponse row) {

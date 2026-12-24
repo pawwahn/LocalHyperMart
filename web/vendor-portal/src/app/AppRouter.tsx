@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from '@/shared/auth/AuthContext';
 import { RequireAuth } from '@/shared/routing/RequireAuth';
 import { VendorChromeLayout } from '@/shared/layout/VendorChromeLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { SessionHandoffPage } from '@/features/auth/pages/SessionHandoffPage';
 import { CookieNotice, LegalDocumentPage, OpenSourceNoticesPage } from '@hlm-legal';
 import { PayoutsPage } from '@/features/payouts/pages/PayoutsPage';
 import { SellersPage } from '@/features/sellers/pages/SellersPage';
@@ -60,6 +61,7 @@ export function AppRouter() {
           <VendorPushBridge />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/handoff" element={<SessionHandoffPage />} />
             <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/login" />} />
             <Route path="/legal/:doc" element={<LegalDocumentPage homeTo="/login" />} />
             <Route element={<RequireAuth />}>

@@ -53,6 +53,7 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
     acknowledgePublish,
     toggleActive,
     deleteOwnListing,
+    deleteSelectedListings,
     toggleListingOutOfStock,
     hideSelectedListings,
     showSelectedListings,
@@ -172,6 +173,7 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
               onToggleOutOfStock={(listing) => void toggleListingOutOfStock(listing)}
               onHideSelected={(ids) => hideSelectedListings(ids)}
               onShowSelected={(ids) => showSelectedListings(ids)}
+              onDeleteSelected={(ids) => deleteSelectedListings(ids)}
               bulkBusy={actionId === 'bulk' || actionId === 'bulk-pricing'}
               onSavePricing={saveListingPricing}
               onSaveBulkPricing={saveBulkListingPricing}

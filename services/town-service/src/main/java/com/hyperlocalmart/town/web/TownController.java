@@ -18,6 +18,7 @@ import com.hyperlocalmart.town.dto.response.TownShopSettingsResponse;
 import com.hyperlocalmart.town.dto.response.TownSummaryResponse;
 import com.hyperlocalmart.town.entity.TownStatus;
 import com.hyperlocalmart.town.service.PlatformDriverHireSettingsService;
+import com.hyperlocalmart.town.service.PlatformHomeServicesSettingsService;
 import com.hyperlocalmart.town.service.PlatformSettingsService;
 import com.hyperlocalmart.town.service.TownConfigService;
 import com.hyperlocalmart.town.service.TownService;
@@ -41,6 +42,7 @@ public class TownController {
     private final TownConfigService townConfigService;
     private final PlatformSettingsService platformSettingsService;
     private final PlatformDriverHireSettingsService platformDriverHireSettingsService;
+    private final PlatformHomeServicesSettingsService platformHomeServicesSettingsService;
 
     @GetMapping("/api/v1/towns")
     public ResponseEntity<ApiResponse<TownListResponse>> listTowns(
@@ -289,5 +291,18 @@ public class TownController {
                 "yearlySubscriptionAmount", settings.getYearlySubscriptionAmount(),
                 "perRidePlatformFee", settings.getPerRidePlatformFee(),
                 "tripOtpSmsEnabled", settings.isTripOtpSmsEnabled())));
+    }
+
+    @GetMapping("/api/v1/internal/platform/home-services")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> homeServicesPlatform(HttpServletRequest httpRequest) {
+        var settings = platformHomeServicesSettingsService.get();
+        if (settings == null) {
+            return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                    "hubTechnicianApprovalEnabled", false,
+                    "inviteRingMinutes", 2)));
+        }
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "hubTechnicianApprovalEnabled", settings.isHubTechnicianApprovalEnabled(),
+                "inviteRingMinutes", Math.max(1, settings.getInviteRingMinutes()))));
     }
 }

@@ -1,0 +1,26 @@
+---
+description: Any person (same phone / same user) can hold multiple roles — always design for it
+alwaysApply: true
+---
+
+# Multi-role users (always)
+
+**Any person in the app can have multiple roles** on the same account (same phone / same `userId`). This is locked product and security policy — never assume one role per person.
+
+## What this means
+
+- JWT / profile already carries **`roles[]`**. One login can be buyer + vendor + hub + agent + hire driver + technician (and later roles) as granted.
+- Do **not** invent a second user for a second role. Attach another role to the existing user.
+- Login and portals that support more than one role for that person must let them **pick or switch** the active work role for that session (delivery portal already does this).
+- Authorization checks **`roles.contains(...)`** (or equivalent). Never `roles.get(0)` as “the” role.
+- Device tokens, notifications, payouts, and audit attribute the **user** plus the **role used for that action**.
+- Town people often wear two hats (shop owner who is also a technician; hub person who also delivers). Product flows must not break when that happens.
+
+## Avoid
+
+- Blocking registration because the phone already has another role.
+- UI that assumes a user is only a buyer, only a vendor, or only a technician.
+- Separate passwords per role for the same person.
+- Hiding multi-role from settlements or alerts because “they already have another role.”
+
+Platform docs: `docs/02_SYSTEM_DESIGN.md` (same phone → multiple roles), `docs/06_SECURITY_REQUIREMENTS.md`.

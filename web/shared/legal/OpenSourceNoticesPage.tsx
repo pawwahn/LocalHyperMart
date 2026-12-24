@@ -42,10 +42,10 @@ export function OpenSourceNoticesPage({ homeTo = '/' }: Props) {
         <Link to={homeTo} style={styles.back}>
           ← Back
         </Link>
-        <h1 style={styles.title}>Open source notices</h1>
+        <h1 style={styles.title}>Open source licenses</h1>
         <p style={styles.p}>
-          Third-party software used in KoyaKart web apps. Regenerate before app-store release with{' '}
-          <code style={styles.code}>scripts/generate-oss-licenses.ps1</code>.
+          KoyaKart apps include third-party open-source libraries (for example React). This page lists those
+          packages and the licenses that require attribution.
         </p>
         {data.generatedAt ? (
           <p style={styles.meta}>Bundle generated {new Date(data.generatedAt).toLocaleString('en-IN')}</p>

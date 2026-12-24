@@ -18,6 +18,7 @@ import com.hyperlocalmart.order.diagnostics.DiagnosticsPaymentStatus;
 import com.hyperlocalmart.order.diagnostics.DiagnosticsSettlementMoney;
 import com.hyperlocalmart.order.entity.BeautyOrder;
 import com.hyperlocalmart.order.entity.DiagnosticsOrder;
+import com.hyperlocalmart.order.entity.HomeServiceOrder;
 import com.hyperlocalmart.order.entity.LaundryOrder;
 import com.hyperlocalmart.order.entity.Order;
 import com.hyperlocalmart.order.entity.OrderItem;
@@ -26,12 +27,16 @@ import com.hyperlocalmart.order.entity.PaymentMethod;
 import com.hyperlocalmart.order.entity.PaymentStatus;
 import com.hyperlocalmart.order.entity.VendorSubOrder;
 import com.hyperlocalmart.order.entity.VendorSubOrderStatus;
+import com.hyperlocalmart.order.homeservice.HomeServicePaymentMethod;
+import com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus;
+import com.hyperlocalmart.order.homeservice.HomeServiceSettlementMoney;
 import com.hyperlocalmart.order.laundry.LaundryOrderStatus;
 import com.hyperlocalmart.order.laundry.LaundryPaymentMethod;
 import com.hyperlocalmart.order.laundry.LaundryPaymentStatus;
 import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.repository.BeautyOrderRepository;
 import com.hyperlocalmart.order.repository.DiagnosticsOrderRepository;
+import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
 import com.hyperlocalmart.order.repository.VendorSubOrderRepository;
 import lombok.RequiredArgsConstructor;
@@ -68,6 +73,7 @@ public class VendorSalesReportService {
     private final LaundryOrderRepository laundryOrderRepository;
     private final BeautyOrderRepository beautyOrderRepository;
     private final DiagnosticsOrderRepository diagnosticsOrderRepository;
+    private final HomeServiceOrderRepository homeServiceOrderRepository;
     private final TownClient townClient;
     private final SuccessfulOnlineTotalLookup onlinePayments;
     private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
@@ -265,6 +271,83 @@ public class VendorSalesReportService {
                     .itemCount(1)
                     .platformFeeAmount(platformFee)
                     .codFeeAmount(codFee)
+                    .membershipFeeAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                    .items(items)
+                    .build());
+        }
+
+        // Home services: vendorId argument is the technician user id (payout payee).
+        for (HomeServiceOrder hsOrder : homeServiceOrderRepository.findSalesReportByTechnicianUserId(
+                vendorId, rangeStart, rangeEnd)) {
+            PaymentStatus payStatus = homeServicePaymentStatus(hsOrder.getPaymentStatus());
+            if (paymentStatus != null && payStatus != paymentStatus) {
+                continue;
+            }
+            PaymentMethod payMethod = hsOrder.getPaymentMethod() == HomeServicePaymentMethod.COD
+                    ? PaymentMethod.COD
+                    : PaymentMethod.ONLINE;
+            boolean completed = HomeServiceSettlementMoney.settlementEligible(hsOrder);
+            statusCounts.merge(
+                    completed ? VendorSubOrderStatus.DELIVERED.name() : hsOrder.getStatus().name(),
+                    1L,
+                    Long::sum);
+            paymentStatusCounts.merge(payStatus.name(), 1L, Long::sum);
+            paymentMethodCounts.merge(payMethod.name(), 1L, Long::sum);
+
+            BigDecimal remittance = HomeServiceSettlementMoney.technicianLabourNet(hsOrder)
+                    .add(HomeServiceSettlementMoney.partsReimbursement(hsOrder))
+                    .setScale(2, RoundingMode.HALF_UP);
+            if (completed) {
+                grossSales = grossSales.add(remittance);
+                if (payStatus == PaymentStatus.PAID) {
+                    paidAmount = paidAmount.add(remittance);
+                } else if (payStatus == PaymentStatus.REFUNDED) {
+                    refundedAmount = refundedAmount.add(remittance);
+                } else {
+                    pendingAmount = pendingAmount.add(remittance);
+                }
+            }
+
+            String label = hsOrder.getSubJobName() == null ? "Home service" : hsOrder.getSubJobName();
+            List<VendorSalesReportItem> items = null;
+            if (includeItems) {
+                items = List.of(VendorSalesReportItem.builder()
+                        .name(label)
+                        .unit("job")
+                        .quantity(1)
+                        .unitPrice(null)
+                        .discountPrice(null)
+                        .lineTotal(remittance)
+                        .build());
+            }
+            if (completed) {
+                ItemAgg agg = itemAggs.computeIfAbsent(label + "|job", k -> new ItemAgg(label, "job"));
+                agg.quantitySold += 1;
+                agg.revenue = agg.revenue.add(remittance);
+                agg.orderIds.add(hsOrder.getId());
+            }
+
+            boolean heldCash = HomeServiceSettlementMoney.technicianHeldCash(hsOrder);
+            Instant completedAt = hsOrder.getCompletedAt() != null ? hsOrder.getCompletedAt() : hsOrder.getPlacedAt();
+            rows.add(VendorSalesReportRow.builder()
+                    .subOrderId(hsOrder.getId())
+                    .subOrderNumber(hsOrder.getOrderNumber())
+                    .orderId(hsOrder.getId())
+                    .orderNumber(hsOrder.getOrderNumber())
+                    .placedAt(hsOrder.getPlacedAt())
+                    .deliveredAt(completedAt)
+                    .status(completed ? VendorSubOrderStatus.DELIVERED : VendorSubOrderStatus.READY_FOR_PICKUP)
+                    .paymentMethod(payMethod)
+                    .paymentStatus(payStatus)
+                    .vendorAgentDelivery(heldCash)
+                    .subtotal(remittance)
+                    .itemCount(1)
+                    .platformFeeAmount(heldCash && hsOrder.getPlatformFeeAmount() != null
+                            ? hsOrder.getPlatformFeeAmount()
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                    .codFeeAmount(heldCash && hsOrder.getCodFee() != null
+                            ? hsOrder.getCodFee()
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                     .membershipFeeAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                     .items(items)
                     .build());
@@ -510,6 +593,19 @@ public class VendorSalesReportService {
             return PaymentStatus.PAID;
         }
         if (status == DiagnosticsPaymentStatus.FAILED) {
+            return PaymentStatus.REFUNDED;
+        }
+        return PaymentStatus.PENDING;
+    }
+
+    private static PaymentStatus homeServicePaymentStatus(HomeServicePaymentStatus status) {
+        if (status == HomeServicePaymentStatus.PAID || status == HomeServicePaymentStatus.COD_COLLECTED) {
+            return PaymentStatus.PAID;
+        }
+        if (status == HomeServicePaymentStatus.FAILED) {
+            return PaymentStatus.FAILED;
+        }
+        if (status == HomeServicePaymentStatus.REFUNDED) {
             return PaymentStatus.REFUNDED;
         }
         return PaymentStatus.PENDING;

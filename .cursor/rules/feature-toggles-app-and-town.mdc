@@ -1,0 +1,25 @@
+---
+description: Every feature has an app-level default toggle and a town-level override toggle
+alwaysApply: true
+---
+
+# App default + town override
+
+Every product feature is configurable at **two levels**. Do not hardcode a feature on or off in one town or globally without these controls.
+
+## Booleans (toggle buttons)
+
+- **App default toggle** — super-admin platform settings. Starting On/Off for every town.
+- **Town toggle** — per town. Override On or Off, or **Inherit** the app default.
+- Resolved value = town override if set, else app default.
+- Enable all / Disable all exists at app catalog level and at town catalog level.
+
+## Numbers and text (price, commission, minutes, fees)
+
+- App default value + town override value. Empty town field inherits the app default.
+
+## Runtime
+
+- Buyer, hub, and technician see only the **resolved** value for the selected town.
+- Snapshot resolved flags on the booking. Later flips apply to new bookings only. In-flight jobs keep the snapshot.
+- Audit old → new at both levels.

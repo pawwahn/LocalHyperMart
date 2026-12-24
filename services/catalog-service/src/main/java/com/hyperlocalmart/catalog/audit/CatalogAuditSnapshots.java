@@ -17,6 +17,7 @@ public final class CatalogAuditSnapshots {
             return Map.of();
         }
         Map<String, Object> map = new LinkedHashMap<>();
+        map.put("productCode", item.getProductCode());
         map.put("name", item.getName());
         map.put("searchNames", SearchNames.scrubCompetitorBranding(item.getSearchNames()));
         map.put("description", SearchNames.scrubCompetitorBranding(item.getDescription()));
@@ -39,6 +40,7 @@ public final class CatalogAuditSnapshots {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("name", category.getName());
         map.put("description", SearchNames.scrubCompetitorBranding(category.getDescription()));
+        map.put("parentId", category.getParent() == null ? null : category.getParent().getId().toString());
         return map;
     }
 

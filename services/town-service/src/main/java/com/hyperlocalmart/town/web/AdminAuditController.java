@@ -30,6 +30,7 @@ public class AdminAuditController {
     public ResponseEntity<ApiResponse<PageResponse<AdminAuditEntryResponse>>> list(
             @RequestParam String screen,
             @RequestParam(required = false) UUID townId,
+            @RequestParam(defaultValue = "false") boolean starterOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size,
             @RequestParam(required = false) Instant from,
@@ -37,10 +38,22 @@ public class AdminAuditController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String action,
             @RequestParam(required = false) String prefix,
+            @RequestParam(defaultValue = "false") boolean homeServicesOnly,
             HttpServletRequest httpRequest) {
         AdminAuth.requirePlatformStaff(httpRequest);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
-                adminAuditService.list(screen, townId, page, size, from, to, q, splitCsv(action), splitCsv(prefix))));
+                adminAuditService.list(
+                        screen,
+                        townId,
+                        starterOnly,
+                        page,
+                        size,
+                        from,
+                        to,
+                        q,
+                        splitCsv(action),
+                        splitCsv(prefix),
+                        homeServicesOnly)));
     }
 
     private static List<String> splitCsv(String raw) {

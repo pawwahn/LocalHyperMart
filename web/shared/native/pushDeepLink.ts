@@ -24,9 +24,15 @@ export function pushDeepLinkPath(
     if (code === 'VENDOR_SHOP_REJECTED' || code === 'ITEM_REMOVED_COD_REDUCED') {
       return '/hub/claims';
     }
+    if (code.startsWith('TECHNICIAN_APPLICATION') || code.startsWith('HOME_SERVICE')) {
+      return '/hub/home-services';
+    }
     return '/hub';
   }
 
+  if (code.startsWith('HOME_SERVICE') || portalRole === 'SERVICE_TECHNICIAN') {
+    return '/tech';
+  }
   if (code.startsWith('DRIVER_HIRE') || portalRole === 'HIRE_DRIVER') {
     return '/hire-driver';
   }

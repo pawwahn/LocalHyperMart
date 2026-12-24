@@ -789,14 +789,18 @@ public class PlatformFinanceLedgerService {
 
     private PlatformFinanceLedgerResponse.LedgerEntry fromOnlinePayment(Payment payment) {
         Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String ref = firstNonBlank(payment.getGatewayPaymentId(), payment.getGatewayOrderId());
+        String orderNo = payment.getOrderNumber() == null ? "" : payment.getOrderNumber();
+        String key = payment.getIdempotencyKey() == null ? "" : payment.getIdempotencyKey();
+        boolean homeService = orderNo.startsWith("HS") || key.contains("-hs-pay");
         return PlatformFinanceLedgerResponse.LedgerEntry.builder()
                 .entryId(payment.getId())
                 .sourceType("ORDER_PAYMENT")
                 .bookDate(at.atZone(IST).toLocalDate())
                 .occurredAt(at)
                 .direction("IN")
-                .category("ONLINE_ORDER_COLLECTION")
-                .categoryLabel("Online order collection (buyer)")
+                .category(homeService ? "HOME_SERVICE_COLLECTION" : "ONLINE_ORDER_COLLECTION")
+                .categoryLabel(homeService ? "Home service collection (buyer)" : "Online order collection (buyer)")
                 .cashNature("PASS_THROUGH")
                 .amount(money(payment.getAmount()))
                 .currency(payment.getCurrency())
@@ -805,8 +809,10 @@ public class PlatformFinanceLedgerService {
                 .counterpartyId(payment.getBuyerId())
                 .townId(payment.getTownId())
                 .paymentRail(payment.getGateway().name() + " / " + payment.getMethod())
-                .transactionReference(firstNonBlank(payment.getGatewayPaymentId(), payment.getGatewayOrderId()))
-                .narrative("Buyer paid online for marketplace order; vendor share settled separately as payout.")
+                .transactionReference(ref)
+                .narrative(homeService
+                        ? "Buyer paid for a home-service booking. Platform fee + booker commission stay with KoyaKart; technician labour net is remitted on Accounts payout."
+                        : "Buyer paid online for marketplace order; vendor share settled separately as payout.")
                 .orderId(payment.getOrderId())
                 .build();
     }
@@ -900,6 +906,12 @@ public class PlatformFinanceLedgerService {
             cashNature = "OPERATING";
             counterpartyRole = "HUB";
             narrative = "Franchise fee received from hub for the operating period.";
+        } else if (collection && isHomeServiceSettlement(settlement)) {
+            category = "HOME_SERVICE_FEE_COLLECTION";
+            categoryLabel = "Home service fees from technician (COD)";
+            cashNature = "OPERATING";
+            counterpartyRole = "SERVICE_TECHNICIAN";
+            narrative = "Technician held COD. KoyaKart collected platform fee + booker commission + helper commission.";
         } else if (collection && settlement.getPayeeType() == SettlementPayeeType.VENDOR) {
             category = "VENDOR_FEE_COLLECTION";
             categoryLabel = "Vendor fees received";
@@ -913,17 +925,25 @@ public class PlatformFinanceLedgerService {
             counterpartyRole = "HUB";
             narrative = "Amount collected from hub (non-vendor pass-through).";
         } else if (settlement.getPayeeType() == SettlementPayeeType.VENDOR) {
-            if (isDeliveryPartnerPassThroughSettlement(settlement)) {
+            if (isHomeServiceSettlement(settlement)) {
+                category = "TECHNICIAN_PAYOUT";
+                categoryLabel = "Technician labour payout";
+                narrative = "Paid technician labour net + parts after KoyaKart helper commission.";
+                cashNature = "PASS_THROUGH";
+                counterpartyRole = "SERVICE_TECHNICIAN";
+            } else if (isDeliveryPartnerPassThroughSettlement(settlement)) {
                 category = "VENDOR_DELIVERY_PARTNER_PAYOUT";
                 categoryLabel = "Delivery partner pass-through to shop";
                 narrative = "KoyaKart paid shop for vendor-agent delivery partner pass-through (shop pays rider).";
+                cashNature = "PASS_THROUGH";
+                counterpartyRole = "VENDOR";
             } else {
                 category = "VENDOR_PAYOUT";
                 categoryLabel = "Vendor goods payout";
                 narrative = "Paid vendor for delivered goods (marketplace pass-through; not platform income).";
+                cashNature = "PASS_THROUGH";
+                counterpartyRole = "VENDOR";
             }
-            cashNature = "PASS_THROUGH";
-            counterpartyRole = "VENDOR";
         } else if (settlement.getPayeeType() == SettlementPayeeType.AGENT) {
             category = "AGENT_DELIVERY_PAYOUT";
             categoryLabel = "Delivery agent payout";
@@ -990,6 +1010,16 @@ public class PlatformFinanceLedgerService {
             }
         }
         return hasRider && !hasGoods;
+    }
+
+    static boolean isHomeServiceSettlement(Settlement settlement) {
+        if (settlement.getLineItems() == null || settlement.getLineItems().isEmpty()) {
+            return false;
+        }
+        return settlement.getLineItems().stream()
+                .map(SettlementLineItem::getOrderNumber)
+                .filter(n -> n != null && !n.isBlank())
+                .anyMatch(n -> n.startsWith("HS"));
     }
 
     private PlatformFinanceLedgerResponse.LedgerEntry fromShopRiderPayment(VendorShopRiderPayment payment) {

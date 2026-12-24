@@ -28,14 +28,17 @@ public class GatewayRoutesConfig {
                                 "/api/v1/addresses/**",
                                 "/api/v1/referrals/**",
                                 "/api/v1/hire-drivers/**",
-                                "/api/v1/admin/hire-drivers/**")
+                                "/api/v1/admin/hire-drivers/**",
+                                "/api/v1/service-technicians/**",
+                                "/api/v1/admin/service-technicians/**")
                         .filters(f -> withRateLimit(f, rateLimit, rateLimiter, keyResolver))
                         .uri(services.getUser()))
                 .route("town-service", r -> r.path(
                                 "/api/v1/towns/**",
                                 "/api/v1/platform/**",
                                 "/api/v1/geo/**",
-                                "/api/v1/admin/driver-hire/**")
+                                "/api/v1/admin/driver-hire/**",
+                                "/api/v1/admin/home-services/**")
                         .filters(f -> withRateLimit(f, rateLimit, rateLimiter, keyResolver))
                         .uri(services.getTown()))
                 .route("vendor-service", r -> r.path("/api/v1/vendors/**")

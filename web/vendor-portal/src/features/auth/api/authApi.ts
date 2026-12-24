@@ -71,6 +71,10 @@ export async function login(
     data = flow.auth;
   }
 
+  return completeVendorSession(data, phone);
+}
+
+export async function completeVendorSession(data: LoginApiResponse, phone: string): Promise<AuthSession> {
   const roles = data.roles ?? [];
   if (!roles.includes('VENDOR')) {
     throw new Error('This portal is for vendors. Use a vendor account.');

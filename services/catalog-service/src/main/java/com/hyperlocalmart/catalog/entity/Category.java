@@ -30,6 +30,11 @@ public class Category extends BaseAuditEntity {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
+    /** Top-level category is null. A sub-category points at its category. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private Category parent;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private CatalogItemStatus status;

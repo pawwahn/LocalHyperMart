@@ -102,6 +102,12 @@ export async function buildDeliverySession(
     if (me.hubId) session.hubId = me.hubId;
     if (me.name?.trim()) session.agentName = me.name.trim();
     if (me.phone?.trim()) session.phone = me.phone.trim();
+  } else if (portalRole === 'SERVICE_TECHNICIAN') {
+    const me = await apiRequest<{ townId: string; displayName?: string }>('/api/v1/service-technicians/me', {
+      token: data.accessToken,
+    });
+    session.townId = me.townId;
+    if (me.displayName?.trim()) session.agentName = me.displayName.trim();
   } else {
     const me = await apiRequest<{ townId: string; displayName?: string }>('/api/v1/hire-drivers/me', {
       token: data.accessToken,
@@ -142,7 +148,7 @@ export async function login(
   const data = await loginWithPassword(phone, password);
   const options = portalRoleOptions(data.roles ?? []);
   if (options.length === 0) {
-    throw new Error('This portal is for hub admins, delivery agents, and hire drivers only.');
+    throw new Error('This portal is for hub admins, delivery agents, hire drivers, and technicians only.');
   }
   const portalRole =
     preferredPortalRole && options.includes(preferredPortalRole)

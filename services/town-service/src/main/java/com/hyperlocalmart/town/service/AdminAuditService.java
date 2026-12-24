@@ -125,11 +125,45 @@ public class AdminAuditService implements AdminAuditor {
             String q,
             List<String> actions,
             List<String> summaryPrefixes) {
+        return list(screenKey, townId, false, page, size, from, to, q, actions, summaryPrefixes, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AdminAuditEntryResponse> list(
+            String screenKey,
+            UUID townId,
+            boolean starterOnly,
+            int page,
+            int size,
+            Instant from,
+            Instant to,
+            String q,
+            List<String> actions,
+            List<String> summaryPrefixes) {
+        return list(screenKey, townId, starterOnly, page, size, from, to, q, actions, summaryPrefixes, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AdminAuditEntryResponse> list(
+            String screenKey,
+            UUID townId,
+            boolean starterOnly,
+            int page,
+            int size,
+            Instant from,
+            Instant to,
+            String q,
+            List<String> actions,
+            List<String> summaryPrefixes,
+            boolean homeServicesOnly) {
         int safeSize = Math.min(Math.max(size, 1), 50);
         int safePage = Math.max(page, 0);
         var pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         var result = townHistoryRepository.findAll(
-                filter(screenKey, townId, from, to, q, actions, summaryPrefixes), pageable);
+                filter(screenKey, townId, starterOnly, from, to, q, actions, summaryPrefixes, homeServicesOnly),
+                pageable);
         Map<UUID, String> actorNames = resolveActorNames(result.getContent());
         return PageResponse.<AdminAuditEntryResponse>builder()
                 .items(result.getContent().stream().map(row -> toResponse(row, actorNames)).toList())
@@ -143,11 +177,13 @@ public class AdminAuditService implements AdminAuditor {
     private static Specification<TownHistory> filter(
             String screenKey,
             UUID townId,
+            boolean starterOnly,
             Instant from,
             Instant to,
             String q,
             List<String> actions,
-            List<String> summaryPrefixes) {
+            List<String> summaryPrefixes,
+            boolean homeServicesOnly) {
         return (root, query, cb) -> {
             var predicates = new ArrayList<Predicate>();
             predicates.add(cb.equal(root.get("screenKey"), screenKey));
@@ -166,7 +202,9 @@ public class AdminAuditService implements AdminAuditor {
                     predicates.add(cb.or(prefixMatch));
                 }
             }
-            if (townId != null) {
+            if (starterOnly) {
+                predicates.add(cb.isNull(root.get("townId")));
+            } else if (townId != null) {
                 predicates.add(cb.equal(root.get("townId"), townId));
             }
             if (from != null) {
@@ -179,6 +217,12 @@ public class AdminAuditService implements AdminAuditor {
             if (!needle.isEmpty()) {
                 predicates.add(cb.like(cb.lower(cb.coalesce(root.get("changeSummary"), "")),
                         "%" + needle.toLowerCase() + "%"));
+            }
+            if (homeServicesOnly) {
+                var summary = cb.lower(cb.coalesce(root.get("changeSummary"), ""));
+                predicates.add(cb.or(
+                        cb.like(summary, "%home services%"),
+                        cb.like(summary, "%instaassist%")));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
@@ -246,6 +290,18 @@ public class AdminAuditService implements AdminAuditor {
         }
         if ("memberships".equals(row.getScreenKey()) && before != null && after != null) {
             List<String> parts = PlatformSettingsService.membershipChangeLines(before, after);
+            if (!parts.isEmpty()) {
+                return parts;
+            }
+        }
+        if ("home-services".equals(row.getScreenKey()) && before != null && after != null) {
+            List<String> parts = HomeServicesAuditFormat.catalogChangeLines(before, after);
+            if (!parts.isEmpty()) {
+                return parts;
+            }
+        }
+        if ("home-services-settings".equals(row.getScreenKey()) && before != null && after != null) {
+            List<String> parts = HomeServicesAuditFormat.settingsChangeLines(before, after);
             if (!parts.isEmpty()) {
                 return parts;
             }

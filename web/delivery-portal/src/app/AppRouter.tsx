@@ -7,8 +7,9 @@ import { AuthProvider, useAuth } from '@/shared/auth/AuthContext';
 import { resolvePortalRole } from '@/shared/auth/session';
 import { RequireAuth } from '@/shared/routing/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { SessionHandoffPage } from '@/features/auth/pages/SessionHandoffPage';
 import { WrongAppShellPage } from '@/features/auth/pages/WrongAppShellPage';
-import { LegalDocumentPage } from '@hlm-legal';
+import { LegalDocumentPage, OpenSourceNoticesPage } from '@hlm-legal';
 import { HubDashboardPage } from '@/features/hub/pages/HubDashboardPage';
 import { HubAgentsPage } from '@/features/hub/pages/HubAgentsPage';
 import { HubCodPage } from '@/features/hub/pages/HubCodPage';
@@ -19,6 +20,10 @@ import { HubIncentivesPage } from '@/features/hub/pages/HubIncentivesPage';
 import { HubAccountPage } from '@/features/hub/pages/HubAccountPage';
 import { AgentHomePage } from '@/features/agent/pages/AgentHomePage';
 import { DriverRegisterPage } from '@/features/driver-hire/pages/DriverRegisterPage';
+import { TechnicianRegisterPage } from '@/features/home-services/pages/TechnicianRegisterPage';
+import { TechnicianHomePage } from '@/features/home-services/pages/TechnicianHomePage';
+import { HubHomeServicesPage } from '@/features/hub/pages/HubHomeServicesPage';
+import { TechnicianInviteAlertProvider } from '@/features/home-services/context/TechnicianInviteAlertContext';
 import { DriverHomePage } from '@/features/driver-hire/pages/DriverHomePage';
 import { DriverConfigPage } from '@/features/driver-hire/pages/DriverConfigPage';
 import { DriverAvailabilityPage } from '@/features/driver-hire/pages/DriverAvailabilityPage';
@@ -47,14 +52,21 @@ function HomeRedirect() {
     return <Navigate to="/hub" replace />;
   }
   if (shell === 'agent') {
-    if (portalRole !== 'DELIVERY_AGENT' && portalRole !== 'HIRE_DRIVER') {
+    if (
+      portalRole !== 'DELIVERY_AGENT' &&
+      portalRole !== 'HIRE_DRIVER' &&
+      portalRole !== 'SERVICE_TECHNICIAN'
+    ) {
       return <Navigate to="/wrong-app" replace />;
     }
-    return <Navigate to={portalRole === 'HIRE_DRIVER' ? '/hire-driver' : '/agent'} replace />;
+    if (portalRole === 'HIRE_DRIVER') return <Navigate to="/hire-driver" replace />;
+    if (portalRole === 'SERVICE_TECHNICIAN') return <Navigate to="/tech" replace />;
+    return <Navigate to="/agent" replace />;
   }
 
   if (portalRole === 'HUB_ADMIN') return <Navigate to="/hub" replace />;
   if (portalRole === 'HIRE_DRIVER') return <Navigate to="/hire-driver" replace />;
+  if (portalRole === 'SERVICE_TECHNICIAN') return <Navigate to="/tech" replace />;
   return <Navigate to="/agent" replace />;
 }
 
@@ -70,10 +82,14 @@ export function AppRouter() {
           <BrowserRouter basename={routerBasename()}>
             <AgentAssignmentAlertProvider>
               <HireDriverInviteAlertProvider>
+              <TechnicianInviteAlertProvider>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/handoff" element={<SessionHandoffPage />} />
                 <Route path="/driver-register" element={<DriverRegisterPage />} />
+                <Route path="/tech-register" element={<TechnicianRegisterPage />} />
                 <Route path="/wrong-app" element={<WrongAppShellPage />} />
+                <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/login" />} />
                 <Route path="/legal/:doc" element={<LegalDocumentPage homeTo="/login" />} />
                 {showHub ? (
                   <Route element={<RequireAuth role="HUB_ADMIN" />}>
@@ -85,8 +101,12 @@ export function AppRouter() {
                     <Route path="/hub/reports" element={<HubReportsPage />} />
                     <Route path="/hub/accounts" element={<HubAccountPage />} />
                     <Route path="/hub/incentives" element={<HubIncentivesPage />} />
+                    <Route path="/hub/home-services" element={<HubHomeServicesPage />} />
                   </Route>
                 ) : null}
+                <Route element={<RequireAuth role="SERVICE_TECHNICIAN" />}>
+                  <Route path="/tech" element={<TechnicianHomePage />} />
+                </Route>
                 <Route element={<RequireAuth role="HIRE_DRIVER" />}>
                   <Route path="/hire-driver" element={<DriverHomePage />} />
                   <Route path="/hire-driver/config" element={<DriverConfigPage />} />
@@ -111,6 +131,7 @@ export function AppRouter() {
               </Routes>
               <DeliveryNativeBridge />
               <DeliveryPushBridge />
+              </TechnicianInviteAlertProvider>
               </HireDriverInviteAlertProvider>
             </AgentAssignmentAlertProvider>
           </BrowserRouter>

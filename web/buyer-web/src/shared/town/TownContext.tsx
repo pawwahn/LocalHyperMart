@@ -55,6 +55,13 @@ type TownContextValue = {
   beautyScratchPartialRewardDisplayMax: number;
   diagnosticsEnabled: boolean;
   diagnosticsReady: boolean;
+  homeServicesEnabled: boolean;
+  homeServicesReady: boolean;
+  homeServicesCodEnabled: boolean;
+  homeServicesUpiEnabled: boolean;
+  homeServicesPlatformFeeFlat: number;
+  homeServicesCodSurchargeAmount: number;
+  instaAssistBuyerCommissionPercent: number;
   foodDeliveryEnabled: boolean;
   foodDeliveryReady: boolean;
   driverHireEnabled: boolean;
@@ -130,6 +137,13 @@ export function TownProvider({ children }: { children: ReactNode }) {
   const [beautyScratchPartialRewardDisplayMax, setBeautyScratchPartialRewardDisplayMax] = useState(0);
   const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(false);
   const [diagnosticsReady, setDiagnosticsReady] = useState(false);
+  const [homeServicesEnabled, setHomeServicesEnabled] = useState(false);
+  const [homeServicesReady, setHomeServicesReady] = useState(false);
+  const [homeServicesCodEnabled, setHomeServicesCodEnabled] = useState(true);
+  const [homeServicesUpiEnabled, setHomeServicesUpiEnabled] = useState(true);
+  const [homeServicesPlatformFeeFlat, setHomeServicesPlatformFeeFlat] = useState(0);
+  const [homeServicesCodSurchargeAmount, setHomeServicesCodSurchargeAmount] = useState(0);
+  const [instaAssistBuyerCommissionPercent, setInstaAssistBuyerCommissionPercent] = useState(0);
   const [foodDeliveryEnabled, setFoodDeliveryEnabled] = useState(false);
   const [foodDeliveryReady, setFoodDeliveryReady] = useState(false);
   const [driverHireEnabled, setDriverHireEnabled] = useState(false);
@@ -260,6 +274,12 @@ export function TownProvider({ children }: { children: ReactNode }) {
       beautyScratchPartialRewardDisplayMax?: number;
       platformFee?: number;
       diagnosticsEnabled?: boolean;
+      homeServicesEnabled?: boolean;
+      homeServicesCodEnabled?: boolean;
+      homeServicesUpiEnabled?: boolean;
+      homeServicesPlatformFeeFlat?: number;
+      homeServicesCodSurchargeAmount?: number;
+      instaAssistBuyerCommissionPercent?: number;
       foodDeliveryEnabled?: boolean;
       driverHireEnabled?: boolean;
       driverHireBookingFee?: number;
@@ -321,6 +341,15 @@ export function TownProvider({ children }: { children: ReactNode }) {
           Number.isFinite(partialDisplayMax) && partialDisplayMax > 0 ? partialDisplayMax : 0,
         );
         setDiagnosticsEnabled(data?.diagnosticsEnabled === true);
+        setHomeServicesEnabled(data?.homeServicesEnabled === true);
+        setHomeServicesCodEnabled(data?.homeServicesCodEnabled !== false);
+        setHomeServicesUpiEnabled(data?.homeServicesUpiEnabled !== false);
+        const hsFee = Number(data?.homeServicesPlatformFeeFlat);
+        setHomeServicesPlatformFeeFlat(Number.isFinite(hsFee) && hsFee >= 0 ? hsFee : 0);
+        const hsCod = Number(data?.homeServicesCodSurchargeAmount);
+        setHomeServicesCodSurchargeAmount(Number.isFinite(hsCod) && hsCod >= 0 ? hsCod : 0);
+        const instaBuyer = Number(data?.instaAssistBuyerCommissionPercent);
+        setInstaAssistBuyerCommissionPercent(Number.isFinite(instaBuyer) && instaBuyer >= 0 ? instaBuyer : 0);
         setFoodDeliveryEnabled(data?.foodDeliveryEnabled === true);
         setDriverHireEnabled(data?.driverHireEnabled === true);
         const dhFee = Number(data?.driverHireBookingFee);
@@ -335,6 +364,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setLaundryReady(true);
         setBeautyReady(true);
         setDiagnosticsReady(true);
+        setHomeServicesReady(true);
         setFoodDeliveryReady(true);
         setDriverHireReady(true);
         setGroceryReady(true);
@@ -361,6 +391,12 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setBeautyScratchRewardMin(0);
         setBeautyScratchMinOrderAmount(0);
         setDiagnosticsEnabled(false);
+        setHomeServicesEnabled(false);
+        setHomeServicesCodEnabled(true);
+        setHomeServicesUpiEnabled(true);
+        setHomeServicesPlatformFeeFlat(0);
+        setHomeServicesCodSurchargeAmount(0);
+        setInstaAssistBuyerCommissionPercent(0);
         setFoodDeliveryEnabled(false);
         setDriverHireEnabled(false);
         setDriverHireBookingFee(0);
@@ -372,6 +408,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setLaundryReady(true);
         setBeautyReady(true);
         setDiagnosticsReady(true);
+        setHomeServicesReady(true);
         setFoodDeliveryReady(true);
         setDriverHireReady(true);
         setGroceryReady(true);
@@ -463,6 +500,13 @@ export function TownProvider({ children }: { children: ReactNode }) {
       beautyScratchPartialMinPrepayAmount,
       diagnosticsEnabled,
       diagnosticsReady,
+      homeServicesEnabled,
+      homeServicesReady,
+      homeServicesCodEnabled,
+      homeServicesUpiEnabled,
+      homeServicesPlatformFeeFlat,
+      homeServicesCodSurchargeAmount,
+      instaAssistBuyerCommissionPercent,
       foodDeliveryEnabled,
       foodDeliveryReady,
       driverHireEnabled,
@@ -520,6 +564,13 @@ export function TownProvider({ children }: { children: ReactNode }) {
       beautyScratchPartialMinPrepayAmount,
       diagnosticsEnabled,
       diagnosticsReady,
+      homeServicesEnabled,
+      homeServicesReady,
+      homeServicesCodEnabled,
+      homeServicesUpiEnabled,
+      homeServicesPlatformFeeFlat,
+      homeServicesCodSurchargeAmount,
+      instaAssistBuyerCommissionPercent,
       foodDeliveryEnabled,
       foodDeliveryReady,
       driverHireEnabled,

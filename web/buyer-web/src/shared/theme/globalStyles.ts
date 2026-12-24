@@ -6,6 +6,7 @@ export function injectGlobalStyles(): void {
   style.id = 'hlm-global-styles';
   style.textContent = `
     :root {
+      color-scheme: light;
       --bg: ${tokens.color.bg};
       --bg-elevated: ${tokens.color.bgElevated};
       --bg-muted: ${tokens.color.bgMuted};
@@ -187,7 +188,7 @@ export function injectGlobalStyles(): void {
     @media (max-width: 379px) {
       .hlm-brand-tagline { display: none; }
     }
-    button, input, select, textarea { font: inherit; }
+    button, input, select, textarea { font: inherit; color: inherit; }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     button, a, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     a { color: var(--accent); }

@@ -7,6 +7,8 @@ import { AuthProvider, useAuth } from '@/shared/auth/AuthContext';
 import { TownProvider } from '@/shared/town/TownContext';
 import { RequireAuth } from '@/shared/routing/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { JoinOpsPage } from '@/features/auth/pages/JoinOpsPage';
+import { SessionHandoffPage } from '@/features/auth/pages/SessionHandoffPage';
 import { LocalWelcomePage } from '@/features/auth/pages/LocalWelcomePage';
 import { ShopPage } from '@/features/shop/pages/ShopPage';
 import { CartPage } from '@/features/shop/pages/CartPage';
@@ -27,6 +29,8 @@ import { DiagnosticsPage } from '@/features/diagnostics/pages/DiagnosticsPage';
 import { FoodPage } from '@/features/food/pages/FoodPage';
 import { FoodHotelPage } from '@/features/food/pages/FoodHotelPage';
 import { DiagnosticsOrderPage } from '@/features/diagnostics/pages/DiagnosticsOrderPage';
+import { HomeServicesPage } from '@/features/home-services/pages/HomeServicesPage';
+import { HomeServiceOrderPage } from '@/features/home-services/pages/HomeServiceOrderPage';
 import { HireDriverPage } from '@/features/driver-hire/pages/HireDriverPage';
 import { HireDriverOrderPage } from '@/features/driver-hire/pages/HireDriverOrderPage';
 import { WalletProvider } from '@/features/shop/hooks/useWallet';
@@ -78,6 +82,8 @@ export function AppRouter() {
                   <BuyerPushBridge />
                   <Routes>
                   <Route path="/login" element={<LoginPage />} />
+                  <Route path="/join" element={<JoinOpsPage />} />
+                  <Route path="/handoff" element={<SessionHandoffPage />} />
                   <Route path="/legal/oss" element={<OpenSourceNoticesPage homeTo="/shop" />} />
                   <Route path="/legal/:doc" element={<LegalDocumentPage homeTo="/login" />} />
                   <Route path="/shop" element={<ShopPage key="shop-home" />} />
@@ -94,6 +100,8 @@ export function AppRouter() {
                     <Route path="/beauty" element={<BeautyPage />} />
                     <Route path="/diagnostics/orders/:orderId" element={<DiagnosticsOrderPage />} />
                     <Route path="/diagnostics" element={<DiagnosticsPage />} />
+                    <Route path="/services/orders/:orderId" element={<HomeServiceOrderPage />} />
+                    <Route path="/services" element={<HomeServicesPage />} />
                     <Route path="/food" element={<FoodPage />} />
                     <Route path="/food/:vendorId" element={<FoodHotelPage />} />
                     <Route path="/driver-hire/orders/:orderId" element={<HireDriverOrderPage />} />

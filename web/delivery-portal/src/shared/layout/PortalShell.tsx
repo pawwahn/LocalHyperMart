@@ -1,9 +1,18 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@hlm-brand';
+import { isNativeApp } from '@hlm-native';
 import { HeaderIconButton, ThemePicker } from '@hlm-theme';
 import { switchPortalRole } from '@/features/auth/api/authApi';
-import { deliveryPortalRoles, homePathForRole, PORTAL_ROLE_LABEL } from '@/features/auth/lib/portalRoles';
+import { homePathForRole } from '@/features/auth/lib/portalRoles';
+import {
+  SWITCH_ROLE_LABEL,
+  handoffPayloadFromSession,
+  portalForSwitchRole,
+  sessionHandoffUrl,
+  switchableRoles,
+  type SwitchableRole,
+} from '../../../../shared/auth/sessionHandoff';
 import { useAuth } from '@/shared/auth/AuthContext';
 import type { PortalRole } from '@/shared/auth/session';
 import { useIsMobile } from '@/shared/hooks/useIsMobile';
@@ -51,7 +60,9 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
         ? 'Hub admin'
         : session?.portalRole === 'HIRE_DRIVER'
           ? 'Hire driver'
-          : 'Delivery';
+          : session?.portalRole === 'SERVICE_TECHNICIAN'
+            ? 'Technician'
+            : 'Delivery';
 
   const townId = session?.townId;
   const sessionTownName = session?.townName;
@@ -101,16 +112,42 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
   // Phone: always use compact sticky app bar (saves a lot of vertical space).
   const compactMobile = isMobile;
 
+  const hats = session ? switchableRoles(session.roles) : [];
+  const switchHats = isNativeApp()
+    ? hats.filter(
+        (h) =>
+          h === 'HUB_ADMIN' ||
+          h === 'DELIVERY_AGENT' ||
+          h === 'HIRE_DRIVER' ||
+          h === 'SERVICE_TECHNICIAN',
+      )
+    : hats;
   const roleSwitch =
-    session && deliveryPortalRoles(session.roles).length > 1 ? (
+    session && switchHats.length > 1 ? (
       <PortalRoleSwitch
         value={session.portalRole}
-        options={deliveryPortalRoles(session.roles)}
+        options={switchHats}
         onChange={(role) => {
-          void switchPortalRole(session, role).then((next) => {
-            setSession(next);
-            navigate(homePathForRole(role), { replace: true });
-          });
+          if (role === session.portalRole) return;
+          if (
+            role === 'HUB_ADMIN' ||
+            role === 'DELIVERY_AGENT' ||
+            role === 'HIRE_DRIVER' ||
+            role === 'SERVICE_TECHNICIAN'
+          ) {
+            void switchPortalRole(session, role).then((next) => {
+              setSession(next);
+              navigate(homePathForRole(role), { replace: true });
+            });
+            return;
+          }
+          window.location.assign(
+            sessionHandoffUrl(
+              portalForSwitchRole(role),
+              handoffPayloadFromSession(session),
+              window.location,
+            ),
+          );
         }}
       />
     ) : null;
@@ -221,20 +258,20 @@ function PortalRoleSwitch({
   onChange,
 }: {
   value: PortalRole;
-  options: PortalRole[];
-  onChange: (role: PortalRole) => void;
+  options: SwitchableRole[];
+  onChange: (role: SwitchableRole) => void;
 }) {
   return (
     <select
-      aria-label="Login role"
+      aria-label="Switch role"
       title="Switch role"
       value={value}
-      onChange={(e) => onChange(e.target.value as PortalRole)}
+      onChange={(e) => onChange(e.target.value as SwitchableRole)}
       style={styles.roleSwitch}
     >
       {options.map((r) => (
         <option key={r} value={r}>
-          {PORTAL_ROLE_LABEL[r]}
+          {SWITCH_ROLE_LABEL[r]}
         </option>
       ))}
     </select>
@@ -267,7 +304,9 @@ const styles: Record<string, CSSProperties> = {
     gap: '0.55rem',
   },
   pageDenseMobile: {
-    padding: '0 0 0',
+    paddingTop: 0,
+    paddingRight: 0,
+    paddingLeft: 0,
     gap: 0,
   },
   appBar: {

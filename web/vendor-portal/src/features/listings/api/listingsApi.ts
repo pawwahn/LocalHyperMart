@@ -8,7 +8,9 @@ export type ListingDto = {
   masterItemId: string;
   productCode?: string | null;
   categoryId?: string;
+  parentCategoryId?: string;
   category?: string;
+  parentCategory?: string;
   name: string;
   unit: string;
   townId: string;
@@ -36,10 +38,12 @@ export type MasterItemDto = {
   masterItemId: string;
   productCode?: string | null;
   categoryId?: string;
+  parentCategoryId?: string;
   name: string;
   searchNames?: string | null;
   unit: string;
   category?: string;
+  parentCategory?: string;
   mrp?: number | null;
   barcode?: string | null;
   imageUrls?: string[] | null;
@@ -49,6 +53,8 @@ export type CategoryDto = {
   id: string;
   name: string;
   description?: string | null;
+  parentId?: string | null;
+  parentName?: string | null;
 };
 
 export type ListingView = {
@@ -56,7 +62,9 @@ export type ListingView = {
   masterItemId: string;
   productCode: string;
   categoryId: string;
+  parentCategoryId: string;
   category: string;
+  parentCategory: string;
   name: string;
   unit: string;
   mrpLabel: string | null;
@@ -80,7 +88,9 @@ export type MasterItemView = {
   id: string;
   productCode: string;
   categoryId: string;
+  parentCategoryId: string;
   category: string;
+  parentCategory: string;
   name: string;
   searchNames: string;
   unit: string;
@@ -93,6 +103,8 @@ export type MasterItemView = {
 export type CategoryView = {
   id: string;
   name: string;
+  parentId?: string | null;
+  parentName?: string | null;
 };
 
 export type DraftPricing = {
@@ -133,7 +145,9 @@ export function toListingView(dto: ListingDto): ListingView {
     masterItemId: dto.masterItemId,
     productCode: dto.productCode?.trim() || '',
     categoryId: dto.categoryId ?? '',
+    parentCategoryId: dto.parentCategoryId ?? '',
     category: dto.category ?? '',
+    parentCategory: dto.parentCategory ?? '',
     name: dto.name,
     unit: dto.unit,
     mrpLabel: mrp != null ? money(mrp) : null,
@@ -167,7 +181,9 @@ export function enrichListingsWithCategory(
     return {
       ...listing,
       categoryId: listing.categoryId || master.categoryId,
+      parentCategoryId: listing.parentCategoryId || master.parentCategoryId,
       category: listing.category || master.category,
+      parentCategory: listing.parentCategory || master.parentCategory,
       productCode: listing.productCode || master.productCode,
     };
   });
@@ -178,7 +194,9 @@ export function toMasterItemView(dto: MasterItemDto): MasterItemView {
     id: dto.masterItemId,
     productCode: dto.productCode?.trim() || '',
     categoryId: dto.categoryId ?? '',
+    parentCategoryId: dto.parentCategoryId ?? '',
     category: dto.category ?? 'Other',
+    parentCategory: dto.parentCategory ?? '',
     name: dto.name,
     searchNames: dto.searchNames?.trim() || '',
     unit: dto.unit,
@@ -271,7 +289,12 @@ export function parseDraftPricing(draft: DraftPricing, productName = 'This produ
 
 export async function fetchCategories(token: string): Promise<CategoryView[]> {
   const data = await apiRequest<{ items: CategoryDto[] }>('/api/v1/catalog/categories', { token });
-  return (data.items ?? []).map((c) => ({ id: c.id, name: c.name }));
+  return (data.items ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    parentId: c.parentId ?? null,
+    parentName: c.parentName ?? null,
+  }));
 }
 
 export type MasterItemPageQuery = {
@@ -299,7 +322,9 @@ export function listingToMasterItemView(listing: ListingView): MasterItemView {
     id: listing.masterItemId,
     productCode: listing.productCode,
     categoryId: listing.categoryId,
+    parentCategoryId: listing.parentCategoryId,
     category: listing.category,
+    parentCategory: listing.parentCategory,
     name: listing.name,
     searchNames: listing.searchNames,
     unit: listing.unit,

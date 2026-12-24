@@ -176,6 +176,74 @@ public class NotificationClient {
         send("ORDER_STATUS_UPDATED", townId, orderId, buyerId, buyerPhone, params);
     }
 
+    public void notifyHomeServiceInvite(
+            UUID townId,
+            UUID orderId,
+            UUID technicianUserId,
+            String technicianPhone,
+            String orderNumber,
+            String jobName,
+            String slotLabel,
+            String labourGross,
+            String commissionPercent,
+            String technicianNet) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber == null ? "" : orderNumber);
+        params.put("jobName", jobName == null || jobName.isBlank() ? "Home service" : jobName.trim());
+        params.put("slotLabel", slotLabel == null || slotLabel.isBlank() ? "See app for slot" : slotLabel.trim());
+        params.put("labourGross", labourGross == null ? "0" : labourGross);
+        params.put("commissionPercent", commissionPercent == null ? "0" : commissionPercent);
+        params.put("technicianNet", technicianNet == null ? "0" : technicianNet);
+        send("HOME_SERVICE_INVITE", townId, orderId, technicianUserId, technicianPhone, params);
+    }
+
+    /** Prefix is "Home services" so the buyer Alerts "View booking" link opens /services/orders. */
+    public void notifyHomeServiceOtpRequest(
+            UUID townId,
+            UUID orderId,
+            UUID technicianUserId,
+            String technicianPhone,
+            String orderNumber,
+            String purposeLabel) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber == null ? "" : orderNumber);
+        params.put("purposeLabel", purposeLabel == null || purposeLabel.isBlank() ? "visit" : purposeLabel.trim());
+        send("HOME_SERVICE_OTP_REQUEST", townId, orderId, technicianUserId, technicianPhone, params);
+    }
+
+    public void notifyHomeServiceVisitStartOtp(
+            UUID townId,
+            UUID orderId,
+            UUID buyerId,
+            String buyerPhone,
+            String orderNumber,
+            String otp) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber == null ? "" : orderNumber);
+        params.put("otp", otp == null ? "" : otp.trim());
+        send("HOME_SERVICE_VISIT_START_OTP", townId, orderId, buyerId, buyerPhone, params);
+    }
+
+    public void notifyHomeServiceVisitEndOtp(
+            UUID townId,
+            UUID orderId,
+            UUID buyerId,
+            String buyerPhone,
+            String orderNumber,
+            String otp) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber == null ? "" : orderNumber);
+        params.put("otp", otp == null ? "" : otp.trim());
+        send("HOME_SERVICE_VISIT_END_OTP", townId, orderId, buyerId, buyerPhone, params);
+    }
+
+    public void notifyHomeServiceStatus(UUID townId, UUID orderId, UUID buyerId, String buyerPhone,
+                                        String orderNumber, String statusLabel, String subJobName) {
+        String job = subJobName == null ? "" : subJobName.trim();
+        String serviceName = job.isEmpty() ? "Home services" : "Home services — " + job;
+        notifyOrderStatusUpdated(townId, orderId, buyerId, buyerPhone, orderNumber, statusLabel, serviceName);
+    }
+
     public void notifyVendorOrderNew(UUID townId, UUID orderId, UUID vendorUserId, String vendorPhone,
                                      String orderNumber, String shopName, UUID vendorSubOrderId, String subOrderNumber) {
         Map<String, String> params = new HashMap<>();

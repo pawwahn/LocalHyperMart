@@ -1,0 +1,77 @@
+package com.hyperlocalmart.order.dto.homeservice;
+
+import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
+import lombok.Builder;
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Data
+@Builder
+public class HomeServiceOrderResponse {
+    private UUID id;
+    private String orderNumber;
+    private UUID townId;
+    private String categoryCode;
+    private String categoryName;
+    private String subJobCode;
+    private String subJobName;
+    private String pricingKind;
+    private String skillCode;
+    private Integer durationMinutes;
+    private List<String> workItems;
+    private String status;
+    private String statusLabel;
+    private String paymentMethod;
+    private String paymentStatus;
+    private BigDecimal visitOrFixedAmount;
+    private BigDecimal labourAmount;
+    private BigDecimal partsAmount;
+    private BigDecimal platformFeeAmount;
+    private BigDecimal buyerCommissionPercent;
+    private BigDecimal buyerCommissionAmount;
+    private BigDecimal codFee;
+    private BigDecimal amountCollected;
+    private BigDecimal buyerPayable;
+    private BigDecimal labourCommissionPercent;
+    private BigDecimal labourCommissionAmount;
+    private BigDecimal technicianLabourNet;
+    private String addressText;
+    private String areaText;
+    private String contactName;
+    private String contactPhone;
+    private Instant slotStart;
+    private Instant slotEnd;
+    private Instant inviteExpiresAt;
+    private UUID technicianUserId;
+    private String technicianDisplayName;
+    private String technicianPhone;
+    private boolean freeCancelBeforeTravel;
+    private Instant placedAt;
+    private Instant assignedAt;
+    private Instant enRouteAt;
+    private Instant startedAt;
+    private Instant completedAt;
+    private Instant cancelledAt;
+    private String cancelReason;
+    private boolean startOtpRequested;
+    private boolean completeOtpRequested;
+    private Instant startOtpRequestedAt;
+    private Instant completeOtpRequestedAt;
+    /** Present only on the assigned helper view. */
+    private String helperStartOtp;
+    private String helperCompleteOtp;
+    private List<TimelineItem> timeline;
+    private PaymentInfoResponse payment;
+
+    @Data
+    @Builder
+    public static class TimelineItem {
+        private String code;
+        private String label;
+        private Instant at;
+    }
+}

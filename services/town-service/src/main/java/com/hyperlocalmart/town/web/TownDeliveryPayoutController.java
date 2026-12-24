@@ -6,9 +6,12 @@ import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.town.client.DeliveryClient;
 import com.hyperlocalmart.town.dto.request.UpdateTownAgentPayoutRatesRequest;
 import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse;
+import com.hyperlocalmart.town.dto.response.TownPayoutRateTimelineResponse;
 import com.hyperlocalmart.town.service.TownDeliveryPayoutConfigService;
+import com.hyperlocalmart.town.service.TownVendorAgentDeliveryConfigService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +31,7 @@ import java.util.UUID;
 public class TownDeliveryPayoutController {
 
     private final TownDeliveryPayoutConfigService payoutConfigService;
+    private final TownVendorAgentDeliveryConfigService vendorAgentDeliveryConfigService;
     private final DeliveryClient deliveryClient;
 
     @GetMapping("/api/v1/towns/{townId}/delivery-payout-config")
@@ -90,8 +95,23 @@ public class TownDeliveryPayoutController {
     @GetMapping("/api/v1/internal/towns/{townId}/delivery-payout-config")
     public ResponseEntity<ApiResponse<TownDeliveryPayoutConfigResponse>> internalGet(
             @PathVariable UUID townId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant asOf,
             HttpServletRequest httpRequest) {
-        return ResponseEntity.ok(ApiResponses.ok(httpRequest, payoutConfigService.get(townId)));
+        TownDeliveryPayoutConfigResponse cfg = asOf == null
+                ? payoutConfigService.get(townId)
+                : payoutConfigService.getAsOf(townId, asOf);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, cfg));
+    }
+
+    /** Rate history so payouts can keep the delivery-day amount after a later rate change. */
+    @GetMapping("/api/v1/internal/towns/{townId}/payout-rate-timeline")
+    public ResponseEntity<ApiResponse<TownPayoutRateTimelineResponse>> internalTimeline(
+            @PathVariable UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, TownPayoutRateTimelineResponse.builder()
+                .payout(payoutConfigService.payoutTimeline(townId))
+                .vendorAgent(vendorAgentDeliveryConfigService.timeline(townId))
+                .build()));
     }
 
     private Viewer requireViewer(HttpServletRequest request, UUID townId) {

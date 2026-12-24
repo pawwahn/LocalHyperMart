@@ -1,0 +1,81 @@
+package com.hyperlocalmart.order.repository;
+
+import com.hyperlocalmart.order.entity.HomeServiceOrder;
+import com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface HomeServiceOrderRepository extends JpaRepository<HomeServiceOrder, UUID> {
+
+    Optional<HomeServiceOrder> findByIdAndBuyerId(UUID id, UUID buyerId);
+
+    Optional<HomeServiceOrder> findByOrderNumber(String orderNumber);
+
+    List<HomeServiceOrder> findByBuyerIdAndTownIdOrderByPlacedAtDesc(UUID buyerId, UUID townId);
+
+    List<HomeServiceOrder> findByTownIdAndStatusOrderBySlotStartAsc(UUID townId, HomeServiceOrderStatus status);
+
+    List<HomeServiceOrder> findByStatus(HomeServiceOrderStatus status);
+
+    List<HomeServiceOrder> findByTechnicianUserIdAndStatusInOrderBySlotStartAsc(
+            UUID technicianUserId, Collection<HomeServiceOrderStatus> statuses);
+
+    @Query("""
+            select o from HomeServiceOrder o
+            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+              and o.technicianUserId is not null
+              and coalesce(o.completedAt, o.placedAt) >= :from
+              and coalesce(o.completedAt, o.placedAt) < :to
+              and (:townId is null or o.townId = :townId)
+              and (:technicianUserId is null or o.technicianUserId = :technicianUserId)
+            """)
+    List<HomeServiceOrder> findSettlementCandidates(
+            @Param("technicianUserId") UUID technicianUserId,
+            @Param("townId") UUID townId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    List<HomeServiceOrder> findByTechnicianUserIdAndIdIn(UUID technicianUserId, Collection<UUID> ids);
+
+    @Query("""
+            select o.technicianUserId, o.townId, o.id
+            from HomeServiceOrder o
+            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+              and o.technicianUserId is not null
+              and coalesce(o.completedAt, o.placedAt) >= :start
+              and coalesce(o.completedAt, o.placedAt) < :end
+            """)
+    List<Object[]> findSettlementKeys(@Param("start") Instant start, @Param("end") Instant end);
+
+    @Query("""
+            select distinct o.technicianUserId, o.townId
+            from HomeServiceOrder o
+            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+              and o.technicianUserId is not null
+              and coalesce(o.completedAt, o.placedAt) >= :start
+              and coalesce(o.completedAt, o.placedAt) < :end
+            """)
+    List<Object[]> findDeliveredPayeeTowns(@Param("start") Instant start, @Param("end") Instant end);
+
+    @Query("""
+            select o from HomeServiceOrder o
+            where o.technicianUserId = :technicianUserId
+              and o.status <> com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.CANCELLED
+              and o.status <> com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.AWAITING_PAYMENT
+              and o.status <> com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.DRAFT
+              and coalesce(o.completedAt, o.updatedAt, o.placedAt) >= :start
+              and coalesce(o.completedAt, o.updatedAt, o.placedAt) < :end
+            order by coalesce(o.completedAt, o.updatedAt, o.placedAt) desc
+            """)
+    List<HomeServiceOrder> findSalesReportByTechnicianUserId(
+            @Param("technicianUserId") UUID technicianUserId,
+            @Param("start") Instant start,
+            @Param("end") Instant end);
+}

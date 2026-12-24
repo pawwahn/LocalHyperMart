@@ -219,6 +219,7 @@ export function TownSettingsDialog({
   const [laundryEnabled, setLaundryEnabled] = useState(false);
   const [beautyEnabled, setBeautyEnabled] = useState(false);
   const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(false);
+  const [homeServicesEnabled, setHomeServicesEnabled] = useState(false);
   const [foodDeliveryEnabled, setFoodDeliveryEnabled] = useState(false);
   const [driverHireEnabled, setDriverHireEnabled] = useState(false);
   const [driverHireBookingFee, setDriverHireBookingFee] = useState('0');
@@ -257,6 +258,7 @@ export function TownSettingsDialog({
     setLaundryEnabled(cfg.laundryEnabled === true);
     setBeautyEnabled(cfg.beautyEnabled === true);
     setDiagnosticsEnabled(cfg.diagnosticsEnabled === true);
+    setHomeServicesEnabled(cfg.homeServicesEnabled === true);
     setFoodDeliveryEnabled(cfg.foodDeliveryEnabled === true);
     setDriverHireEnabled(cfg.driverHireEnabled === true);
     setDriverHireBookingFee(String(cfg.driverHireBookingFee ?? 0));
@@ -383,6 +385,7 @@ export function TownSettingsDialog({
           beautyEnabled,
           diagnosticsEnabled,
           foodDeliveryEnabled,
+          homeServicesEnabled,
           driverHireEnabled,
         });
         if (driverHireEnabled) {
@@ -1018,6 +1021,26 @@ export function TownSettingsDialog({
                 onClick={() => setDiagnosticsEnabled((v) => !v)}
               >
                 <span style={diagnosticsEnabled ? styles.knobOn : styles.knobOff} />
+              </button>
+            </div>
+            <div style={styles.toggleRow}>
+              <span>
+                <strong style={styles.toggleTitle}>Home services in this town</strong>
+                <span style={styles.toggleHint}>
+                  InstaAssist, AC, fridge, washing machine, and TV —{' '}
+                  <Link to={`/home-services?tab=catalog&townId=${encodeURIComponent(town.id)}`} style={styles.inlineLink}>
+                    town rates
+                  </Link>
+                </span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={homeServicesEnabled}
+                style={homeServicesEnabled ? styles.switchOn : styles.switchOff}
+                onClick={() => setHomeServicesEnabled((v) => !v)}
+              >
+                <span style={homeServicesEnabled ? styles.knobOn : styles.knobOff} />
               </button>
             </div>
             <div style={styles.toggleRow}>

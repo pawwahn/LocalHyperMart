@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { EmptyState, LoadingBlock } from '@/shared/ui';
 import { useBuyerAlerts } from '../hooks/useBuyerAlerts';
-import { buyerOrderPath, isNotificationUnread } from '../lib/buyerAlertsState';
+import { buyerOrderPath, isHomeServiceAlertBody, isNotificationUnread } from '../lib/buyerAlertsState';
 import type { BuyerNotificationDto } from '../api/notificationsApi';
 
 function formatWhen(value?: string): string {
@@ -25,12 +25,13 @@ function channelLabel(channel: string): string {
   return channel;
 }
 
-function eventTitle(code: string): string {
+function eventTitle(code: string, body?: string | null): string {
+  const home = isHomeServiceAlertBody(body);
   switch (code) {
     case 'ORDER_PLACED':
-      return 'Order placed';
+      return home ? 'Booking placed' : 'Order placed';
     case 'ORDER_STATUS_UPDATED':
-      return 'Order update';
+      return home ? 'Booking update' : 'Order update';
     case 'SUB_ORDER_READY':
       return 'Shop ready';
     case 'ORDER_AT_HUB':
@@ -88,7 +89,7 @@ export function AlertsPage() {
   return (
     <PortalShell
       title="Alerts"
-      subtitle="Updates on grocery, glam, laundry, and diagnostics bookings."
+      subtitle="Updates on grocery, glam, laundry, diagnostics, and home-service bookings."
       onRefresh={reload}
       showDeliveryBanner={false}
     >
@@ -105,7 +106,7 @@ export function AlertsPage() {
             <li key={n.id} style={{ ...styles.row, ...(unread ? styles.rowUnread : null) }}>
               <div style={styles.rowTop}>
                 <span style={styles.title}>
-                  {eventTitle(n.eventCode)}
+                  {eventTitle(n.eventCode, n.body)}
                   {unread ? <span style={styles.newDot} aria-label="New" /> : null}
                 </span>
                 <span style={styles.meta}>
@@ -115,7 +116,7 @@ export function AlertsPage() {
               <p style={styles.body}>{n.body || '—'}</p>
               {n.orderId ? (
                 <Link to={buyerOrderPath(n.orderId, n.body)} style={styles.link}>
-                  View order
+                  {isHomeServiceAlertBody(n.body) ? 'View booking' : 'View order'}
                 </Link>
               ) : null}
             </li>

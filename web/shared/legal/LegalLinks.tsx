@@ -26,7 +26,7 @@ export function LegalLinks({ compact, backTo, onLinkClick }: Props) {
         style={styles.link}
         onClick={onLinkClick}
       >
-        Open source
+        Licenses
       </Link>
     </div>
   );

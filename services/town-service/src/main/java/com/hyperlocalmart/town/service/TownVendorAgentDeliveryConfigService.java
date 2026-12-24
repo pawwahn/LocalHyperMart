@@ -2,6 +2,7 @@ package com.hyperlocalmart.town.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.town.dto.response.TownPayoutRateTimelineResponse;
 import com.hyperlocalmart.town.dto.response.TownVendorAgentDeliveryConfigResponse;
 import com.hyperlocalmart.town.entity.TownConfig;
 import com.hyperlocalmart.town.repository.TownConfigRepository;
@@ -12,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -72,6 +75,34 @@ public class TownVendorAgentDeliveryConfigService {
                 .findFirst()
                 .map(row -> fromMap(row.getConfigValue()))
                 .orElseGet(this::defaultConfig);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TownPayoutRateTimelineResponse.VendorAgentSlice> timeline(UUID townId) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        List<TownPayoutRateTimelineResponse.VendorAgentSlice> slices = new ArrayList<>();
+        for (TownConfig row : townConfigRepository.findByTownIdAndConfigKeyOrderByEffectiveFromAsc(townId, CONFIG_KEY)) {
+            TownVendorAgentDeliveryConfigResponse cfg = fromMap(row.getConfigValue());
+            slices.add(TownPayoutRateTimelineResponse.VendorAgentSlice.builder()
+                    .effectiveFrom(row.getEffectiveFrom() == null ? Instant.EPOCH : row.getEffectiveFrom())
+                    .effectiveTo(row.getEffectiveTo())
+                    .enabled(cfg.isEnabled())
+                    .vendorAgentPayoutAmount(cfg.getVendorAgentPayoutAmount())
+                    .hubPayoutAmount(cfg.getHubPayoutAmount())
+                    .build());
+        }
+        if (slices.isEmpty()) {
+            TownVendorAgentDeliveryConfigResponse cfg = defaultConfig();
+            slices.add(TownPayoutRateTimelineResponse.VendorAgentSlice.builder()
+                    .effectiveFrom(Instant.EPOCH)
+                    .enabled(cfg.isEnabled())
+                    .vendorAgentPayoutAmount(cfg.getVendorAgentPayoutAmount())
+                    .hubPayoutAmount(cfg.getHubPayoutAmount())
+                    .build());
+        }
+        return slices;
     }
 
     @Transactional

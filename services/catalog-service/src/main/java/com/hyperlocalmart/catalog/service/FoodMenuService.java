@@ -56,6 +56,7 @@ public class FoodMenuService {
     private final VendorListingService vendorListingService;
     private final VendorShopClient vendorShopClient;
     private final CatalogBrowseCache catalogBrowseCache;
+    private final ProductCodeService productCodeService;
 
     @Transactional(readOnly = true)
     public FoodMenuResponses.VendorFoodMenuResponse vendorMenu(UUID vendorId) {
@@ -285,6 +286,7 @@ public class FoodMenuService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_ERROR, "Piece unit missing"));
         MasterItem master = MasterItem.builder()
                 .category(category)
+                .productCode(productCodeService.nextCode())
                 .name(item.getName().trim())
                 .description(item.getDescription())
                 .unit(unit)

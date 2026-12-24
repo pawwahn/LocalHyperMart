@@ -99,6 +99,15 @@ function sleep(ms) {
 let activeToken = '';
 let tokenIssuedAt = 0;
 
+function isTransientFailure(error, status) {
+  if (status === 502 || status === 503 || status === 504 || status === 429) return true;
+  const msg = String(error?.message || error || '');
+  const code = String(error?.code || error?.cause?.code || '');
+  return /fetch failed|network|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|socket|UND_ERR/i.test(
+    `${msg} ${code}`,
+  );
+}
+
 async function api(method, apiPath, { token, body, formData } = {}) {
   const headers = { Accept: 'application/json' };
   const bearer = token || activeToken;
@@ -110,8 +119,24 @@ async function api(method, apiPath, { token, body, formData } = {}) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${API_BASE}${apiPath}`, { method, headers, body: payload });
-  const json = await res.json().catch(() => ({}));
+  let res;
+  let json = {};
+  let lastError;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    try {
+      res = await fetch(`${API_BASE}${apiPath}`, { method, headers, body: payload });
+      json = await res.json().catch(() => ({}));
+      lastError = null;
+      if (formData || !isTransientFailure(null, res.status) || attempt === 6) break;
+    } catch (error) {
+      lastError = error;
+      if (formData || !isTransientFailure(error) || attempt === 6) throw error;
+    }
+    const waitMs = Math.min(30000, 1000 * 2 ** (attempt - 1));
+    console.log(`  retry ${method} ${apiPath} in ${waitMs}ms (attempt ${attempt}/6)`);
+    await sleep(waitMs);
+  }
+  if (lastError) throw lastError;
   if (res.status === 401 && bearer && !apiPath.startsWith('/api/v1/auth/')) {
     const err = new Error(`${method} ${apiPath}: unauthorized`);
     err.code = 'UNAUTHORIZED';
@@ -119,7 +144,9 @@ async function api(method, apiPath, { token, body, formData } = {}) {
   }
   if (!res.ok || json.success === false) {
     const msg = json.message || json.error || res.statusText || `HTTP ${res.status}`;
-    throw new Error(`${method} ${apiPath}: ${msg}`);
+    const err = new Error(`${method} ${apiPath}: ${msg}`);
+    if (isTransientFailure(err, res.status)) err.code = 'TRANSIENT';
+    throw err;
   }
   return json.data;
 }
@@ -237,6 +264,7 @@ function rememberMaster(index, item) {
     barcode: item.barcode,
     searchNames: item.searchNames,
     name: item.name,
+    categoryId: item.categoryId,
     imageUrls: Array.isArray(item.imageUrls) ? item.imageUrls.slice(0, 2) : [],
   };
   if (item.barcode) index.byBarcode.set(String(item.barcode), item);
@@ -299,6 +327,15 @@ async function findMasterByName(token, name) {
 async function ensureCategory(token, categoryCache, displayName, l0) {
   const name = String(displayName || l0 || 'Imported').trim();
   const key = normName(name);
+  const parentName = String(l0 ?? '').trim();
+  const wantsParent =
+    parentName &&
+    parentName.toUpperCase() !== 'N/A' &&
+    normName(parentName) !== key;
+  let parentId = null;
+  if (wantsParent) {
+    parentId = await ensureCategory(token, categoryCache, parentName, parentName);
+  }
   if (categoryCache.has(key)) return categoryCache.get(key);
   if (!token) {
     console.log(`[dry-run] create category: ${name}`);
@@ -310,6 +347,18 @@ async function ensureCategory(token, categoryCache, displayName, l0) {
   const items = list.items || [];
   const hit = items.find((c) => normName(c.name) === key);
   if (hit) {
+    if (parentId && !hit.parentId) {
+      await api('PATCH', `/api/v1/catalog/categories/${hit.id}`, {
+        token,
+        body: {
+          name: hit.name,
+          description: hit.description || undefined,
+          parentId,
+          applyParent: true,
+        },
+      });
+      console.log(`  ~ category "${name}" under "${parentName}"`);
+    }
     categoryCache.set(key, hit.id);
     return hit.id;
   }
@@ -321,10 +370,19 @@ async function ensureCategory(token, categoryCache, displayName, l0) {
   }
   const created = await api('POST', '/api/v1/catalog/categories', {
     token,
-    body: { name, description: l0 ? `External catalog import · ${l0}` : 'External catalog import' },
+    body: {
+      name,
+      description: l0 ? `External catalog import · ${l0}` : 'External catalog import',
+      parentId: parentId || undefined,
+    },
+  });
+  // Keep new catalog buckets off the live town shop until a shop lists them.
+  await api('PATCH', `/api/v1/catalog/categories/${created.id}/visibility`, {
+    token,
+    body: { paused: true },
   });
   categoryCache.set(key, created.id);
-  console.log(`  + category "${name}"`);
+  console.log(`  + category "${name}"${parentName && wantsParent ? ` under "${parentName}"` : ''}`);
   return created.id;
 }
 
@@ -357,19 +415,31 @@ async function warmCategoryCache(token, categoryCache) {
 }
 
 async function uploadImage(token, buf, contentType, filename, localPath) {
-  const form = new FormData();
   const blobPath =
     localPath && process.platform === 'win32' && !localPath.startsWith('\\\\?\\')
       ? `\\\\?\\${path.resolve(localPath)}`
       : localPath;
-  const file = blobPath ? await openAsBlob(blobPath, { type: contentType }) : new Blob([buf], { type: contentType });
-  form.append('file', file, filename);
-  form.append('context', 'CATALOG_PRODUCT');
-  const data = await api('POST', '/api/v1/media/upload', { token, formData: form });
-  const mediaId = data.mediaId || data.id;
-  const url = data.url || data.publicUrl;
-  if (!mediaId || !url) throw new Error('upload response missing mediaId/url');
-  return { mediaId, url };
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const form = new FormData();
+    const file = blobPath ? await openAsBlob(blobPath, { type: contentType }) : new Blob([buf], { type: contentType });
+    form.append('file', file, filename);
+    form.append('context', 'CATALOG_PRODUCT');
+    try {
+      const data = await api('POST', '/api/v1/media/upload', { token, formData: form });
+      const mediaId = data.mediaId || data.id;
+      const url = data.url || data.publicUrl;
+      if (!mediaId || !url) throw new Error('upload response missing mediaId/url');
+      return { mediaId, url };
+    } catch (error) {
+      lastError = error;
+      if (!isTransientFailure(error) || attempt === 4) throw error;
+      const waitMs = Math.min(30000, 2000 * attempt);
+      console.log(`  retry upload ${filename} in ${waitMs}ms (attempt ${attempt}/4)`);
+      await sleep(waitMs);
+    }
+  }
+  throw lastError;
 }
 
 async function mirrorImages(token, urls, productId, row, productName) {
@@ -475,6 +545,7 @@ async function main() {
 
   let ok = 0;
   let fail = 0;
+  let consecutiveTransientFails = 0;
   let authRetriedIndex = -1;
 
   console.log('Incremental import — only rows in this Excel are updated; nothing else is deleted.');
@@ -510,11 +581,13 @@ async function main() {
         (barcode && masterIndex.byBarcode.get(barcode)) ||
         masterIndex.byExt.get(externalRefTag(productId).toLowerCase()) ||
         (MATCH_BY_NAME ? masterIndex.byName.get(normName(name)) : null) ||
-        (barcode && (await findMasterByBarcode(token, barcode))) ||
-        (await findMasterByExternalRef(token, productId)) ||
+        (MATCH_BY_NAME && barcode ? await findMasterByBarcode(token, barcode) : null) ||
+        (MATCH_BY_NAME ? await findMasterByExternalRef(token, productId) : null) ||
         (MATCH_BY_NAME ? await findMasterByName(token, name) : null);
 
-      const categoryId = await ensureCategory(token, categoryCache, categoryName, row.l0_category);
+      const categoryId = master?.categoryId
+        ? master.categoryId
+        : await ensureCategory(token, categoryCache, categoryName, row.l0_category);
       const unitCode = pickUnitCode(row.grammage, unitsByCode);
       const unitId = unitsByCode.get(unitCode);
       if (!unitId) throw new Error(`No unit id for code ${unitCode}`);
@@ -558,16 +631,19 @@ async function main() {
       if ((SKIP_EXISTING || RESUME) && existingImages > 0) {
         console.log(`  skip images (${existingImages} already)`);
         ok++;
+        consecutiveTransientFails = 0;
         break;
       }
 
       if (SKIP_IMAGES) {
         ok++;
+        consecutiveTransientFails = 0;
         break;
       }
       if (imageUrls.length === 0) {
         console.log('  no image URLs in row — keeping existing catalog images');
         ok++;
+        consecutiveTransientFails = 0;
         break;
       }
 
@@ -576,11 +652,13 @@ async function main() {
       if (refs.length === 0) {
         console.log('  no local images — keeping existing catalog images');
         ok++;
+        consecutiveTransientFails = 0;
         break;
       }
       await setMasterImages(token, id, refs);
       console.log(`  ✓ ${refs.length} image(s) updated on master`);
       ok++;
+      consecutiveTransientFails = 0;
       break;
     } catch (e) {
       if (e.code === 'UNAUTHORIZED' && attempts === 1 && !process.env.ADMIN_TOKEN?.trim()) {
@@ -598,6 +676,18 @@ async function main() {
       }
       console.error(`  ✗ ${e.message}`);
       fail++;
+      if (isTransientFailure(e) || e.code === 'TRANSIENT') {
+        consecutiveTransientFails++;
+        if (consecutiveTransientFails >= 8) {
+          console.error(
+            `Stopping after ${consecutiveTransientFails} consecutive network failures so the remaining products can resume later.`,
+          );
+          console.log(`\nDone. ok=${ok} fail=${fail}`);
+          process.exit(1);
+        }
+      } else {
+        consecutiveTransientFails = 0;
+      }
       break;
     }
     }

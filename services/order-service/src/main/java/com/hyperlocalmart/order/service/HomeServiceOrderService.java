@@ -1,0 +1,773 @@
+package com.hyperlocalmart.order.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hyperlocalmart.common.exception.BusinessException;
+import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.common.util.IndianMobilePhones;
+import com.hyperlocalmart.order.client.AddressClient;
+import com.hyperlocalmart.order.client.NotificationClient;
+import com.hyperlocalmart.order.client.PaymentClient;
+import com.hyperlocalmart.order.client.ServiceTechnicianClient;
+import com.hyperlocalmart.order.client.TownClient;
+import com.hyperlocalmart.order.dto.homeservice.HomeServiceOrderResponse;
+import com.hyperlocalmart.order.dto.homeservice.PlaceHomeServiceOrderRequest;
+import com.hyperlocalmart.order.dto.response.OrderInternalSnapshotResponse;
+import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
+import com.hyperlocalmart.order.entity.HomeServiceDaySeq;
+import com.hyperlocalmart.order.entity.HomeServiceOrder;
+import com.hyperlocalmart.order.entity.OrderStatus;
+import com.hyperlocalmart.order.entity.PaymentMethod;
+import com.hyperlocalmart.order.entity.PaymentStatus;
+import com.hyperlocalmart.order.homeservice.HomeServiceBookedVia;
+import com.hyperlocalmart.order.homeservice.HomeServiceCatalog;
+import com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus;
+import com.hyperlocalmart.order.homeservice.HomeServiceSettlementMoney;
+import com.hyperlocalmart.order.homeservice.HomeServiceOrderWorkflow;
+import com.hyperlocalmart.order.homeservice.HomeServicePaymentMethod;
+import com.hyperlocalmart.order.entity.HomeServiceOtp;
+import com.hyperlocalmart.order.homeservice.HomeServiceOtpPurpose;
+import com.hyperlocalmart.order.homeservice.HomeServiceOtpService;
+import com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus;
+import com.hyperlocalmart.order.repository.HomeServiceDaySeqRepository;
+import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.StringJoiner;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+@Service
+public class HomeServiceOrderService {
+
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Pattern PINCODE = Pattern.compile("\\b(\\d{6})\\b");
+    private static final Pattern LANDMARK = Pattern.compile("(?i)\\bNear\\s+(.+?)(?=\\s+\\d{6}\\b|$)");
+
+    private final HomeServiceOrderRepository orderRepository;
+    private final HomeServiceDaySeqRepository daySeqRepository;
+    private final TownClient townClient;
+    private final AddressClient addressClient;
+    private final PaymentClient paymentClient;
+    private final NotificationClient notificationClient;
+    private final TransactionTemplate transactionTemplate;
+    private final HomeServiceAssignVisitService assignVisitService;
+    private final HomeServiceCatalog homeServiceCatalog;
+    private final HomeServiceOtpService homeServiceOtpService;
+    private final ServiceTechnicianClient technicianClient;
+
+    public HomeServiceOrderService(
+            HomeServiceOrderRepository orderRepository,
+            HomeServiceDaySeqRepository daySeqRepository,
+            TownClient townClient,
+            AddressClient addressClient,
+            PaymentClient paymentClient,
+            NotificationClient notificationClient,
+            TransactionTemplate transactionTemplate,
+            @Lazy HomeServiceAssignVisitService assignVisitService,
+            HomeServiceCatalog homeServiceCatalog,
+            HomeServiceOtpService homeServiceOtpService,
+            ServiceTechnicianClient technicianClient) {
+        this.orderRepository = orderRepository;
+        this.daySeqRepository = daySeqRepository;
+        this.townClient = townClient;
+        this.addressClient = addressClient;
+        this.paymentClient = paymentClient;
+        this.notificationClient = notificationClient;
+        this.transactionTemplate = transactionTemplate;
+        this.assignVisitService = assignVisitService;
+        this.homeServiceCatalog = homeServiceCatalog;
+        this.homeServiceOtpService = homeServiceOtpService;
+        this.technicianClient = technicianClient;
+    }
+
+    @Transactional(readOnly = true)
+    public List<HomeServiceCatalog.CategoryCard> catalog(UUID townId) {
+        requireTownEnabled(townId);
+        return homeServiceCatalog.buyerCategories(townId);
+    }
+
+    public HomeServiceOrderResponse place(UUID buyerId, String buyerPhone, PlaceHomeServiceOrderRequest request) {
+        TownClient.HomeServicesSettings settings = townClient.getHomeServicesSettings(request.getTownId());
+        if (!settings.enabled()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Home services are not available in this town");
+        }
+        HomeServicePaymentMethod paymentMethod = parsePayment(request.getPaymentMethod());
+        if (paymentMethod == HomeServicePaymentMethod.COD) {
+            if (!settings.codEnabled()) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "COD is not available for home services in this town");
+            }
+        } else if (!settings.upiEnabled()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Online payment is not available for home services in this town");
+        }
+
+        HomeServiceCatalog.BookingPrice priced = homeServiceCatalog.priceBooking(
+                request.getTownId(), request.getSubJobCode(), request.getOptionCodes());
+        HomeServiceCatalog.SubJob job = priced.job();
+        request.setQuestionnaireJson(priced.questionnaireJson());
+        if (request.getSlotStart() == null || request.getSlotEnd() == null
+                || !request.getSlotEnd().isAfter(request.getSlotStart())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Choose a valid visit slot");
+        }
+        Instant now = Instant.now();
+        if (!request.getSlotEnd().isAfter(now)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "That visit window has ended — pick a future time");
+        }
+
+        Map<String, Object> address = addressClient.getAddressSnapshot(
+                request.getAddressId(), buyerId, request.getTownId());
+        String contactPhone = IndianMobilePhones.firstTenDigit(
+                request.getContactPhone(),
+                String.valueOf(address.get("recipientPhone")),
+                buyerPhone);
+
+        BigDecimal visitOrFixed = money(priced.visitOrFixed());
+        BigDecimal platformFee = money(settings.platformFeeFlat());
+        boolean instaAssist = "INSTA_ASSIST".equalsIgnoreCase(job.categoryCode())
+                || "INSTA_ASSIST".equalsIgnoreCase(job.skillCode());
+        BigDecimal buyerCommissionPercent = instaAssist
+                ? money(settings.instaAssistBuyerCommissionPercent())
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal buyerCommissionAmount = visitOrFixed
+                .multiply(buyerCommissionPercent)
+                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal labourCommissionPercent = instaAssist
+                ? money(settings.instaAssistLabourCommissionPercent())
+                : money(settings.labourCommissionPercent());
+        BigDecimal codFee = paymentMethod == HomeServicePaymentMethod.COD
+                ? money(settings.codSurchargeAmount())
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = visitOrFixed.add(platformFee).add(buyerCommissionAmount).add(codFee)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        HomeServiceOrder order = transactionTemplate.execute(status -> persistPlaced(
+                buyerId, request, paymentMethod, job, address, contactPhone,
+                visitOrFixed, platformFee, buyerCommissionPercent, buyerCommissionAmount,
+                labourCommissionPercent, codFee, settings.freeCancelBeforeTravel(), priced.priceSource()));
+        if (order == null) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not save booking");
+        }
+
+        HomeServiceOrderResponse response = toResponse(order, false);
+        if (paymentMethod == HomeServicePaymentMethod.COD) {
+            assignVisitService.startSearch(order.getId());
+            HomeServiceOrder latest = orderRepository.findById(order.getId()).orElse(order);
+            notifyBuyer(latest);
+            return toResponse(latest, false);
+        }
+
+        String payPhone = IndianMobilePhones.firstTenDigit(contactPhone, buyerPhone);
+        if (payPhone == null) {
+            abandonUnpaid(order.getId(), buyerId);
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A 10-digit mobile number is required for UPI");
+        }
+        try {
+            PaymentInfoResponse payment = paymentClient.initiatePayment(
+                    buyerId,
+                    order.getId(),
+                    order.getTownId(),
+                    gateway(request.getPaymentGateway()),
+                    order.getId() + "-hs-pay",
+                    payPhone,
+                    total,
+                    order.getOrderNumber(),
+                    "PAYMENT_PENDING",
+                    "ONLINE");
+            response.setPayment(payment);
+            return response;
+        } catch (RuntimeException ex) {
+            abandonUnpaid(order.getId(), buyerId);
+            throw ex;
+        }
+    }
+
+    @Transactional
+    public void markOnlinePaid(UUID orderId, UUID buyerId, BigDecimal amount) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT
+                && order.getStatus() != HomeServiceOrderStatus.BALANCE_DUE) {
+            return;
+        }
+        BigDecimal expected = order.buyerPayableSnapshot();
+        if (amount != null && amount.compareTo(expected) < 0) {
+            order.setPaymentStatus(HomeServicePaymentStatus.PARTIALLY_PAID);
+            order.setAmountCollected(money(amount));
+            order.setUpdatedBy(buyerId);
+            orderRepository.save(order);
+            return;
+        }
+        order.setPaymentStatus(HomeServicePaymentStatus.PAID);
+        order.setAmountCollected(expected);
+        HomeServiceOrderStatus next = HomeServiceOrderWorkflow.afterPaymentSuccess(order.getStatus());
+        order.setStatus(next);
+        order.setUpdatedBy(buyerId);
+        orderRepository.save(order);
+        if (next == HomeServiceOrderStatus.SEARCHING) {
+            assignVisitService.startSearch(order.getId());
+        }
+        notifyBuyer(order);
+    }
+
+    @Transactional
+    public void markOnlineFailed(UUID orderId, UUID buyerId) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT) {
+            return;
+        }
+        order.setPaymentStatus(HomeServicePaymentStatus.FAILED);
+        order.setUpdatedBy(buyerId);
+        orderRepository.save(order);
+        notificationClient.notifyPaymentFailed(
+                order.getTownId(),
+                order.getId(),
+                order.getBuyerId(),
+                order.getContactPhone(),
+                order.getOrderNumber());
+    }
+
+    @Transactional
+    public PaymentInfoResponse retryBookingPayment(UUID buyerId, UUID orderId, String idempotencyKey, String gateway) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT
+                && order.getStatus() != HomeServiceOrderStatus.BALANCE_DUE) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "This booking is not waiting for payment");
+        }
+        String key = idempotencyKey == null || idempotencyKey.isBlank()
+                ? order.getId() + "-hs-retry"
+                : idempotencyKey;
+        String payPhone = IndianMobilePhones.firstTenDigit(order.getContactPhone());
+        if (payPhone == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A 10-digit mobile number is required for UPI");
+        }
+        return paymentClient.initiatePayment(
+                buyerId,
+                order.getId(),
+                order.getTownId(),
+                gateway(gateway),
+                key,
+                payPhone,
+                order.buyerPayableSnapshot(),
+                order.getOrderNumber(),
+                "PAYMENT_PENDING",
+                "ONLINE");
+    }
+
+    @Transactional
+    public HomeServiceOrderResponse syncBookingPayment(UUID buyerId, UUID orderId) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT
+                && order.getStatus() != HomeServiceOrderStatus.BALANCE_DUE) {
+            return toResponse(order, false);
+        }
+        paymentClient.reconcileOrderFromGateway(buyerId, orderId);
+        BigDecimal captured = paymentClient.sumSuccessfulPaymentsForOrder(orderId);
+        BigDecimal expected = order.buyerPayableSnapshot();
+        if (captured == null || captured.compareTo(expected) < 0) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "Payment not completed yet. Pay the booking amount, or try again in a moment if you just paid.");
+        }
+        markOnlinePaid(orderId, buyerId, captured);
+        return toResponse(orderRepository.findByIdAndBuyerId(orderId, buyerId).orElseThrow(), false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<HomeServiceOrderResponse> buyerOrders(UUID buyerId, UUID townId) {
+        return orderRepository.findByBuyerIdAndTownIdOrderByPlacedAtDesc(buyerId, townId).stream()
+                .map(order -> toResponse(order, false))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public HomeServiceOrderResponse buyerOrder(UUID buyerId, UUID orderId) {
+        return toResponse(orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found")), false);
+    }
+
+    @Transactional(readOnly = true)
+    public HomeServiceOrderResponse orderView(UUID orderId) {
+        return toResponse(orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found")), true);
+    }
+
+    /** Invite card: work, slot, area, and net pay. Full address and phone stay hidden until accept. */
+    @Transactional(readOnly = true)
+    public HomeServiceOrderResponse technicianInviteView(UUID orderId, Instant inviteExpiresAt) {
+        HomeServiceOrderResponse view = orderView(orderId);
+        view.setAddressText(null);
+        view.setContactName(null);
+        view.setContactPhone(null);
+        view.setInviteExpiresAt(inviteExpiresAt);
+        return view;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<OrderInternalSnapshotResponse> paymentOrderSnapshot(UUID orderId, UUID buyerId) {
+        return orderRepository.findByIdAndBuyerId(orderId, buyerId).map(order -> OrderInternalSnapshotResponse.builder()
+                .orderId(order.getId())
+                .buyerId(order.getBuyerId())
+                .townId(order.getTownId())
+                .orderNumber(order.getOrderNumber())
+                .status(order.getStatus() == HomeServiceOrderStatus.AWAITING_PAYMENT
+                        || order.getStatus() == HomeServiceOrderStatus.BALANCE_DUE
+                        ? OrderStatus.PAYMENT_PENDING
+                        : OrderStatus.PLACED)
+                .paymentStatus(mapPaymentStatus(order.getPaymentStatus()))
+                .paymentMethod(order.getPaymentMethod() == HomeServicePaymentMethod.COD
+                        ? PaymentMethod.COD
+                        : PaymentMethod.ONLINE)
+                .totalAmount(order.buyerPayableSnapshot())
+                .buyerPhone(order.getContactPhone())
+                .build());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<OrderInternalSnapshotResponse> internalLookupSnapshot(UUID orderId) {
+        return orderRepository.findById(orderId).map(this::internalSnapshot);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<OrderInternalSnapshotResponse> internalLookupSnapshotByNumber(String orderNumber) {
+        if (orderNumber == null || orderNumber.isBlank()) {
+            return Optional.empty();
+        }
+        return orderRepository.findByOrderNumber(orderNumber.trim()).map(this::internalSnapshot);
+    }
+
+    private OrderInternalSnapshotResponse internalSnapshot(HomeServiceOrder order) {
+        return OrderInternalSnapshotResponse.builder()
+                .orderId(order.getId())
+                .buyerId(order.getBuyerId())
+                .townId(order.getTownId())
+                .orderNumber(order.getOrderNumber())
+                .status(order.getStatus() == HomeServiceOrderStatus.AWAITING_PAYMENT
+                        || order.getStatus() == HomeServiceOrderStatus.BALANCE_DUE
+                        ? OrderStatus.PAYMENT_PENDING
+                        : OrderStatus.PLACED)
+                .paymentStatus(mapPaymentStatus(order.getPaymentStatus()))
+                .paymentMethod(order.getPaymentMethod() == HomeServicePaymentMethod.COD
+                        ? PaymentMethod.COD
+                        : PaymentMethod.ONLINE)
+                .totalAmount(order.buyerPayableSnapshot())
+                .buyerPhone(order.getContactPhone())
+                .build();
+    }
+
+    private HomeServiceOrder persistPlaced(
+            UUID buyerId,
+            PlaceHomeServiceOrderRequest request,
+            HomeServicePaymentMethod paymentMethod,
+            HomeServiceCatalog.SubJob job,
+            Map<String, Object> address,
+            String contactPhone,
+            BigDecimal visitOrFixed,
+            BigDecimal platformFee,
+            BigDecimal buyerCommissionPercent,
+            BigDecimal buyerCommissionAmount,
+            BigDecimal labourCommissionPercent,
+            BigDecimal codFee,
+            boolean freeCancelBeforeTravel,
+            String priceSource) {
+        Instant now = Instant.now();
+        HomeServiceOrderStatus status = paymentMethod == HomeServicePaymentMethod.ONLINE
+                ? HomeServiceOrderStatus.AWAITING_PAYMENT
+                : HomeServiceOrderStatus.SEARCHING;
+        HomeServicePaymentStatus paymentStatus = paymentMethod == HomeServicePaymentMethod.COD
+                ? HomeServicePaymentStatus.COD_PENDING
+                : HomeServicePaymentStatus.PENDING;
+
+        HomeServiceOrder order = HomeServiceOrder.builder()
+                .orderNumber(nextNumber(LocalDate.now(IST)))
+                .townId(request.getTownId())
+                .buyerId(buyerId)
+                .categoryCode(job.categoryCode())
+                .subJobCode(job.code())
+                .subJobName(job.name())
+                .pricingKind(job.pricingKind())
+                .skillCode(job.skillCode())
+                .status(status)
+                .paymentMethod(paymentMethod)
+                .paymentStatus(paymentStatus)
+                .visitOrFixedAmount(visitOrFixed)
+                .labourAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .partsAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .platformFeeAmount(platformFee)
+                .buyerCommissionPercent(buyerCommissionPercent)
+                .buyerCommissionAmount(buyerCommissionAmount)
+                .labourCommissionPercent(labourCommissionPercent)
+                .codFee(codFee)
+                .amountCollected(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .priceSource(priceSource == null || priceSource.isBlank() ? "APP_DEFAULT" : priceSource)
+                .addressId(request.getAddressId())
+                .addressText(formatAddress(address))
+                .contactName(stringOrNull(address.get("recipientName")))
+                .contactPhone(contactPhone)
+                .slotStart(request.getSlotStart())
+                .slotEnd(request.getSlotEnd())
+                .questionnaireJson(blankToNull(request.getQuestionnaireJson()))
+                .bookedVia(HomeServiceBookedVia.BUYER_APP)
+                .freeCancelBeforeTravel(freeCancelBeforeTravel)
+                .placedAt(now)
+                .build();
+        order.setCreatedBy(buyerId);
+        order.setUpdatedBy(buyerId);
+        return orderRepository.save(order);
+    }
+
+    private void abandonUnpaid(UUID orderId, UUID buyerId) {
+        transactionTemplate.executeWithoutResult(status -> {
+            HomeServiceOrder order = orderRepository.findById(orderId).orElse(null);
+            if (order == null || order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT) {
+                return;
+            }
+            order.setStatus(HomeServiceOrderStatus.CANCELLED);
+            order.setCancelledAt(Instant.now());
+            order.setCancelReason("Online payment did not start");
+            order.setUpdatedBy(buyerId);
+            orderRepository.save(order);
+        });
+    }
+
+    private void requireTownEnabled(UUID townId) {
+        if (!townClient.getHomeServicesSettings(townId).enabled()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Home services are not available in this town");
+        }
+    }
+
+    private HomeServiceOrderResponse toResponse(HomeServiceOrder order, boolean technicianView) {
+        HomeServiceOtp startOtp = homeServiceOtpService.openOtp(order.getId(), HomeServiceOtpPurpose.START);
+        HomeServiceOtp completeOtp = homeServiceOtpService.openOtp(order.getId(), HomeServiceOtpPurpose.COMPLETE);
+        return HomeServiceOrderResponse.builder()
+                .id(order.getId())
+                .orderNumber(order.getOrderNumber())
+                .townId(order.getTownId())
+                .categoryCode(order.getCategoryCode())
+                .categoryName(categoryName(order.getCategoryCode()))
+                .subJobCode(order.getSubJobCode())
+                .subJobName(order.getSubJobName())
+                .pricingKind(order.getPricingKind().name())
+                .skillCode(order.getSkillCode())
+                .durationMinutes(durationMinutes(order))
+                .workItems(workItems(order))
+                .status(order.getStatus().name())
+                .statusLabel(order.getStatus().label())
+                .paymentMethod(order.getPaymentMethod().name())
+                .paymentStatus(order.getPaymentStatus().name())
+                .visitOrFixedAmount(money(order.getVisitOrFixedAmount()))
+                .labourAmount(money(order.getLabourAmount()))
+                .partsAmount(money(order.getPartsAmount()))
+                .platformFeeAmount(money(order.getPlatformFeeAmount()))
+                .buyerCommissionPercent(money(order.getBuyerCommissionPercent()))
+                .buyerCommissionAmount(money(order.getBuyerCommissionAmount()))
+                .codFee(money(order.getCodFee()))
+                .amountCollected(money(order.getAmountCollected()))
+                .buyerPayable(order.buyerPayableSnapshot())
+                .labourCommissionPercent(money(order.getLabourCommissionPercent()))
+                .labourCommissionAmount(HomeServiceSettlementMoney.commissionAmount(order))
+                .technicianLabourNet(HomeServiceSettlementMoney.technicianLabourNet(order))
+                .addressText(order.getAddressText())
+                .areaText(areaText(order.getAddressText()))
+                .contactName(order.getContactName())
+                .contactPhone(order.getContactPhone())
+                .slotStart(order.getSlotStart())
+                .slotEnd(order.getSlotEnd())
+                .technicianUserId(order.getTechnicianUserId())
+                .technicianDisplayName(order.getTechnicianDisplayName())
+                .technicianPhone(resolveTechnicianPhone(order))
+                .freeCancelBeforeTravel(order.isFreeCancelBeforeTravel())
+                .placedAt(order.getPlacedAt())
+                .assignedAt(order.getAssignedAt())
+                .enRouteAt(order.getEnRouteAt())
+                .startedAt(order.getStartedAt())
+                .completedAt(order.getCompletedAt())
+                .cancelledAt(order.getCancelledAt())
+                .cancelReason(order.getCancelReason())
+                .startOtpRequested(startOtp != null)
+                .completeOtpRequested(completeOtp != null)
+                .startOtpRequestedAt(startOtp == null ? null : startOtp.getCreatedAt())
+                .completeOtpRequestedAt(completeOtp == null ? null : completeOtp.getCreatedAt())
+                .helperStartOtp(technicianView && startOtp != null ? startOtp.getOtpCode() : null)
+                .helperCompleteOtp(technicianView && completeOtp != null ? completeOtp.getOtpCode() : null)
+                .timeline(buildTimeline(order))
+                .build();
+    }
+
+    private String resolveTechnicianPhone(HomeServiceOrder order) {
+        String stored = order.getTechnicianPhone();
+        if (stored != null && !stored.isBlank()) {
+            return stored.trim();
+        }
+        UUID technicianUserId = order.getTechnicianUserId();
+        if (technicianUserId == null) {
+            return null;
+        }
+        ServiceTechnicianClient.TechnicianCard tech = technicianClient.byUserId(technicianUserId);
+        if (tech == null || tech.phone() == null || tech.phone().isBlank()) {
+            return null;
+        }
+        return tech.phone().trim();
+    }
+
+    private List<HomeServiceOrderResponse.TimelineItem> buildTimeline(HomeServiceOrder order) {
+        List<HomeServiceOrderResponse.TimelineItem> items = new ArrayList<>();
+        addTimeline(items, "PLACED", "Booked", order.getPlacedAt());
+        addTimeline(items, "ASSIGNED", "Helper assigned", order.getAssignedAt());
+        addTimeline(items, "EN_ROUTE", "On the way", order.getEnRouteAt());
+        addTimeline(items, "STARTED", "Work started", order.getStartedAt());
+        addTimeline(items, "COMPLETED", "Completed", order.getCompletedAt());
+        if (order.getStatus() == HomeServiceOrderStatus.CANCELLED) {
+            addTimeline(items, "CANCELLED", "Cancelled", order.getCancelledAt());
+        }
+        return items;
+    }
+
+    private static void addTimeline(
+            List<HomeServiceOrderResponse.TimelineItem> items,
+            String code,
+            String label,
+            Instant at) {
+        if (at == null) {
+            return;
+        }
+        items.add(HomeServiceOrderResponse.TimelineItem.builder()
+                .code(code)
+                .label(label)
+                .at(at)
+                .build());
+    }
+
+    /**
+     * Full UPI refund when a captured payment exists. Unpaid / COD cancels collect nothing.
+     * Home-service refunds go back to the original payment, not the shop wallet.
+     */
+    public BigDecimal refundCapturedOnlinePayment(HomeServiceOrder order, String reason) {
+        if (order.getPaymentMethod() != HomeServicePaymentMethod.ONLINE) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (order.getPaymentStatus() == HomeServicePaymentStatus.REFUNDED) {
+            return money(order.getAmountCollected());
+        }
+        BigDecimal captured = paymentClient.sumSuccessfulPaymentsForOrder(order.getId());
+        if (captured == null) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not check the online payment. Try again in a moment.");
+        }
+        if (captured.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal refunded;
+        try {
+            refunded = paymentClient.refundSuccessfulPaymentIfAny(
+                    order.getId(),
+                    order.getBuyerId(),
+                    reason == null || reason.isBlank() ? "Home service booking cancelled" : reason.trim());
+        } catch (RuntimeException ex) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not refund the online payment. Try again in a moment.");
+        }
+        if (refunded == null || refunded.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not refund the online payment. Try again in a moment.");
+        }
+        order.setPaymentStatus(HomeServicePaymentStatus.REFUNDED);
+        if (order.getAmountCollected() == null || order.getAmountCollected().compareTo(BigDecimal.ZERO) <= 0) {
+            order.setAmountCollected(money(refunded));
+        }
+        return money(refunded);
+    }
+
+    private String nextNumber(LocalDate day) {
+        HomeServiceDaySeq seq = daySeqRepository.lockDay(day).orElseGet(() -> {
+            HomeServiceDaySeq created = new HomeServiceDaySeq();
+            created.setDay(day);
+            created.setNextVal(1);
+            return daySeqRepository.save(created);
+        });
+        int n = seq.getNextVal();
+        seq.setNextVal(n + 1);
+        daySeqRepository.save(seq);
+        String ddMMyy = String.format("%02d%02d%02d", day.getDayOfMonth(), day.getMonthValue(), day.getYear() % 100);
+        return "HS" + ddMMyy + String.format("%04d", n);
+    }
+
+    private static HomeServicePaymentMethod parsePayment(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Payment method is required");
+        }
+        String normalized = raw.trim().toUpperCase();
+        if ("UPI".equals(normalized) || "ONLINE".equals(normalized)) {
+            return HomeServicePaymentMethod.ONLINE;
+        }
+        if ("COD".equals(normalized)) {
+            return HomeServicePaymentMethod.COD;
+        }
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Payment method must be UPI or COD");
+    }
+
+    private static PaymentStatus mapPaymentStatus(HomeServicePaymentStatus status) {
+        return switch (status) {
+            case PAID, COD_COLLECTED -> PaymentStatus.PAID;
+            case FAILED -> PaymentStatus.FAILED;
+            case REFUNDED -> PaymentStatus.REFUNDED;
+            default -> PaymentStatus.PENDING;
+        };
+    }
+
+    private static String gateway(String raw) {
+        return raw == null || raw.isBlank() ? "RAZORPAY" : raw.trim().toUpperCase();
+    }
+
+    private static BigDecimal money(BigDecimal value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String formatAddress(Map<String, Object> address) {
+        StringJoiner joiner = new StringJoiner(" ");
+        for (String key : List.of("line1", "line2")) {
+            String part = stringOrEmpty(address.get(key));
+            if (!part.isEmpty()) {
+                joiner.add(part);
+            }
+        }
+        String landmark = stringOrEmpty(address.get("landmark"));
+        if (!landmark.isEmpty()) {
+            joiner.add("Near " + landmark);
+        }
+        String pincode = stringOrEmpty(address.get("pincode"));
+        if (!pincode.isEmpty()) {
+            joiner.add(pincode);
+        }
+        String text = joiner.toString().trim();
+        if (text.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Address is incomplete");
+        }
+        return text.length() > 500 ? text.substring(0, 500) : text;
+    }
+
+    private static String stringOrEmpty(Object raw) {
+        if (raw == null) {
+            return "";
+        }
+        String value = String.valueOf(raw).trim();
+        return "null".equalsIgnoreCase(value) ? "" : value;
+    }
+
+    private static String stringOrNull(Object raw) {
+        String value = stringOrEmpty(raw);
+        return value.isEmpty() ? null : value;
+    }
+
+    private static String blankToNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
+    }
+
+    private void notifyBuyer(HomeServiceOrder order) {
+        notificationClient.notifyHomeServiceStatus(
+                order.getTownId(),
+                order.getId(),
+                order.getBuyerId(),
+                order.getContactPhone(),
+                order.getOrderNumber(),
+                order.getStatus().label(),
+                order.getSubJobName());
+    }
+
+    private static String categoryName(String code) {
+        if (code == null || code.isBlank()) {
+            return "Home service";
+        }
+        return switch (code.trim().toUpperCase(Locale.ROOT)) {
+            case "INSTA_ASSIST" -> "InstaAssist";
+            case "AC" -> "AC";
+            case "REFRIGERATOR" -> "Refrigerator";
+            case "WASHING_MACHINE" -> "Washing machine";
+            case "TV" -> "TV";
+            default -> code.trim();
+        };
+    }
+
+    private Integer durationMinutes(HomeServiceOrder order) {
+        Integer catalogMinutes = homeServiceCatalog.resolved(order.getTownId())
+                .find(order.getSubJobCode())
+                .map(HomeServiceCatalog.SubJob::durationMinutes)
+                .filter(minutes -> minutes > 0)
+                .orElse(null);
+        if (catalogMinutes != null) {
+            return catalogMinutes;
+        }
+        if (order.getSlotStart() == null || order.getSlotEnd() == null) {
+            return null;
+        }
+        long minutes = Duration.between(order.getSlotStart(), order.getSlotEnd()).toMinutes();
+        return minutes > 0 ? (int) minutes : null;
+    }
+
+    private static List<String> workItems(HomeServiceOrder order) {
+        List<String> items = new ArrayList<>();
+        String json = order.getQuestionnaireJson();
+        if (json == null || json.isBlank()) {
+            return items;
+        }
+        try {
+            JsonNode options = JSON.readTree(json).path("options");
+            if (options.isArray()) {
+                for (JsonNode option : options) {
+                    String name = option.path("name").asText("").trim();
+                    if (!name.isEmpty()) {
+                        items.add(name);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            /* keep the job card usable even if an old snapshot is malformed */
+        }
+        return items;
+    }
+
+    static String areaText(String addressText) {
+        if (addressText == null || addressText.isBlank()) {
+            return "Town area";
+        }
+        String text = addressText.trim();
+        Matcher pin = PINCODE.matcher(text);
+        String pincode = pin.find() ? pin.group(1) : "";
+        Matcher landmark = LANDMARK.matcher(text);
+        String near = landmark.find() ? landmark.group(1).trim() : "";
+        if (near.regionMatches(true, 0, "Near ", 0, 5)) {
+            near = near.substring(5).trim();
+        }
+        if (!near.isEmpty() && !pincode.isEmpty()) {
+            return "Near " + near + " · " + pincode;
+        }
+        if (!near.isEmpty()) {
+            return "Near " + near;
+        }
+        if (!pincode.isEmpty()) {
+            return "Pincode " + pincode;
+        }
+        return "Town area";
+    }
+}

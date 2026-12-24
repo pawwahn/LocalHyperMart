@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ThemePicker } from '@hlm-theme';
+import { displayAccountPhone } from '../../../../../shared/auth/sessionHandoff';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useShop } from '../hooks/useShop';
@@ -13,6 +14,8 @@ export function MorePage() {
   const { unreadCount } = useBuyerAlerts();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  const signOutPhone = displayAccountPhone(session?.phone);
+  const signOutLabel = signOutPhone ? `Sign out (${signOutPhone})` : 'Sign out';
 
   const rows = useMemo(() => {
     const links = [
@@ -69,7 +72,7 @@ export function MorePage() {
               navigate('/shop');
             }}
           >
-            Sign out
+            {signOutLabel}
           </button>
         ) : (
           <Link to="/login" style={styles.login}>

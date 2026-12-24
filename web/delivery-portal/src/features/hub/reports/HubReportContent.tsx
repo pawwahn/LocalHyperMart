@@ -281,8 +281,8 @@ function HubAccountBody({ data, isMobile }: { data: HubAccountSummary; isMobile:
     <section>
       <h2 style={styles.h2}>Hub account ({data.from} → {data.to})</h2>
       <div style={styles.stats}>
-        <Stat label="Commission earned" value={data.commissionEarned} help="₹ in range" money />
-        <Stat label="Commission paid" value={payoutsReceivedTotal(data)} help="₹ received" money />
+        <Stat label="Commission earned" value={data.commissionEarned} help="Trips in range, delivery-day rate or bill amount" money />
+        <Stat label="Commission paid" value={payoutsReceivedTotal(data)} help="₹ received in range" money />
         <Stat label="Commission due" value={data.commissionDue} help="₹ unpaid" money tone="info" />
         <Stat label="Delivered (range)" value={data.deliveredOrdersInRange} help="Orders" />
         <Stat label="COD owed to company" value={data.codOwedToCompany} help="All-time balance" money />

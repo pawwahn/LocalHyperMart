@@ -105,6 +105,12 @@ class PublicRouteMatcherTest {
     }
 
     @Test
+    void technicianApply_isPublic() {
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/service-technicians/apply")).isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.GET, "/api/v1/service-technicians/me")).isFalse();
+    }
+
+    @Test
     void hireDriverMe_requiresAuth() {
         assertThat(PublicRouteMatcher.isPublic(HttpMethod.GET, "/api/v1/hire-drivers/me")).isFalse();
         assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/hire-drivers/me/subscription/purchase")).isFalse();

@@ -18,12 +18,16 @@ public interface MasterItemRepository extends JpaRepository<MasterItem, UUID> {
     @Query("""
             SELECT m FROM MasterItem m
             WHERE m.status = :status
-              AND (:#{#categoryId == null} = true OR m.category.id = :categoryId)
+              AND (:#{#categoryId == null} = true
+                   OR m.category.id = :categoryId
+                   OR m.category.parent.id = :categoryId)
               AND (:#{#unitId == null} = true OR m.unit.id = :unitId)
               AND (:gstPercent IS NULL OR m.gstPercent = :gstPercent)
               AND (:#{#q == null || #q.isBlank()} = true OR LOWER(m.name) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(COALESCE(m.searchNames, '')) LIKE LOWER(CONCAT('%', :q, '%'))
-                   OR COALESCE(m.barcode, '') LIKE CONCAT('%', :q, '%'))
+                   OR COALESCE(m.barcode, '') LIKE CONCAT('%', :q, '%')
+                   OR LOWER(COALESCE(m.productCode, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                   OR LOWER(CAST(m.id AS string)) LIKE LOWER(CONCAT('%', :q, '%')))
               AND (
                 :hasImages IS NULL
                 OR (

@@ -249,13 +249,21 @@ export function ShopPage({ browseOnly = false }: Props) {
   const selected = categories.find((c) => c.id === categoryId) ?? null;
   const inCategory = Boolean(categoryId);
   const showFeed = inCategory || searching;
-  const categoryTitle = selected?.name || categoryName || 'Category';
+  const categoryTitle = selected?.parentName
+    ? `${selected.parentName} › ${selected.name}`
+    : selected?.name || categoryName || 'Category';
+  const subCategories = useMemo(() => {
+    if (!selected || selected.parentId) return [];
+    return categories
+      .filter((c) => c.parentId === selected.id)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  }, [categories, selected]);
 
   const aisles = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const list = needle
       ? categories.filter((c) => c.name.toLowerCase().includes(needle))
-      : categories;
+      : categories.filter((c) => !c.parentId);
     return groupCategoriesIntoAisles(list);
   }, [categories, query]);
 
@@ -550,6 +558,17 @@ export function ShopPage({ browseOnly = false }: Props) {
     setOffersOnly(false);
     setCatalogLoading(false);
     setProducts([]);
+  }
+
+  function goBackFromCategory() {
+    if (selected?.parentId) {
+      const parent = categories.find((c) => c.id === selected.parentId);
+      if (parent) {
+        openCategory(parent);
+        return;
+      }
+    }
+    goHome();
   }
 
   useEffect(() => {
@@ -884,7 +903,7 @@ export function ShopPage({ browseOnly = false }: Props) {
         <>
           <div style={styles.sectionHead}>
             {inCategory ? (
-              <button type="button" style={styles.back} onClick={goHome}>
+              <button type="button" style={styles.back} onClick={goBackFromCategory}>
                 ← {categoryTitle}
               </button>
             ) : (
@@ -916,6 +935,19 @@ export function ShopPage({ browseOnly = false }: Props) {
           </div>
 
           {inCategory ? <AdSlot slot="home_hero" variant="strip" /> : null}
+
+          {inCategory && subCategories.length > 0 ? (
+            <div className="hlm-shop-home-directory hlm-shop-home-directory--full" aria-label="Sub-categories">
+              {subCategories.map((cat) => (
+                <CategoryTile
+                  key={cat.id}
+                  label={cat.name}
+                  imageUrl={cat.imageUrl}
+                  onClick={() => openCategory(cat)}
+                />
+              ))}
+            </div>
+          ) : null}
 
           {catalogLoading && products.length === 0 ? (
             <LoadingBlock label="Loading items…" />

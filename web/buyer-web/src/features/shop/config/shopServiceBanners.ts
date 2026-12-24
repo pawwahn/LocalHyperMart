@@ -1,5 +1,5 @@
 export type ShopServiceBanner = {
-  id: 'grocery' | 'glam' | 'laundry' | 'diagnostics' | 'food' | 'driver-hire';
+  id: 'grocery' | 'glam' | 'laundry' | 'diagnostics' | 'food' | 'driver-hire' | 'home-services';
   to: string;
   title: string;
   hint: string;
@@ -13,6 +13,7 @@ export function buildShopServiceBanners(opts: {
   beautyEnabled: boolean;
   laundryEnabled: boolean;
   diagnosticsEnabled?: boolean;
+  homeServicesEnabled?: boolean;
   foodDeliveryEnabled?: boolean;
   driverHireEnabled?: boolean;
 }): ShopServiceBanner[] {
@@ -48,6 +49,17 @@ export function buildShopServiceBanners(opts: {
       cta: 'Book',
       ariaLabel: 'Book diagnostics home collection',
       accent: '#0D9488',
+    });
+  }
+  if (opts.homeServicesEnabled) {
+    banners.push({
+      id: 'home-services',
+      to: '/services',
+      title: 'Home services',
+      hint: 'AC, fridge, WM, TV & InstaAssist at home',
+      cta: 'Book',
+      ariaLabel: 'Book home services',
+      accent: '#B45309',
     });
   }
   if (opts.foodDeliveryEnabled) {

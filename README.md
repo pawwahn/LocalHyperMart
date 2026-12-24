@@ -7,6 +7,9 @@ Town-based hyperlocal marketplace for Tier-2/3 India. Monorepo with Java 21 micr
 | Doc | Description |
 |---|---|
 | [docs/01_PRD.md](docs/01_PRD.md) | Product requirements |
+| [docs/HOME_SERVICES_PRODUCT_RULES.md](docs/HOME_SERVICES_PRODUCT_RULES.md) | Home services: town toggles, app/town prices, rupee audit |
+| [docs/HOME_SERVICES_PRD_v1.0_LOCKED.md](docs/HOME_SERVICES_PRD_v1.0_LOCKED.md) | Home services PRD v1.3 — town live-job lock |
+| [docs/HOME_SERVICES_IMPLEMENTATION_PLAN.md](docs/HOME_SERVICES_IMPLEMENTATION_PLAN.md) | Home services phased build plan |
 | [docs/02_SYSTEM_DESIGN.md](docs/02_SYSTEM_DESIGN.md) | Architecture & flows |
 | [docs/04_DATABASE_SCHEMA_AND_ERD.md](docs/04_DATABASE_SCHEMA_AND_ERD.md) | Database schema |
 | [docs/05_API_CONTRACTS.md](docs/05_API_CONTRACTS.md) | REST API contracts |

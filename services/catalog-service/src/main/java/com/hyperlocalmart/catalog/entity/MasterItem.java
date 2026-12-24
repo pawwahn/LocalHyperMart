@@ -26,6 +26,10 @@ public class MasterItem extends BaseAuditEntity {
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 
+    /** Short shared ID shown on admin and vendor screens, e.g. P-100000001. */
+    @Column(name = "product_code", nullable = false, unique = true, length = 12)
+    private String productCode;
+
     @Column(nullable = false)
     private String name;
 

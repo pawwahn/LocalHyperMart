@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { TechnicianShell } from '../layout/TechnicianShell';
+import { useAuth } from '@/shared/auth/AuthContext';
+import { Banner, Button, Card } from '@/shared/ui';
+import { useTechnicianInviteAlert } from '../context/TechnicianInviteAlertContext';
+import { TechnicianJobBrief } from '../components/TechnicianJobBrief';
+import {
+  acceptTechInvite,
+  completeTechJob,
+  declineTechInvite,
+  enRouteTechJob,
+  fetchTechInvites,
+  fetchTechJobs,
+  fetchTechnicianMe,
+  payIfAccept,
+  setTechnicianOnline,
+  startTechJob,
+  type HomeServiceJob,
+  type TechnicianProfile,
+} from '../api/technicianApi';
+
+export function TechnicianHomePage() {
+  const { session } = useAuth();
+  const { inviteAlertVersion } = useTechnicianInviteAlert();
+  const token = session?.accessToken ?? '';
+  const [me, setMe] = useState<TechnicianProfile | null>(null);
+  const [invites, setInvites] = useState<HomeServiceJob[]>([]);
+  const [jobs, setJobs] = useState<HomeServiceJob[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'invites' | 'jobs'>('invites');
+
+  const reload = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [profile, inv, work] = await Promise.all([
+        fetchTechnicianMe(token),
+        fetchTechInvites(token).catch(() => [] as HomeServiceJob[]),
+        fetchTechJobs(token).catch(() => [] as HomeServiceJob[]),
+      ]);
+      setMe(profile);
+      setInvites(inv);
+      setJobs(work);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load technician desk');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload, inviteAlertVersion]);
+
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setInterval(() => void reload(), 12_000);
+    return () => window.clearInterval(timer);
+  }, [token, reload]);
+
+  const approved = me?.approvalStatus === 'APPROVED';
+
+  async function toggleOnline() {
+    if (!token || !me || !approved) return;
+    setBusyId('online');
+    setError(null);
+    try {
+      const next = await setTechnicianOnline(token, !me.onlineStatus);
+      setMe(next);
+      setNotice(next.onlineStatus ? 'You are online for job invites.' : 'You are offline.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change online status');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function accept(job: HomeServiceJob) {
+    if (!token) return;
+    setBusyId(job.id);
+    setError(null);
+    try {
+      await acceptTechInvite(token, job.id);
+      setNotice(`Accepted ${job.subJobName}. You get ${payIfAccept(job)} after commission.`);
+      setTab('jobs');
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not accept');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function decline(job: HomeServiceJob) {
+    if (!token) return;
+    setBusyId(job.id);
+    setError(null);
+    try {
+      await declineTechInvite(token, job.id);
+      setNotice(`Declined ${job.orderNumber}. Other helpers in town will be notified.`);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not decline');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <TechnicianShell
+      title="Technician desk"
+      subtitle={me?.displayName ?? 'Home services'}
+      onRefresh={() => void reload()}
+    >
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+      {notice ? <Banner tone="success">{notice}</Banner> : null}
+
+      {me && me.approvalStatus !== 'APPROVED' ? (
+        <Banner tone={me.approvalStatus === 'REJECTED' ? 'danger' : 'warning'}>
+          {me.approvalStatus === 'REJECTED'
+            ? `Rejected${me.rejectionReason ? `: ${me.rejectionReason}` : ''}. You cannot take jobs.`
+            : 'Application pending. App admin (and hub, if enabled) must approve before you can go online.'}
+        </Banner>
+      ) : null}
+
+      <Card padding="sm" style={styles.statusRow}>
+        <div>
+          <div style={styles.statusTitle}>{me?.onlineStatus ? 'Online' : 'Offline'}</div>
+          <div style={styles.statusHint}>
+            {(me?.skills ?? []).join(' · ') || 'No skills'}
+            {approved ? '' : ' · waiting approval'}
+          </div>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!approved || busyId === 'online'}
+          variant={me?.onlineStatus ? 'secondary' : 'primary'}
+          onClick={() => void toggleOnline()}
+        >
+          {me?.onlineStatus ? 'Go offline' : 'Go online'}
+        </Button>
+      </Card>
+
+      <div style={styles.tabs} role="tablist">
+        <button type="button" style={tab === 'invites' ? styles.tabOn : styles.tab} onClick={() => setTab('invites')}>
+          Invites {invites.length}
+        </button>
+        <button type="button" style={tab === 'jobs' ? styles.tabOn : styles.tab} onClick={() => setTab('jobs')}>
+          Jobs {jobs.length}
+        </button>
+      </div>
+
+      {tab === 'invites' ? (
+        invites.length === 0 ? (
+          <p style={styles.empty}>No open invites. Stay online to receive work alerts with your net pay.</p>
+        ) : (
+          <div style={styles.list}>
+            {invites.map((job) => (
+              <JobCard
+                key={job.id}
+                job={job}
+                busy={busyId === job.id}
+                onAccept={() => void accept(job)}
+                onDecline={() => void decline(job)}
+              />
+            ))}
+          </div>
+        )
+      ) : jobs.length === 0 ? (
+        <p style={styles.empty}>No assigned jobs yet.</p>
+      ) : (
+        <div style={styles.list}>
+          {jobs.map((job) => (
+            <JobCard
+              key={job.id}
+              job={job}
+              busy={busyId === job.id}
+              onAction={async (action, payload) => {
+                if (!token) return;
+                setBusyId(job.id);
+                setError(null);
+                try {
+                  if (action === 'en-route') await enRouteTechJob(token, job.id);
+                  if (action === 'start' && payload?.otp) await startTechJob(token, job.id, payload.otp);
+                  if (action === 'complete' && payload?.otp) await completeTechJob(token, job.id, payload.otp);
+                  await reload();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Action failed');
+                } finally {
+                  setBusyId(null);
+                }
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </TechnicianShell>
+  );
+}
+
+function JobCard({
+  job,
+  busy,
+  onAccept,
+  onDecline,
+  onAction,
+}: {
+  job: HomeServiceJob;
+  busy?: boolean;
+  onAccept?: () => void;
+  onDecline?: () => void;
+  onAction?: (action: 'en-route' | 'start' | 'complete', payload?: { otp?: string }) => void | Promise<void>;
+}) {
+  const invite = Boolean(onAccept && onDecline);
+  const [startOtp, setStartOtp] = useState('');
+  const [endOtp, setEndOtp] = useState('');
+  const status = (job.status || '').toUpperCase();
+  return (
+    <Card padding="sm" style={styles.job}>
+      <div style={styles.jobHead}>
+        <span style={styles.pill}>{job.statusLabel || job.status}</span>
+      </div>
+      <TechnicianJobBrief job={job} invite={invite} />
+      {invite ? (
+        <div style={styles.actions}>
+          <Button type="button" size="sm" disabled={busy} onClick={onAccept}>
+            Accept · {payIfAccept(job)}
+          </Button>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onDecline}>
+            Reject
+          </Button>
+        </div>
+      ) : null}
+      {!invite && onAction ? (
+        <JobActionPanel job={job} status={status} busy={busy} startOtp={startOtp} endOtp={endOtp} setStartOtp={setStartOtp} setEndOtp={setEndOtp} onAction={onAction} />
+      ) : null}
+    </Card>
+  );
+}
+
+function JobActionPanel({
+  job,
+  status,
+  busy,
+  startOtp,
+  endOtp,
+  setStartOtp,
+  setEndOtp,
+  onAction,
+}: {
+  job: HomeServiceJob;
+  status: string;
+  busy?: boolean;
+  startOtp: string;
+  endOtp: string;
+  setStartOtp: (v: string) => void;
+  setEndOtp: (v: string) => void;
+  onAction: (action: 'en-route' | 'start' | 'complete', payload?: { otp?: string }) => void | Promise<void>;
+}) {
+  if (status === 'ASSIGNED') {
+    return (
+      <div style={styles.actions}>
+        <Button type="button" size="sm" disabled={busy} onClick={() => void onAction('en-route')}>
+          On the way
+        </Button>
+      </div>
+    );
+  }
+  if (status === 'EN_ROUTE') {
+    return (
+      <div style={styles.otpBox}>
+        <p style={styles.otpHint}>Ask the customer to tap &quot;Ask for start code&quot;. Your 4-digit code:</p>
+        {job.helperStartOtp ? (
+          <p style={styles.otpCode}>{job.helperStartOtp}</p>
+        ) : (
+          <p style={styles.otpWait}>Waiting for customer request…</p>
+        )}
+        <input
+          style={styles.otpInput}
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="Enter code to start"
+          value={startOtp}
+          onChange={(e) => setStartOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        />
+        <Button type="button" size="sm" disabled={busy || startOtp.length < 4} onClick={() => void onAction('start', { otp: startOtp })}>
+          Start visit
+        </Button>
+      </div>
+    );
+  }
+  if (status === 'IN_PROGRESS' || status === 'STARTED') {
+    return (
+      <div style={styles.otpBox}>
+        <p style={styles.otpHint}>Customer asks for end code when work is done. Your 4-digit code:</p>
+        {job.helperCompleteOtp ? (
+          <p style={styles.otpCode}>{job.helperCompleteOtp}</p>
+        ) : (
+          <p style={styles.otpWait}>Waiting for customer request…</p>
+        )}
+        <input
+          style={styles.otpInput}
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="Enter code to close job"
+          value={endOtp}
+          onChange={(e) => setEndOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        />
+        <Button type="button" size="sm" disabled={busy || endOtp.length < 4} onClick={() => void onAction('complete', { otp: endOtp })}>
+          Complete job
+        </Button>
+      </div>
+    );
+  }
+  return null;
+}
+
+const styles: Record<string, CSSProperties> = {
+  statusRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+    marginBottom: '0.5rem',
+  },
+  statusTitle: { fontWeight: 800, fontSize: '0.95rem' },
+  statusHint: { fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 650 },
+  tabs: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', margin: '0.35rem 0 0.5rem' },
+  tab: {
+    minHeight: 40,
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+    fontWeight: 800,
+    cursor: 'pointer',
+  },
+  tabOn: {
+    minHeight: 40,
+    borderRadius: 10,
+    border: '1px solid var(--accent)',
+    background: 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
+    fontWeight: 800,
+    cursor: 'pointer',
+    color: 'var(--accent-hover)',
+  },
+  empty: { margin: '0.4rem 0', fontSize: '0.86rem', color: 'var(--text-muted)', fontWeight: 650 },
+  list: { display: 'grid', gap: '0.45rem' },
+  job: { display: 'grid', gap: '0.35rem' },
+  jobHead: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.4rem' },
+  pill: {
+    fontSize: '0.68rem',
+    fontWeight: 800,
+    padding: '0.15rem 0.4rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, var(--accent) 12%, var(--bg))',
+  },
+  actions: { display: 'flex', gap: '0.4rem', marginTop: '0.1rem' },
+  otpBox: { display: 'grid', gap: '0.35rem', marginTop: '0.15rem' },
+  otpHint: { margin: 0, fontSize: '0.76rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
+  otpCode: {
+    margin: 0,
+    fontSize: '1.25rem',
+    fontWeight: 900,
+    letterSpacing: '0.2em',
+    textAlign: 'center',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  otpWait: { margin: 0, fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center' },
+  otpInput: {
+    minHeight: 40,
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    padding: '0.35rem 0.5rem',
+    fontSize: '1rem',
+    fontWeight: 800,
+    letterSpacing: '0.12em',
+    textAlign: 'center',
+  },
+};

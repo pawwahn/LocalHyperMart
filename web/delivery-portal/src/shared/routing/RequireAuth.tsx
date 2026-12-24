@@ -20,7 +20,7 @@ export function RequireAuth({ role }: { role?: PortalRole }) {
       <div style={styles.block}>
         <p style={styles.title}>This account cannot use the delivery portal</p>
         <p style={styles.body}>
-          Use a hub admin, delivery agent, or hire driver account issued by your platform team.
+          Use a hub admin, delivery agent, hire driver, or technician account.
         </p>
         <button type="button" style={styles.btn} onClick={logout}>
           Sign out
@@ -31,7 +31,13 @@ export function RequireAuth({ role }: { role?: PortalRole }) {
 
   if (role && portalRole !== role) {
     const home =
-      portalRole === 'HUB_ADMIN' ? '/hub' : portalRole === 'HIRE_DRIVER' ? '/hire-driver' : '/agent';
+      portalRole === 'HUB_ADMIN'
+        ? '/hub'
+        : portalRole === 'HIRE_DRIVER'
+          ? '/hire-driver'
+          : portalRole === 'SERVICE_TECHNICIAN'
+            ? '/tech'
+            : '/agent';
     if (location.pathname !== home && !location.pathname.startsWith(`${home}/`)) {
       return <Navigate to={home} replace />;
     }

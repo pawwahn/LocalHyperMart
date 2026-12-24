@@ -69,6 +69,7 @@ public class DeliverySettlementService {
         TownClient.DeliveryPayoutConfig config = townClient.deliveryPayoutConfig(townId);
         TownClient.DeliveryPayoutConfig.Party party =
                 payeeType == SettlementPayeeType.HUB ? config.hub() : config.agent();
+        DeliveryRateBook rates = loadRateBook(townId);
 
         DeliverySettlementCandidateView.FranchiseDue franchise = null;
         DeliverySettlementCandidateView.FranchiseDue hubAllowance = null;
@@ -82,14 +83,7 @@ public class DeliverySettlementService {
             model = hubPayoutModel(perOrderOn, franchiseOn, allowanceOn);
         }
 
-        TownClient.VendorAgentDeliveryConfig vendorAgentCfg = loadVendorAgentConfig(townId);
-        List<DeliverySettlementCandidateView.Item> items = List.of();
-        boolean standardPerOrder = party != null && party.enabled()
-                && party.perOrder() != null && party.perOrder().enabled();
-        boolean vendorAgentPayouts = vendorAgentCfg != null && vendorAgentCfg.enabled();
-        if (payeeType == SettlementPayeeType.AGENT || standardPerOrder || vendorAgentPayouts) {
-            items = perOrderItems(townId, payeeType, payeeId, from, to, party, vendorAgentCfg);
-        }
+        List<DeliverySettlementCandidateView.Item> items = perOrderItems(townId, payeeType, payeeId, from, to, rates);
 
         return DeliverySettlementCandidateView.builder()
                 .townId(townId)
@@ -272,16 +266,7 @@ public class DeliverySettlementService {
         if (requested.isEmpty()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Select at least one completed order");
         }
-        TownClient.DeliveryPayoutConfig config = townClient.deliveryPayoutConfig(request.getTownId());
-        TownClient.DeliveryPayoutConfig.Party party =
-                request.getPayeeType() == SettlementPayeeType.HUB ? config.hub() : config.agent();
-        TownClient.VendorAgentDeliveryConfig vendorAgentCfg = loadVendorAgentConfig(request.getTownId());
-        boolean standardPerOrder = party != null && party.enabled()
-                && party.perOrder() != null && party.perOrder().enabled();
-        boolean vendorAgentPayouts = vendorAgentCfg != null && vendorAgentCfg.enabled();
-        if (!standardPerOrder && !vendorAgentPayouts) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Per-order payout is not enabled");
-        }
+        DeliveryRateBook rates = loadRateBook(request.getTownId());
 
         List<OrderClient.DeliveryCompleteOrder> resolved = orderClient.resolveDeliveryComplete(requested);
         if (resolved.size() != requested.size()) {
@@ -295,6 +280,10 @@ public class DeliverySettlementService {
                 throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Order is not in this town");
             }
             DeliveryClient.OrderLegs leg = legs.get(order.orderId());
+            TownClient.DeliveryPayoutConfig dayConfig = rates.payoutAt(order.deliveredAt());
+            TownClient.DeliveryPayoutConfig.Party party =
+                    request.getPayeeType() == SettlementPayeeType.HUB ? dayConfig.hub() : dayConfig.agent();
+            TownClient.VendorAgentDeliveryConfig vendorAgentCfg = rates.vendorAgentAt(order.deliveredAt());
             String skip = skipReason(request.getPayeeType(), request.getPayeeId(), order, leg, vendorAgentCfg);
             if (skip != null) {
                 throw new BusinessException(ErrorCode.VALIDATION_ERROR, skip + " (" + order.orderNumber() + ")");
@@ -368,8 +357,7 @@ public class DeliverySettlementService {
             UUID payeeId,
             LocalDate from,
             LocalDate to,
-            TownClient.DeliveryPayoutConfig.Party party,
-            TownClient.VendorAgentDeliveryConfig vendorAgentCfg) {
+            DeliveryRateBook rates) {
         List<OrderClient.DeliveryCompleteOrder> delivered = orderClient.listDeliveryComplete(townId, from, to);
         List<UUID> ids = delivered.stream().map(OrderClient.DeliveryCompleteOrder::orderId).toList();
         Map<UUID, DeliveryClient.OrderLegs> legs = legsByOrder(ids);
@@ -378,14 +366,18 @@ public class DeliverySettlementService {
         List<DeliverySettlementCandidateView.Item> items = new ArrayList<>();
         for (OrderClient.DeliveryCompleteOrder order : delivered) {
             DeliveryClient.OrderLegs leg = legs.get(order.orderId());
+            TownClient.DeliveryPayoutConfig dayConfig = rates.payoutAt(order.deliveredAt());
+            TownClient.DeliveryPayoutConfig.Party party =
+                    payeeType == SettlementPayeeType.HUB ? dayConfig.hub() : dayConfig.agent();
+            TownClient.VendorAgentDeliveryConfig vendorAgentCfg = rates.vendorAgentAt(order.deliveredAt());
             String skip = skipReason(payeeType, payeeId, order, leg, vendorAgentCfg);
             BigDecimal amount = skip == null
                     ? amountFor(payeeType, party, vendorAgentCfg, order, leg)
                     : BigDecimal.ZERO;
-            if (skip == null && amount.compareTo(BigDecimal.ZERO) <= 0) {
+            boolean alreadySettled = settled.contains(order.orderId());
+            if (skip == null && amount.compareTo(BigDecimal.ZERO) <= 0 && !alreadySettled) {
                 skip = "Pay is ₹0";
             }
-            boolean alreadySettled = settled.contains(order.orderId());
             if (!includeOrderForPayee(payeeType, payeeId, order, leg, alreadySettled)) {
                 continue;
             }
@@ -534,6 +526,16 @@ public class DeliverySettlementService {
             return townClient.vendorAgentDeliveryConfig(townId);
         } catch (RuntimeException ex) {
             return new TownClient.VendorAgentDeliveryConfig(false, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
+
+    private DeliveryRateBook loadRateBook(UUID townId) {
+        TownClient.DeliveryPayoutConfig current = townClient.deliveryPayoutConfig(townId);
+        TownClient.VendorAgentDeliveryConfig vendor = loadVendorAgentConfig(townId);
+        try {
+            return DeliveryRateBook.of(townClient.payoutRateTimeline(townId), current, vendor);
+        } catch (RuntimeException ex) {
+            return DeliveryRateBook.of(null, current, vendor);
         }
     }
 

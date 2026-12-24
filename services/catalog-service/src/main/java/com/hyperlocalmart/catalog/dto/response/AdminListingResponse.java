@@ -16,6 +16,7 @@ public class AdminListingResponse {
     private UUID shopId;
     private String shopName;
     private UUID masterItemId;
+    private String productCode;
     private String itemName;
     private String category;
     private String unit;

@@ -92,6 +92,44 @@ public class TownPlatformClient {
         BigDecimal perRidePlatformFee;
     }
 
+    public HomeServicesPlatformConfig getHomeServicesPlatform() {
+        try {
+            RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/platform/home-services")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return HomeServicesPlatformConfig.builder()
+                        .hubTechnicianApprovalEnabled(false)
+                        .inviteRingMinutes(2)
+                        .build();
+            }
+            Map<String, Object> data = response.getData();
+            int minutes = 2;
+            Object ring = data.get("inviteRingMinutes");
+            if (ring instanceof Number n) {
+                minutes = n.intValue();
+            }
+            return HomeServicesPlatformConfig.builder()
+                    .hubTechnicianApprovalEnabled(bool(data.get("hubTechnicianApprovalEnabled")))
+                    .inviteRingMinutes(Math.max(1, minutes))
+                    .build();
+        } catch (Exception ex) {
+            return HomeServicesPlatformConfig.builder()
+                    .hubTechnicianApprovalEnabled(false)
+                    .inviteRingMinutes(2)
+                    .build();
+        }
+    }
+
+    @Value
+    @Builder
+    public static class HomeServicesPlatformConfig {
+        boolean hubTechnicianApprovalEnabled;
+        int inviteRingMinutes;
+    }
+
     public DriverHirePlatformConfig getDriverHirePlatform() {
         try {
             RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();

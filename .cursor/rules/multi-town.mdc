@@ -16,6 +16,15 @@ LocalHyperMart is a **town-based** marketplace. Build every feature as if many t
 - Do not allow cart/checkout that mixes towns, or delivery to a different town than the selected browse town.
 - Changing town with items in cart: warn and clear cart (PRD).
 
+## Feature flags and defaults
+
+- **Every feature** has an **app-level default** and a **town-level override**.
+- App default is the switch (or value) used when a town has not overridden it.
+- Town override wins for that town only. Clearing the town override returns the town to the app default.
+- Super-admin edits app defaults and any town. Hub admin edits only their town, and only where product grants that.
+- Resolve at read/book time. Snapshot behaviour flags onto a booking so a later toggle flip does not rewrite an in-flight job.
+- Audit every app-default and town-override change with old → new.
+
 ## Ops / data rules
 
 - **Town is the operational boundary** for catalog visibility, vendors, hubs, fees, agents, and orders.

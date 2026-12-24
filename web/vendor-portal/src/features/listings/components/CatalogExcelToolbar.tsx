@@ -3,6 +3,7 @@ import { Button } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import {
   bulkSyncListings,
+  fetchMasterItems,
   type BulkSyncResult,
   type ListingView,
   type MasterItemView,
@@ -41,13 +42,19 @@ export function CatalogExcelToolbar({
   const [busy, setBusy] = useState<'template' | 'vendor' | 'upload' | null>(null);
 
   async function download(mode: 'template' | 'vendor') {
-    if (masterItems.length === 0) {
-      onError('Catalog is still loading — try again in a moment.');
+    if (!session) {
+      onError('Sign in required');
       return;
     }
     setBusy(mode);
     try {
-      await downloadCatalogWorkbook(mode, masterItems, listedByMaster, shopName);
+      const catalog =
+        masterItems.length > 200 ? masterItems : await fetchMasterItems(session.accessToken);
+      if (catalog.length === 0) {
+        onError('Catalog is still loading — try again in a moment.');
+        return;
+      }
+      await downloadCatalogWorkbook(mode, catalog, listedByMaster, shopName);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Could not build Excel file');
     } finally {

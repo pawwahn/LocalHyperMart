@@ -13,4 +13,6 @@ public interface TownConfigRepository extends JpaRepository<TownConfig, UUID> {
 
     java.util.List<TownConfig> findByTownIdAndConfigKeyAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
             UUID townId, String configKey, Instant at);
+
+    java.util.List<TownConfig> findByTownIdAndConfigKeyOrderByEffectiveFromAsc(UUID townId, String configKey);
 }

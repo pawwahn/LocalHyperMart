@@ -8,12 +8,16 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
+import { useTown } from '@/shared/town/TownContext';
+import { fetchHomeServiceOrders } from '@/features/home-services/api/homeServicesApi';
 import { listMyNotifications, type BuyerNotificationDto } from '../api/notificationsApi';
 import {
   dedupeBuyerInbox,
   isNotificationUnread,
   markAlertsGlobalSeenAt,
   markOrderAlertsSeen,
+  isBuyerFacingAlert,
+  mergeHomeServiceBookingAlerts,
   readAlertsGlobalSeenAt,
 } from '../lib/buyerAlertsState';
 
@@ -35,6 +39,7 @@ const POLL_MS = 45_000;
 
 export function BuyerAlertsProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  const { townId } = useTown();
   const token = session?.accessToken ?? '';
   const [rawItems, setRawItems] = useState<BuyerNotificationDto[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,14 +69,17 @@ export function BuyerAlertsProvider({ children }: { children: ReactNode }) {
     }
     setLoading(true);
     try {
-      const list = await listMyNotifications(token, 60);
-      setRawItems(list);
+      const [list, bookings] = await Promise.all([
+        listMyNotifications(token, 60),
+        townId ? fetchHomeServiceOrders(token, townId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setRawItems(mergeHomeServiceBookingAlerts(list.filter((n) => isBuyerFacingAlert(n.eventCode)), bookings));
     } catch {
       /* keep last good list */
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, townId]);
 
   useEffect(() => {
     void reload();

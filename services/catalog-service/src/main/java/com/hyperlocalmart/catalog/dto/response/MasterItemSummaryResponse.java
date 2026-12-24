@@ -12,13 +12,16 @@ import java.util.UUID;
 public class MasterItemSummaryResponse {
 
     private UUID masterItemId;
+    private String productCode;
     private UUID categoryId;
+    private UUID parentCategoryId;
     private UUID unitId;
     private String name;
     /** Alternate names for search. Not shown on the buyer product card. */
     private String searchNames;
     private String unit;
     private String category;
+    private String parentCategory;
     private BigDecimal mrp;
     private String barcode;
     private String hsnCode;

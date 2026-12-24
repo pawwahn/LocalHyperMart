@@ -10,8 +10,11 @@ import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.Per
 import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.VolumeSlabIncentive;
 import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.VolumeSlabTier;
 import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.FranchiseTerms;
+import com.hyperlocalmart.town.dto.response.TownPayoutRateTimelineResponse;
 import com.hyperlocalmart.town.entity.TownConfig;
+import com.hyperlocalmart.town.entity.TownHistory;
 import com.hyperlocalmart.town.repository.TownConfigRepository;
+import com.hyperlocalmart.town.repository.TownHistoryRepository;
 import com.hyperlocalmart.town.repository.TownRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,7 +46,10 @@ public class TownDeliveryPayoutConfigService {
     private static final String PAYOUT_PER_UNIT = "PER_UNIT";
     private static final String PAYOUT_FLAT = "FLAT_BONUS";
 
+    private static final List<String> PAY_RULE_ACTIONS = List.of("UPDATE_HUB_AGENT_PAY", "UPDATE_AGENT_RATES");
+
     private final TownConfigRepository townConfigRepository;
+    private final TownHistoryRepository townHistoryRepository;
     private final TownRepository townRepository;
     private final AdminAuditor adminAuditService;
 
@@ -80,6 +86,110 @@ public class TownDeliveryPayoutConfigService {
         fillMissingHubFranchiseBillingStart(cfg);
         fillMissingHubAllowanceBillingStart(cfg);
         return cfg;
+    }
+
+    /** Rate that applied at a delivery timestamp. Older trips keep the rate from that day. */
+    @Transactional(readOnly = true)
+    public TownDeliveryPayoutConfigResponse getAsOf(UUID townId, Instant at) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        Instant point = at == null ? Instant.now() : at;
+        TownDeliveryPayoutConfigResponse fromHistory = fromPayRuleHistory(townId, point);
+        if (fromHistory != null) {
+            fillMissingHubFranchiseBillingStart(fromHistory);
+            fillMissingHubAllowanceBillingStart(fromHistory);
+            return fromHistory;
+        }
+        TownDeliveryPayoutConfigResponse versioned = townConfigRepository
+                .findByTownIdAndConfigKeyAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        townId, CONFIG_KEY, point)
+                .stream()
+                .filter(row -> row.getEffectiveTo() == null || row.getEffectiveTo().isAfter(point))
+                .findFirst()
+                .map(row -> fromMap(row.getConfigValue()))
+                .orElse(null);
+        if (versioned != null) {
+            fillMissingHubFranchiseBillingStart(versioned);
+            fillMissingHubAllowanceBillingStart(versioned);
+            return versioned;
+        }
+        return get(townId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TownPayoutRateTimelineResponse.PayoutSlice> payoutTimeline(UUID townId) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        List<TownHistory> changes = payRuleChanges(townId);
+        List<TownPayoutRateTimelineResponse.PayoutSlice> slices = new ArrayList<>();
+        if (!changes.isEmpty()) {
+            TownDeliveryPayoutConfigResponse first = snapshot(changes.get(0).getBeforeSnapshot());
+            if (first != null) {
+                slices.add(TownPayoutRateTimelineResponse.PayoutSlice.builder()
+                        .effectiveFrom(Instant.EPOCH)
+                        .config(first)
+                        .build());
+            }
+            for (TownHistory change : changes) {
+                TownDeliveryPayoutConfigResponse after = snapshot(change.getAfterSnapshot());
+                if (after == null || change.getCreatedAt() == null) {
+                    continue;
+                }
+                slices.add(TownPayoutRateTimelineResponse.PayoutSlice.builder()
+                        .effectiveFrom(change.getCreatedAt())
+                        .config(after)
+                        .build());
+            }
+        }
+        if (slices.isEmpty()) {
+            for (TownConfig row : townConfigRepository.findByTownIdAndConfigKeyOrderByEffectiveFromAsc(townId, CONFIG_KEY)) {
+                slices.add(TownPayoutRateTimelineResponse.PayoutSlice.builder()
+                        .effectiveFrom(row.getEffectiveFrom() == null ? Instant.EPOCH : row.getEffectiveFrom())
+                        .config(fromMap(row.getConfigValue()))
+                        .build());
+            }
+        }
+        if (slices.isEmpty()) {
+            slices.add(TownPayoutRateTimelineResponse.PayoutSlice.builder()
+                    .effectiveFrom(Instant.EPOCH)
+                    .config(get(townId))
+                    .build());
+        }
+        return slices;
+    }
+
+    private TownDeliveryPayoutConfigResponse fromPayRuleHistory(UUID townId, Instant point) {
+        List<TownHistory> changes = payRuleChanges(townId);
+        if (changes.isEmpty()) {
+            return null;
+        }
+        TownHistory chosen = null;
+        for (TownHistory change : changes) {
+            if (change.getCreatedAt() != null && !change.getCreatedAt().isAfter(point)) {
+                chosen = change;
+            }
+        }
+        if (chosen == null) {
+            return snapshot(changes.get(0).getBeforeSnapshot());
+        }
+        TownDeliveryPayoutConfigResponse after = snapshot(chosen.getAfterSnapshot());
+        return after != null ? after : snapshot(chosen.getBeforeSnapshot());
+    }
+
+    private List<TownHistory> payRuleChanges(UUID townId) {
+        return townHistoryRepository.findByTownIdAndActionInOrderByCreatedAtAsc(townId, PAY_RULE_ACTIONS)
+                .stream()
+                .filter(row -> row.getBeforeSnapshot() != null || row.getAfterSnapshot() != null)
+                .toList();
+    }
+
+    private TownDeliveryPayoutConfigResponse snapshot(Map<String, Object> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        return fromMap(raw);
     }
 
     @Transactional
@@ -223,12 +333,23 @@ public class TownDeliveryPayoutConfigService {
     }
 
     private void save(UUID townId, TownDeliveryPayoutConfigResponse value) {
-        TownConfig config = townConfigRepository
+        Instant now = Instant.now();
+        townConfigRepository
                 .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, CONFIG_KEY)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Town payout config not found"));
-        config.setConfigValue(toMap(value));
-        config.setUpdatedAt(Instant.now());
-        townConfigRepository.save(config);
+                .ifPresent(row -> {
+                    row.setEffectiveTo(now);
+                    row.setUpdatedAt(now);
+                    townConfigRepository.save(row);
+                });
+        TownConfig next = TownConfig.builder()
+                .townId(townId)
+                .configKey(CONFIG_KEY)
+                .configValue(toMap(value))
+                .effectiveFrom(now)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        townConfigRepository.save(next);
     }
 
     private TownDeliveryPayoutConfigResponse defaultConfig() {

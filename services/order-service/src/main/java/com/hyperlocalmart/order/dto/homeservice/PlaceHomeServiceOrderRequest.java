@@ -1,0 +1,40 @@
+package com.hyperlocalmart.order.dto.homeservice;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.Data;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Data
+public class PlaceHomeServiceOrderRequest {
+
+    @NotNull
+    private UUID townId;
+
+    @NotBlank
+    private String subJobCode;
+
+    @NotNull
+    private UUID addressId;
+
+    @NotNull
+    private Instant slotStart;
+
+    @NotNull
+    private Instant slotEnd;
+
+    /** ONLINE / UPI / COD */
+    @NotBlank
+    private String paymentMethod;
+
+    private String paymentGateway;
+
+    private String contactPhone;
+
+    private String questionnaireJson;
+
+    /** Selected issue / type / task option codes. */
+    private java.util.List<String> optionCodes;
+}

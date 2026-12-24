@@ -320,6 +320,106 @@ public class TownClient {
         return shopFlag(townId, "driverHireEnabled");
     }
 
+    public boolean isHomeServicesEnabled(UUID townId) {
+        return getHomeServicesSettings(townId).enabled();
+    }
+
+    public HomeServicesSettings getHomeServicesSettings(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/towns/{townId}/shop-settings", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                        "Could not check home services for this town. Try again.");
+            }
+            Map<String, Object> data = response.getData();
+            boolean enabled = Boolean.TRUE.equals(data.get("homeServicesEnabled"))
+                    || "true".equalsIgnoreCase(String.valueOf(data.get("homeServicesEnabled")));
+            boolean codEnabled = !Boolean.FALSE.equals(data.get("homeServicesCodEnabled"))
+                    && !"false".equalsIgnoreCase(String.valueOf(data.get("homeServicesCodEnabled")));
+            boolean upiEnabled = !Boolean.FALSE.equals(data.get("homeServicesUpiEnabled"))
+                    && !"false".equalsIgnoreCase(String.valueOf(data.get("homeServicesUpiEnabled")));
+            BigDecimal platformFeeFlat = money(data.get("homeServicesPlatformFeeFlat"));
+            BigDecimal codSurcharge = money(data.get("homeServicesCodSurchargeAmount"));
+            BigDecimal labourCommission = money(data.get("homeServicesLabourCommissionPercent"));
+            BigDecimal instaBuyerCommission = money(data.get("instaAssistBuyerCommissionPercent"));
+            BigDecimal instaHelperCommission = money(data.get("instaAssistLabourCommissionPercent"));
+            int inviteRingMinutes = 2;
+            Object ringRaw = data.get("inviteRingMinutes");
+            if (ringRaw instanceof Number n) {
+                inviteRingMinutes = n.intValue();
+            } else if (ringRaw != null) {
+                try {
+                    inviteRingMinutes = Integer.parseInt(String.valueOf(ringRaw).trim());
+                } catch (NumberFormatException ignored) {
+                    inviteRingMinutes = 2;
+                }
+            }
+            if (inviteRingMinutes < 1) {
+                inviteRingMinutes = 1;
+            }
+            if (inviteRingMinutes > 60) {
+                inviteRingMinutes = 60;
+            }
+            boolean freeCancel = !Boolean.FALSE.equals(data.get("servicesFreeCancelBeforeTravel"))
+                    && !"false".equalsIgnoreCase(String.valueOf(data.get("servicesFreeCancelBeforeTravel")));
+            if (platformFeeFlat == null || platformFeeFlat.compareTo(BigDecimal.ZERO) < 0) {
+                platformFeeFlat = BigDecimal.ZERO;
+            }
+            if (codSurcharge == null || codSurcharge.compareTo(BigDecimal.ZERO) < 0) {
+                codSurcharge = BigDecimal.ZERO;
+            }
+            if (labourCommission == null || labourCommission.compareTo(BigDecimal.ZERO) < 0) {
+                labourCommission = new BigDecimal("15.00");
+            }
+            if (instaBuyerCommission == null || instaBuyerCommission.compareTo(BigDecimal.ZERO) < 0) {
+                instaBuyerCommission = BigDecimal.ZERO;
+            }
+            if (instaHelperCommission == null || instaHelperCommission.compareTo(BigDecimal.ZERO) < 0) {
+                instaHelperCommission = new BigDecimal("15.00");
+            }
+            return new HomeServicesSettings(
+                    enabled,
+                    codEnabled,
+                    upiEnabled,
+                    platformFeeFlat,
+                    codSurcharge,
+                    freeCancel,
+                    labourCommission,
+                    instaBuyerCommission,
+                    instaHelperCommission,
+                    inviteRingMinutes);
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                    "Could not check home services for this town. Try again.");
+        }
+    }
+
+    public Map<String, Object> getHomeServicesCatalog(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/home-services/catalog", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                        "Could not load home service prices for this town. Try again.");
+            }
+            return response.getData();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                    "Could not load home service prices for this town. Try again.");
+        }
+    }
+
     public BigDecimal driverHirePerRidePlatformFee() {
         try {
             RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
@@ -522,6 +622,32 @@ public class TownClient {
                     BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
                     false,
                     BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP));
+        }
+    }
+
+    public record HomeServicesSettings(
+            boolean enabled,
+            boolean codEnabled,
+            boolean upiEnabled,
+            BigDecimal platformFeeFlat,
+            BigDecimal codSurchargeAmount,
+            boolean freeCancelBeforeTravel,
+            BigDecimal labourCommissionPercent,
+            BigDecimal instaAssistBuyerCommissionPercent,
+            BigDecimal instaAssistLabourCommissionPercent,
+            int inviteRingMinutes) {
+        static HomeServicesSettings defaults() {
+            return new HomeServicesSettings(
+                    false,
+                    true,
+                    true,
+                    BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
+                    BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
+                    true,
+                    new BigDecimal("15.00"),
+                    BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
+                    new BigDecimal("15.00"),
+                    2);
         }
     }
 }

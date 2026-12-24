@@ -103,6 +103,18 @@ public class TownClient {
         return payoutConfigCache.get(townId.toString(), () -> loadDeliveryPayoutConfig(townId));
     }
 
+    public PayoutRateTimeline payoutRateTimeline(UUID townId) {
+        RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+        ApiResponse<PayoutRateTimeline> response = client.get()
+                .uri("/api/v1/internal/towns/{townId}/payout-rate-timeline", townId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<ApiResponse<PayoutRateTimeline>>() {});
+        if (response == null || response.getData() == null) {
+            throw new IllegalStateException("Payout rate timeline unavailable");
+        }
+        return response.getData();
+    }
+
     private DeliveryPayoutConfig loadDeliveryPayoutConfig(UUID townId) {
         RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
         ApiResponse<DeliveryPayoutConfig> response = client.get()
@@ -183,6 +195,27 @@ public class TownClient {
         }
 
         public record Franchise(boolean enabled, String cadence, BigDecimal amount, String effectiveFrom) {
+        }
+    }
+
+    public record PayoutRateTimeline(
+            List<PayoutRateSlice> payout,
+            List<VendorAgentRateSlice> vendorAgent
+    ) {
+    }
+
+    public record PayoutRateSlice(java.time.Instant effectiveFrom, DeliveryPayoutConfig config) {
+    }
+
+    public record VendorAgentRateSlice(
+            java.time.Instant effectiveFrom,
+            java.time.Instant effectiveTo,
+            boolean enabled,
+            BigDecimal vendorAgentPayoutAmount,
+            BigDecimal hubPayoutAmount
+    ) {
+        public VendorAgentDeliveryConfig asConfig() {
+            return new VendorAgentDeliveryConfig(enabled, vendorAgentPayoutAmount, hubPayoutAmount);
         }
     }
 

@@ -284,6 +284,8 @@ export function TownServicesIntroHost() {
     beautyReady,
     diagnosticsEnabled,
     diagnosticsReady,
+    homeServicesEnabled,
+    homeServicesReady,
     foodDeliveryEnabled,
     foodDeliveryReady,
     driverHireEnabled,
@@ -296,6 +298,7 @@ export function TownServicesIntroHost() {
     laundryReady &&
     beautyReady &&
     diagnosticsReady &&
+    homeServicesReady &&
     foodDeliveryReady &&
     driverHireReady &&
     groceryReady;
@@ -307,6 +310,7 @@ export function TownServicesIntroHost() {
         beautyEnabled,
         laundryEnabled,
         diagnosticsEnabled,
+        homeServicesEnabled,
         foodDeliveryEnabled,
         driverHireEnabled,
       }),
@@ -315,6 +319,7 @@ export function TownServicesIntroHost() {
       beautyEnabled,
       laundryEnabled,
       diagnosticsEnabled,
+      homeServicesEnabled,
       foodDeliveryEnabled,
       driverHireEnabled,
     ],

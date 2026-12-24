@@ -558,6 +558,7 @@ export async function listAdminAudit(
   screen: string,
   params?: {
     townId?: string;
+    starterOnly?: boolean;
     page?: number;
     size?: number;
     from?: string;
@@ -565,6 +566,7 @@ export async function listAdminAudit(
     q?: string;
     actions?: string[];
     prefixes?: string[];
+    homeServicesOnly?: boolean;
   },
 ): Promise<AdminAuditPage> {
   const q = new URLSearchParams();
@@ -572,11 +574,13 @@ export async function listAdminAudit(
   q.set('page', String(params?.page ?? 0));
   q.set('size', String(params?.size ?? 25));
   if (params?.townId) q.set('townId', params.townId);
+  if (params?.starterOnly) q.set('starterOnly', 'true');
   if (params?.from) q.set('from', params.from);
   if (params?.to) q.set('to', params.to);
   if (params?.q?.trim()) q.set('q', params.q.trim());
   if (params?.actions?.length) q.set('action', params.actions.join(','));
   if (params?.prefixes?.length) q.set('prefix', params.prefixes.join(','));
+  if (params?.homeServicesOnly) q.set('homeServicesOnly', 'true');
   const data = await apiRequest<AdminAuditPage>(
     `/api/v1/platform/admin-audit?${q.toString()}`,
     { token },

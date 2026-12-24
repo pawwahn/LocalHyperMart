@@ -1,0 +1,735 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { PortalShell } from '@/shared/layout/PortalShell';
+import { useAuth } from '@/shared/auth/AuthContext';
+import { useTown } from '@/shared/town/TownContext';
+import { ApiError } from '@/shared/api/http';
+import { listAddresses, type AddressDto } from '@/features/shop/api/shopApi';
+import { CheckoutDismissedError, openGatewayCheckout, preloadGatewayCheckout } from '@/features/shop/lib/gatewayCheckout';
+import { PaymentGatewayChoices, usePaymentGateways } from '@/features/shop/components/PaymentGatewayChoices';
+import { confirmOnlinePaymentResilient } from '@/features/shop/api/shopApi';
+import { resolveOnlineCheckout, tenDigitIndianPhone } from '@/features/shop/lib/loadOnlineCheckout';
+import {
+  fetchHomeServicesCatalog,
+  placeHomeServiceOrder,
+  retryHomeServicePayment,
+  type HomeServiceCategory,
+  type HomeServiceOption,
+  type HomeServiceSubJob,
+} from '../api/homeServicesApi';
+import { HERO_PHOTO, HOW_PAY_PHOTO, HOW_SEE_PHOTO, HOW_WINDOW_PHOTO, categoryPhoto, jobHint, jobPhoto, optionPhoto } from './homeServiceImages';
+import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
+import './homeServicesUi.css';
+
+type SlotChoice = { id: string; day: string; label: string; start: string; end: string };
+
+function money(n: number) {
+  return `₹${Number(n || 0).toFixed(0)}`;
+}
+
+function rupeeCommission(amount: number, percent: number) {
+  const n = (Number(amount || 0) * Number(percent || 0)) / 100;
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function durationLabel(mins: number) {
+  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} hr`;
+  if (mins > 60) return `${Math.floor(mins / 60)} hr ${mins % 60} min`;
+  return `${mins} min`;
+}
+
+function groupsOf(job: HomeServiceSubJob | null) {
+  const groups: { group: string; label: string; multi: boolean; options: HomeServiceOption[] }[] = [];
+  for (const option of job?.options ?? []) {
+    const existing = groups.find((g) => g.group === option.group);
+    if (existing) existing.options.push(option);
+    else {
+      groups.push({
+        group: option.group,
+        label: option.groupLabel || option.group,
+        multi: option.group === 'TASK',
+        options: [option],
+      });
+    }
+  }
+  return groups;
+}
+
+function defaultSelection(job: HomeServiceSubJob | null) {
+  const selected: Record<string, string[]> = {};
+  for (const group of groupsOf(job)) {
+    selected[group.group] = group.multi ? [] : group.options[0] ? [group.options[0].code] : [];
+  }
+  return selected;
+}
+
+function selectedCodes(selection: Record<string, string[]>) {
+  return Object.values(selection).flat();
+}
+
+function visitPrice(job: HomeServiceSubJob | null, codes: string[]) {
+  if (!job) return 0;
+  let visit = Number(job.defaultPrice || 0);
+  const chosen = new Set(codes);
+  for (const option of job.options ?? []) {
+    if (!chosen.has(option.code)) continue;
+    if (option.priceMode === 'REPLACE') visit = Number(option.price || 0);
+    else visit += Number(option.price || 0);
+  }
+  return visit;
+}
+
+function istParts(when: Date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(when);
+  const pick = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+  return { year: pick('year'), month: pick('month'), day: pick('day'), hour: pick('hour') };
+}
+
+function istStamp(year: number, month: number, day: number, hour: number) {
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  const hh = String(hour).padStart(2, '0');
+  return new Date(`${year}-${mm}-${dd}T${hh}:00:00+05:30`);
+}
+
+function addIstDays(year: number, month: number, day: number, add: number) {
+  const next = new Date(Date.UTC(year, month - 1, day + add, 6, 0, 0));
+  return { year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate() };
+}
+
+function hourLabel(hour: number) {
+  if (hour === 12) return '12 pm';
+  if (hour === 24) return '12 am';
+  if (hour > 12) return `${hour - 12} pm`;
+  return `${hour} am`;
+}
+
+const ARRIVAL_HOURS = 2;
+const DAY_END_HOUR = 20;
+const LATE_DAY_END_HOUR = 22;
+const SLOT_START_HOURS = [8, 10, 12, 14, 16, 18];
+
+function visitHours(durationMinutes: number) {
+  const hours = Number(durationMinutes || 0) / 60;
+  return Math.max(hours > 0 ? hours : ARRIVAL_HOURS, ARRIVAL_HOURS);
+}
+
+function latestFinishHour(workHours: number) {
+  return workHours >= 10 ? DAY_END_HOUR : LATE_DAY_END_HOUR;
+}
+
+function buildSlots(durationMinutes = 60, now = new Date()): SlotChoice[] {
+  const workHours = visitHours(durationMinutes);
+  const finishBy = latestFinishHour(workHours);
+  const here = istParts(now);
+  const days = [
+    { ...here, dayLabel: 'Today' },
+    { ...addIstDays(here.year, here.month, here.day, 1), dayLabel: 'Tomorrow' },
+  ];
+  const slots: SlotChoice[] = [];
+  for (const day of days) {
+    for (const hour of SLOT_START_HOURS) {
+      if (hour + workHours > finishBy) continue;
+      const start = istStamp(day.year, day.month, day.day, hour);
+      if (start.getTime() < now.getTime() + 2 * 60 * 60 * 1000) continue;
+      const end = new Date(start.getTime() + workHours * 60 * 60 * 1000);
+      slots.push({
+        id: `${day.year}-${day.month}-${day.day}-${hour}`,
+        day: day.dayLabel,
+        label: `${hourLabel(hour)} – ${hourLabel(hour + ARRIVAL_HOURS)}`,
+        start: start.toISOString(),
+        end: end.toISOString(),
+      });
+    }
+  }
+  return slots;
+}
+
+function Photo({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  const bust = src.includes('?') ? src : `${src}?v=4`;
+  return <img className={className} src={bust} alt={alt} loading="lazy" decoding="async" />;
+}
+
+function startingPrice(category: HomeServiceCategory) {
+  const prices = (category.subJobs ?? []).map((job) => Number(job.startsAt ?? job.defaultPrice ?? 0));
+  return prices.length ? Math.min(...prices) : 0;
+}
+
+export function HomeServicesPage() {
+  const { session } = useAuth();
+  const token = session?.accessToken ?? '';
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const catParam = params.get('cat') ?? '';
+  const jobParam = params.get('job') ?? '';
+  const {
+    townId,
+    townLabel,
+    hasTown,
+    homeServicesEnabled,
+    homeServicesReady,
+    homeServicesCodEnabled,
+    homeServicesUpiEnabled,
+    homeServicesPlatformFeeFlat,
+    homeServicesCodSurchargeAmount,
+    instaAssistBuyerCommissionPercent,
+  } = useTown();
+  const gateways = usePaymentGateways(token);
+
+  const [categories, setCategories] = useState<HomeServiceCategory[]>([]);
+  const [addresses, setAddresses] = useState<AddressDto[]>([]);
+  const [selection, setSelection] = useState<Record<string, string[]>>({});
+  const [addressId, setAddressId] = useState('');
+  const [slotId, setSlotId] = useState('');
+  const [payMethod, setPayMethod] = useState<'UPI' | 'COD'>('UPI');
+  const [gateway, setGateway] = useState('RAZORPAY');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [showRateCard, setShowRateCard] = useState(false);
+  const [showBreakup, setShowBreakup] = useState(false);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!token || !townId || !homeServicesEnabled) return;
+    let cancelled = false;
+    setLoading(true);
+    Promise.all([fetchHomeServicesCatalog(token, townId), listAddresses(token)])
+      .then(([cats, addrs]) => {
+        if (cancelled) return;
+        setCategories(cats ?? []);
+        setAddresses(addrs ?? []);
+        const primary = (addrs ?? []).find((a) => a.isDefault) ?? addrs?.[0];
+        if (primary) setAddressId(primary.id);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load services'))
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, townId, homeServicesEnabled]);
+
+  useEffect(() => {
+    if (homeServicesUpiEnabled) setPayMethod('UPI');
+    else if (homeServicesCodEnabled) setPayMethod('COD');
+  }, [homeServicesCodEnabled, homeServicesUpiEnabled]);
+
+  useEffect(() => {
+    if (gateways.gateway) setGateway(gateways.gateway);
+  }, [gateways.gateway]);
+
+  const selectedJob: HomeServiceSubJob | null = useMemo(() => {
+    if (!jobParam) return null;
+    for (const category of categories) {
+      const hit = category.subJobs.find((job) => job.code === jobParam);
+      if (hit) return hit;
+    }
+    return null;
+  }, [categories, jobParam]);
+  const selectedCategory = useMemo(() => {
+    const byParam = categories.find((c) => c.code === catParam);
+    if (byParam) return byParam;
+    if (!selectedJob) return null;
+    return categories.find((c) => c.subJobs.some((job) => job.code === selectedJob.code)) ?? null;
+  }, [categories, catParam, selectedJob]);
+
+  useEffect(() => {
+    if (!selectedJob) return;
+    setSelection(defaultSelection(selectedJob));
+    setShowRateCard(false);
+    setShowBreakup(false);
+  }, [selectedJob?.code]);
+
+  const groups = useMemo(() => groupsOf(selectedJob), [selectedJob]);
+  const slots = useMemo(
+    () => buildSlots(selectedJob?.durationMinutes || 60),
+    [selectedJob?.durationMinutes],
+  );
+  const codes = selectedCodes(selection);
+  const platformFee = homeServicesPlatformFeeFlat || 0;
+  const codFee = payMethod === 'COD' ? homeServicesCodSurchargeAmount || 0 : 0;
+  const visit = visitPrice(selectedJob, codes);
+  const instaAssist = selectedCategory?.code === 'INSTA_ASSIST';
+  const buyerCommission = instaAssist ? rupeeCommission(visit, instaAssistBuyerCommissionPercent) : 0;
+  const serviceAmount = visit + platformFee;
+  const total = serviceAmount + buyerCommission + codFee;
+  const missingGroup = groups.find((g) => !g.multi && !(selection[g.group]?.length));
+  const chosenSlot = slots.find((slot) => slot.id === slotId) ?? slots[0] ?? null;
+
+  useEffect(() => {
+    if (!slots.some((slot) => slot.id === slotId)) setSlotId(slots[0]?.id ?? '');
+  }, [slotId, slots]);
+  const screen: 'discover' | 'jobs' | 'book' = selectedJob ? 'book' : selectedCategory ? 'jobs' : 'discover';
+
+  const searchHits = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const hits: { category: HomeServiceCategory; job: HomeServiceSubJob }[] = [];
+    for (const category of categories) {
+      for (const job of category.subJobs ?? []) {
+        const hay = `${category.name} ${job.name} ${jobHint(job.code)} ${category.code} ${job.code}`.toLowerCase();
+        const aliases = `${hay} ${category.code === 'REFRIGERATOR' ? 'fridge' : ''} ${category.code === 'WASHING_MACHINE' ? 'washer washing' : ''} ${category.code === 'INSTA_ASSIST' ? 'helper home' : ''} ${category.code === 'AC' ? 'air conditioner cooling' : ''}`;
+        if (aliases.includes(q)) hits.push({ category, job });
+      }
+    }
+    return hits;
+  }, [categories, query]);
+
+  const popularJobs = useMemo(() => {
+    const wanted = ['INSTA_45', 'AC_FOAM_JET_1', 'FRIDGE_CHECKUP', 'WM_JET', 'TV_INSTALL', 'PARCEL_WORK'];
+    const hits: { category: HomeServiceCategory; job: HomeServiceSubJob }[] = [];
+    for (const code of wanted) {
+      for (const category of categories) {
+        const job = category.subJobs.find((item) => item.code === code);
+        if (job) hits.push({ category, job });
+      }
+    }
+    return hits;
+  }, [categories]);
+
+  function openCategory(code: string) {
+    setQuery('');
+    setParams({ cat: code });
+  }
+
+  function openJob(categoryCode: string, jobCode: string) {
+    setQuery('');
+    setParams({ cat: categoryCode, job: jobCode });
+  }
+
+  function toggleOption(group: string, code: string, multi: boolean) {
+    setSelection((prev) => {
+      const current = prev[group] ?? [];
+      if (!multi) return { ...prev, [group]: [code] };
+      const next = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
+      return { ...prev, [group]: next };
+    });
+  }
+
+  async function book() {
+    if (!token || !townId || !selectedJob || !addressId || !chosenSlot) {
+      setError('Choose a service, slot, and address');
+      return;
+    }
+    if (missingGroup) {
+      setError(`Choose ${missingGroup.label}`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const order = await placeHomeServiceOrder(token, {
+        townId,
+        subJobCode: selectedJob.code,
+        addressId,
+        slotStart: chosenSlot.start,
+        slotEnd: chosenSlot.end,
+        paymentMethod: payMethod,
+        paymentGateway: payMethod === 'UPI' ? gateway : undefined,
+        contactPhone: tenDigitIndianPhone(session?.phone) ?? undefined,
+        optionCodes: codes,
+      });
+      if (payMethod === 'COD') {
+        navigate(`/services/orders/${order.id}`);
+        return;
+      }
+      preloadGatewayCheckout();
+      let payError: string | undefined;
+      try {
+        const checkout = await resolveOnlineCheckout({
+          token,
+          payment: order.payment,
+          paymentGateway: gateway,
+          retry: () => retryHomeServicePayment(token, order.id, gateway),
+        });
+        const paid = await openGatewayCheckout(checkout, {
+          contact: session?.phone ?? undefined,
+        });
+        await confirmOnlinePaymentResilient(token, paid);
+      } catch (err) {
+        if (!(err instanceof CheckoutDismissedError)) {
+          payError = err instanceof ApiError || err instanceof Error ? err.message : 'Payment failed';
+        }
+      }
+      navigate(`/services/orders/${order.id}`, payError ? { state: { payError } } : undefined);
+    } catch (e) {
+      if (e instanceof ApiError) {
+        setError(e.message);
+      } else {
+        setError(e instanceof Error ? e.message : 'Booking failed');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function shell(children: ReactNode, dock?: ReactNode) {
+    return (
+      <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
+        <div className="hlm-hs">
+          {children}
+          {dock}
+        </div>
+      </PortalShell>
+    );
+  }
+
+  function jobCard(category: HomeServiceCategory, job: HomeServiceSubJob) {
+    return (
+      <button key={job.code} type="button" className="hlm-hs-job" onClick={() => openJob(category.code, job.code)}>
+        <span className="hlm-hs-job-photo">
+          <Photo src={jobPhoto(job.code, category.code)} alt={job.name} />
+          <b>{durationLabel(job.durationMinutes)}</b>
+        </span>
+        <span className="hlm-hs-job-copy">
+          <strong>{job.name}</strong>
+          <em>
+            {jobHint(job.code)} · {job.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit, then quote' : 'Fixed price'}
+          </em>
+        </span>
+        <span className="hlm-hs-price">
+          {money(job.startsAt ?? job.defaultPrice)}
+          <small>{job.pricingKind === 'VISIT_THEN_QUOTE' ? 'Starts at' : 'Book'}</small>
+        </span>
+      </button>
+    );
+  }
+
+  if (!hasTown) {
+    return shell(
+      <div className="hlm-hs-empty">
+        <p className="hlm-hs-muted">Choose your town to see available services.</p>
+      </div>,
+    );
+  }
+
+  if (homeServicesReady && !homeServicesEnabled) {
+    return shell(
+      <div className="hlm-hs-empty">
+        <p className="hlm-hs-muted">Home services are not available in this town yet.</p>
+        <Link to="/shop">Back to shop</Link>
+      </div>,
+    );
+  }
+
+  return shell(
+    <>
+      {screen === 'discover' ? (
+        <>
+          <header className="hlm-hs-hero">
+            <Photo src={HERO_PHOTO} alt="Illustrated male and female helpers arriving for a home visit" className="hlm-hs-hero-photo" />
+            <div className="hlm-hs-hero-copy">
+              <p className="hlm-hs-kicker">Koya Home · {townLabel || 'Your town'}</p>
+              <h1>Help at your door</h1>
+              <p>Book a helper or technician for your home.</p>
+            </div>
+          </header>
+          <input
+            className="hlm-hs-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search a job, e.g. fridge or AC"
+            aria-label="Search home services"
+          />
+          {!query.trim() ? (
+            <ol className="hlm-hs-how">
+              <li>
+                <Photo src={HOW_SEE_PHOTO} alt="" />
+                <span>
+                  <b>1. Pick a job</b>
+                  <i>Choose the work you need</i>
+                </span>
+              </li>
+              <li>
+                <Photo src={HOW_WINDOW_PHOTO} alt="" />
+                <span>
+                  <b>2. Choose a time</b>
+                  <i>Pick a 2-hour slot</i>
+                </span>
+              </li>
+              <li>
+                <Photo src={HOW_PAY_PHOTO} alt="" />
+                <span>
+                  <b>3. Pay and book</b>
+                  <i>UPI or cash on visit</i>
+                </span>
+              </li>
+            </ol>
+          ) : null}
+        </>
+      ) : (
+        <div className="hlm-hs-banner">
+          <Photo
+            src={screen === 'book' && selectedJob ? jobPhoto(selectedJob.code, selectedCategory?.code) : categoryPhoto(selectedCategory?.code || '')}
+            alt={screen === 'book' ? selectedJob?.name || 'Service' : selectedCategory?.name || 'Service'}
+          />
+          <div className="hlm-hs-banner-copy">
+            <button
+              type="button"
+              className="hlm-hs-back"
+              onClick={() => (screen === 'book' && selectedCategory ? setParams({ cat: selectedCategory.code }) : setParams({}))}
+            >
+              ← {screen === 'book' ? selectedCategory?.name || 'Jobs' : 'All services'}
+            </button>
+            <h1>{screen === 'book' ? selectedJob?.name : selectedCategory?.name}</h1>
+            <p>
+              {screen === 'book'
+                ? `${durationLabel(selectedJob?.durationMinutes || 60)} visit · ${
+                    selectedCategory?.code === 'INSTA_ASSIST' ? 'helper' : 'technician'
+                  } comes in the chosen window`
+                : `${selectedCategory?.subJobs.length || 0} jobs · prices for ${townLabel || 'this town'}`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {loading ? <p className="hlm-hs-muted">Loading…</p> : null}
+      {error ? <p className="hlm-hs-error">{error}</p> : null}
+
+      {screen === 'discover' ? (
+        query.trim() ? (
+          <div className="hlm-hs-jobs">
+            {searchHits.length === 0 ? <p className="hlm-hs-muted">No matching jobs.</p> : null}
+            {searchHits.map(({ category, job }) => jobCard(category, job))}
+          </div>
+        ) : (
+          <>
+            <div className="hlm-hs-section">
+              <h2>Choose a service</h2>
+            </div>
+            <div className="hlm-hs-cats">
+              {categories.map((category) => (
+                <button key={category.code} type="button" className="hlm-hs-cat" onClick={() => openCategory(category.code)}>
+                  <Photo src={categoryPhoto(category.code)} alt={category.name} />
+                  <span>
+                    <strong>{category.name}</strong>
+                    <em>
+                      {category.subJobs.length} jobs · from {money(startingPrice(category))}
+                    </em>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {popularJobs.length > 0 ? (
+              <>
+                <div className="hlm-hs-section">
+                  <h2>Popular jobs</h2>
+                </div>
+                <div className="hlm-hs-popular">
+                  {popularJobs.map(({ category, job }) => (
+                    <button key={job.code} type="button" className="hlm-hs-pop" onClick={() => openJob(category.code, job.code)}>
+                      <Photo src={jobPhoto(job.code, category.code)} alt={job.name} />
+                      <strong>{job.name}</strong>
+                      <em>
+                        {durationLabel(job.durationMinutes)} · {money(job.startsAt ?? job.defaultPrice)}
+                      </em>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </>
+        )
+      ) : null}
+
+      {screen === 'jobs' && selectedCategory ? (
+        <div className="hlm-hs-jobs">
+          {selectedCategory.subJobs.map((job) => jobCard(selectedCategory, job))}
+        </div>
+      ) : null}
+
+      {screen === 'book' && selectedJob ? (
+        <>
+          <div className="hlm-hs-steps" aria-label="Booking steps">
+            <span>
+              <em>1</em> Job
+            </span>
+            <span className="on">
+              <em>2</em> Details
+            </span>
+            <span>
+              <em>3</em> Pay
+            </span>
+          </div>
+
+          <section className="hlm-hs-panel">
+            <div className="hlm-hs-summary no-thumb">
+              <span>
+                <strong>{selectedJob.name}</strong>
+                <em className="hlm-hs-muted">
+                  {selectedJob.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit fee now, repair quote after inspection' : 'Fixed price for this visit'}
+                </em>
+              </span>
+              <span className="hlm-hs-price">{money(visit)}</span>
+            </div>
+          </section>
+
+          {groups.map((group) => (
+            <section key={group.group} className="hlm-hs-panel">
+              <h2>{group.label}</h2>
+              <div className={group.options.length <= 4 ? 'hlm-hs-opts photos' : 'hlm-hs-opts photos wrap'}>
+                {group.options.map((option) => {
+                  const on = (selection[group.group] ?? []).includes(option.code);
+                  return (
+                    <button
+                      key={option.code}
+                      type="button"
+                      className={on ? 'hlm-hs-opt photo on' : 'hlm-hs-opt photo'}
+                      onClick={() => toggleOption(group.group, option.code, group.multi)}
+                    >
+                      <Photo src={optionPhoto(option, selectedJob.code, selectedCategory?.code)} alt={option.name} />
+                      <b>{option.name}</b>
+                      <i>
+                        {option.priceMode === 'REPLACE'
+                          ? money(option.price)
+                          : Number(option.price) > 0
+                            ? `+${money(option.price)}`
+                            : money(option.price)}
+                      </i>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+
+          {(selectedJob.rateCard ?? []).length > 0 ? (
+            <section className="hlm-hs-panel">
+              <button type="button" className="hlm-hs-rate" onClick={() => setShowRateCard((v) => !v)}>
+                <span>Standard rate card</span>
+                <span>{showRateCard ? 'Hide' : 'View'}</span>
+              </button>
+              {showRateCard
+                ? (selectedJob.rateCard ?? []).map((line) => (
+                    <div key={line.code} className="hlm-hs-rate-line">
+                      <span>
+                        {line.name} · {line.kind === 'PARTS' ? 'Parts' : 'Labour'}
+                      </span>
+                      <strong>{money(line.price)}</strong>
+                    </div>
+                  ))
+                : null}
+              <p className="hlm-hs-note">After inspection, extra work is quoted only from this rate card.</p>
+            </section>
+          ) : null}
+
+          <section className="hlm-hs-panel">
+            <h2>Visit window</h2>
+            <p className="hlm-hs-note">Helper comes in this window, then stays {durationLabel(selectedJob.durationMinutes || 60)}.</p>
+            {slots.length === 0 ? (
+              <p className="hlm-hs-muted">
+                No window left that fits a {durationLabel(selectedJob.durationMinutes || 60)} visit. Try tomorrow morning.
+              </p>
+            ) : null}
+            <div className="hlm-hs-slots">
+              {slots.map((slot) => (
+                <button
+                  key={slot.id}
+                  type="button"
+                  className={slot.id === chosenSlot?.id ? 'hlm-hs-slot on' : 'hlm-hs-slot'}
+                  onClick={() => setSlotId(slot.id)}
+                >
+                  <b>
+                    {slot.day} · {slot.label}
+                  </b>
+                  <i>{durationLabel(selectedJob.durationMinutes || 60)} visit</i>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="hlm-hs-panel">
+            <div className="hlm-hs-row two">
+              <label className="hlm-hs-label">
+                Address
+                <select value={addressId} onChange={(e) => setAddressId(e.target.value)}>
+                  {addresses.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {[a.line1, a.line2, a.pincode].filter(Boolean).join(', ')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="hlm-hs-label">
+                Pay with
+                <div className="hlm-hs-pay">
+                  {homeServicesUpiEnabled ? (
+                    <button type="button" className={payMethod === 'UPI' ? 'on' : undefined} onClick={() => setPayMethod('UPI')}>
+                      UPI
+                    </button>
+                  ) : null}
+                  {homeServicesCodEnabled ? (
+                    <button type="button" className={payMethod === 'COD' ? 'on' : undefined} onClick={() => setPayMethod('COD')}>
+                      COD
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            {addresses.length === 0 ? (
+              <p className="hlm-hs-note">
+                Add a town address to book. <Link to="/addresses">Add address</Link>
+              </p>
+            ) : (
+              <p className="hlm-hs-note">
+                Need another address? <Link to="/addresses">Manage addresses</Link>
+              </p>
+            )}
+            {payMethod === 'UPI' ? (
+              <PaymentGatewayChoices value={gateway} onChange={setGateway} options={gateways.options} />
+            ) : null}
+            {selectedJob.pricingKind === 'VISIT_THEN_QUOTE' ? (
+              <p className="hlm-hs-note">Visit fee now; repair quote after inspection from the rate card.</p>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+    </>,
+    screen === 'book' && selectedJob ? (
+      <div className="hlm-hs-dock">
+        {showBreakup ? (
+          <HomeServicePriceBreakup
+            visit={visit}
+            visitLabel={selectedJob.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit fee' : 'Service'}
+            platformFee={platformFee}
+            commission={buyerCommission}
+            commissionPercent={instaAssist ? instaAssistBuyerCommissionPercent : 0}
+            codFee={codFee}
+            total={total}
+          />
+        ) : null}
+        <div>
+          <small>{chosenSlot ? `${chosenSlot.day} ${chosenSlot.label}` : 'Pick a window'}</small>
+          <div className="hlm-hs-dock-total">
+            <strong>{money(total)}</strong>
+            <button
+              type="button"
+              className="hlm-hs-breakup-link"
+              aria-expanded={showBreakup}
+              onClick={() => setShowBreakup((open) => !open)}
+            >
+              Breakup
+            </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="hlm-hs-dock-pay"
+          disabled={busy || !selectedJob || !addressId || !chosenSlot || Boolean(missingGroup)}
+          onClick={() => void book()}
+        >
+          {busy ? 'Booking…' : payMethod === 'COD' ? 'Book with COD' : 'Pay & book'}
+        </button>
+      </div>
+    ) : null,
+  );
+}

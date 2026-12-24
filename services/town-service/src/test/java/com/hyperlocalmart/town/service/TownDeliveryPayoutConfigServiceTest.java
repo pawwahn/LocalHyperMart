@@ -9,7 +9,9 @@ import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.Per
 import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.VolumeSlabIncentive;
 import com.hyperlocalmart.town.dto.response.TownDeliveryPayoutConfigResponse.VolumeSlabTier;
 import com.hyperlocalmart.town.entity.TownConfig;
+import com.hyperlocalmart.town.entity.TownHistory;
 import com.hyperlocalmart.town.repository.TownConfigRepository;
+import com.hyperlocalmart.town.repository.TownHistoryRepository;
 import com.hyperlocalmart.town.repository.TownRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.when;
 class TownDeliveryPayoutConfigServiceTest {
 
     @Mock private TownConfigRepository townConfigRepository;
+    @Mock private TownHistoryRepository townHistoryRepository;
     @Mock private TownRepository townRepository;
     @Mock private AdminAuditor adminAuditService;
     @InjectMocks private TownDeliveryPayoutConfigService service;
@@ -91,13 +94,15 @@ class TownDeliveryPayoutConfigServiceTest {
         service.replace(townId, req);
 
         ArgumentCaptor<TownConfig> captor = ArgumentCaptor.forClass(TownConfig.class);
-        verify(townConfigRepository).save(captor.capture());
+        verify(townConfigRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        TownConfig saved = captor.getAllValues().get(1);
         @SuppressWarnings("unchecked")
-        Map<String, Object> agent = (Map<String, Object>) captor.getValue().getConfigValue().get("agent");
+        Map<String, Object> agent = (Map<String, Object>) saved.getConfigValue().get("agent");
         @SuppressWarnings("unchecked")
         Map<String, Object> perOrder = (Map<String, Object>) agent.get("perOrder");
         assertThat(perOrder.get("lastMileAmount")).isEqualTo(new BigDecimal("25.00"));
-        assertThat(captor.getValue().getConfigValue().get("townAdminCanEditAgentRates")).isEqualTo(true);
+        assertThat(saved.getConfigValue().get("townAdminCanEditAgentRates")).isEqualTo(true);
+        assertThat(saved.getEffectiveTo()).isNull();
     }
 
     @Test
@@ -126,18 +131,19 @@ class TownDeliveryPayoutConfigServiceTest {
         service.updateAgentRates(townId, request, true);
 
         ArgumentCaptor<TownConfig> captor = ArgumentCaptor.forClass(TownConfig.class);
-        verify(townConfigRepository).save(captor.capture());
+        verify(townConfigRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        TownConfig saved = captor.getAllValues().get(1);
         @SuppressWarnings("unchecked")
-        Map<String, Object> hub = (Map<String, Object>) captor.getValue().getConfigValue().get("hub");
+        Map<String, Object> hub = (Map<String, Object>) saved.getConfigValue().get("hub");
         @SuppressWarnings("unchecked")
         Map<String, Object> hubPerOrder = (Map<String, Object>) hub.get("perOrder");
         assertThat(hubPerOrder.get("pickupAmount")).isEqualTo(new BigDecimal("4.00"));
         @SuppressWarnings("unchecked")
-        Map<String, Object> agent = (Map<String, Object>) captor.getValue().getConfigValue().get("agent");
+        Map<String, Object> agent = (Map<String, Object>) saved.getConfigValue().get("agent");
         @SuppressWarnings("unchecked")
         Map<String, Object> agentPerOrder = (Map<String, Object>) agent.get("perOrder");
         assertThat(agentPerOrder.get("pickupAmount")).isEqualTo(new BigDecimal("12.00"));
-        assertThat(captor.getValue().getConfigValue().get("townAdminCanEditAgentRates")).isEqualTo(false);
+        assertThat(saved.getConfigValue().get("townAdminCanEditAgentRates")).isEqualTo(false);
     }
 
     @Test
@@ -195,6 +201,38 @@ class TownDeliveryPayoutConfigServiceTest {
         assertThatThrownBy(() -> service.replace(townId, req))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("overlap");
+    }
+
+    @Test
+    void getAsOf_keepsTheRateFromThatDay() {
+        when(townRepository.existsById(townId)).thenReturn(true);
+        Instant changed = Instant.parse("2026-10-04T08:56:12Z");
+        TownHistory change = TownHistory.builder()
+                .townId(townId)
+                .actorUserId(UUID.randomUUID())
+                .action("UPDATE_HUB_AGENT_PAY")
+                .createdAt(changed)
+                .beforeSnapshot(Map.of(
+                        "hub", Map.of("enabled", true, "perOrder", Map.of(
+                                "enabled", true, "pickupAmount", 0, "lastMileAmount", 0, "completedOrderAmount", 8)),
+                        "agent", Map.of("enabled", true, "perOrder", Map.of(
+                                "enabled", true, "pickupAmount", 0, "lastMileAmount", 0, "completedOrderAmount", 8))))
+                .afterSnapshot(Map.of(
+                        "hub", Map.of("enabled", true, "perOrder", Map.of(
+                                "enabled", true, "pickupAmount", 5, "lastMileAmount", 0, "completedOrderAmount", 13)),
+                        "agent", Map.of("enabled", true, "perOrder", Map.of(
+                                "enabled", true, "pickupAmount", 14, "lastMileAmount", 0, "completedOrderAmount", 14))))
+                .build();
+        when(townHistoryRepository.findByTownIdAndActionInOrderByCreatedAtAsc(
+                eq(townId), eq(List.of("UPDATE_HUB_AGENT_PAY", "UPDATE_AGENT_RATES"))))
+                .thenReturn(List.of(change));
+
+        TownDeliveryPayoutConfigResponse before = service.getAsOf(townId, Instant.parse("2026-09-05T10:00:00Z"));
+        TownDeliveryPayoutConfigResponse after = service.getAsOf(townId, Instant.parse("2026-10-17T18:00:00Z"));
+
+        assertThat(before.getHub().getPerOrder().getCompletedOrderAmount()).isEqualByComparingTo("8.00");
+        assertThat(after.getHub().getPerOrder().getPickupAmount()).isEqualByComparingTo("5.00");
+        assertThat(after.getHub().getPerOrder().getCompletedOrderAmount()).isEqualByComparingTo("13.00");
     }
 
     private TownDeliveryPayoutConfigResponse emptyEnabled() {

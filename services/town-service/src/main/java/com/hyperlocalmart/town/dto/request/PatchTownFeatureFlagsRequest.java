@@ -25,4 +25,24 @@ public class PatchTownFeatureFlagsRequest {
     private Boolean diagnosticsCodEnabled;
 
     private BigDecimal diagnosticsCodSurchargeAmount;
+
+    private Boolean homeServicesEnabled;
+
+    private Boolean homeServicesCodEnabled;
+
+    private Boolean homeServicesUpiEnabled;
+
+    private BigDecimal homeServicesPlatformFeeFlat;
+
+    private BigDecimal homeServicesCodSurchargeAmount;
+
+    private Boolean servicesFreeCancelBeforeTravel;
+
+    private Boolean homeServicesHubWalkInEnabled;
+
+    private Boolean homeServicesFemaleHelperEnabled;
+
+    private BigDecimal instaAssistBuyerCommissionPercent;
+
+    private BigDecimal instaAssistLabourCommissionPercent;
 }

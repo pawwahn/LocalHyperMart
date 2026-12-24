@@ -25,4 +25,8 @@ public interface RecipeIngredientRepository extends JpaRepository<RecipeIngredie
     @Modifying
     @Query("DELETE FROM RecipeIngredient ri WHERE ri.recipeId = :recipeId")
     void deleteByRecipeId(@Param("recipeId") UUID recipeId);
+
+    @Modifying(clearAutomatically = true)
+    @Query("DELETE FROM RecipeIngredient ri WHERE ri.masterItem.id = :masterItemId")
+    void deleteByMasterItemId(@Param("masterItemId") UUID masterItemId);
 }

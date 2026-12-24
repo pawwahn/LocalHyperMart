@@ -7,6 +7,7 @@ import com.hyperlocalmart.town.dto.request.PatchTownDriverHireRequest;
 import com.hyperlocalmart.town.dto.request.UpdateTownConfigRequest;
 import com.hyperlocalmart.town.dto.response.TownOperationalConfigResponse;
 import com.hyperlocalmart.town.dto.response.TownShopSettingsResponse;
+import com.hyperlocalmart.town.entity.PlatformHomeServicesSettings;
 import com.hyperlocalmart.town.entity.TownConfig;
 import com.hyperlocalmart.town.repository.TownConfigRepository;
 import com.hyperlocalmart.town.repository.TownRepository;
@@ -49,6 +50,7 @@ public class TownConfigService {
     private final TownRepository townRepository;
     private final PlatformSettingsService platformSettingsService;
     private final PlatformDriverHireSettingsService platformDriverHireSettingsService;
+    private final PlatformHomeServicesSettingsService platformHomeServicesSettingsService;
     private final AdminAuditor adminAuditService;
     private final TownVendorAgentDeliveryConfigService townVendorAgentDeliveryConfigService;
 
@@ -149,6 +151,7 @@ public class TownConfigService {
             value.put("beautyEnabled", request.getBeautyEnabled());
         }
         applyDiagnosticsSettings(value, request);
+        applyHomeServicesSettings(value, request);
         if (request.getFoodDeliveryEnabled() != null) {
             value.put("foodDeliveryEnabled", request.getFoodDeliveryEnabled());
         }
@@ -275,7 +278,15 @@ public class TownConfigService {
                 && request.getGroceryEnabled() == null
                 && request.getDiagnosticsPlatformFeeFlat() == null
                 && request.getDiagnosticsCodEnabled() == null
-                && request.getDiagnosticsCodSurchargeAmount() == null) {
+                && request.getDiagnosticsCodSurchargeAmount() == null
+                && request.getHomeServicesEnabled() == null
+                && request.getHomeServicesCodEnabled() == null
+                && request.getHomeServicesUpiEnabled() == null
+                && request.getHomeServicesPlatformFeeFlat() == null
+                && request.getHomeServicesCodSurchargeAmount() == null
+                && request.getServicesFreeCancelBeforeTravel() == null
+                && request.getHomeServicesHubWalkInEnabled() == null
+                && request.getHomeServicesFemaleHelperEnabled() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No feature flags to update");
         }
         ensureDefaultOperationalConfig(townId);
@@ -303,7 +314,9 @@ public class TownConfigService {
         if (request.getGroceryEnabled() != null) {
             value.put("groceryEnabled", request.getGroceryEnabled());
         }
-        applyDiagnosticsSettings(value, toUpdateRequest(request));
+        UpdateTownConfigRequest mapped = toUpdateRequest(request);
+        applyDiagnosticsSettings(value, mapped);
+        applyHomeServicesSettings(value, mapped);
         config.setConfigValue(value);
         config.setUpdatedAt(Instant.now());
         townConfigRepository.save(config);
@@ -649,6 +662,16 @@ public class TownConfigService {
                 .diagnosticsPlatformFeeFlat(readDiagnosticsPlatformFeeFlat(value))
                 .diagnosticsCodEnabled(readDiagnosticsCodEnabled(value))
                 .diagnosticsCodSurchargeAmount(readDiagnosticsCodSurchargeAmount(value))
+                .homeServicesEnabled(readNullableBoolean(value, "homeServicesEnabled"))
+                .homeServicesCodEnabled(readNullableBoolean(value, "homeServicesCodEnabled"))
+                .homeServicesUpiEnabled(readNullableBoolean(value, "homeServicesUpiEnabled"))
+                .homeServicesPlatformFeeFlat(readNullablePlatformFee(value, "homeServicesPlatformFeeFlat"))
+                .homeServicesCodSurchargeAmount(readNullableCodCharge(value, "homeServicesCodSurchargeAmount"))
+                .servicesFreeCancelBeforeTravel(readNullableBoolean(value, "servicesFreeCancelBeforeTravel"))
+                .homeServicesHubWalkInEnabled(readNullableBoolean(value, "homeServicesHubWalkInEnabled"))
+                .homeServicesFemaleHelperEnabled(readNullableBoolean(value, "homeServicesFemaleHelperEnabled"))
+                .instaAssistBuyerCommissionPercent(readNullablePercent(value, "instaAssistBuyerCommissionPercent"))
+                .instaAssistLabourCommissionPercent(readNullablePercent(value, "instaAssistLabourCommissionPercent"))
                 .beautyMinPrepayAmount(readBeautyMinPrepayAmount(value))
                 .beautyParlourPaymentFee(readBeautyParlourPaymentFee(value))
                 .buyerCancelOrderEnabled(readBuyerCancelOrderEnabled(value))
@@ -715,6 +738,7 @@ public class TownConfigService {
                 ? null
                 : cfg.getScratchByService().get("BEAUTY");
         boolean vendorAgentDeliveryEnabled = townVendorAgentDeliveryConfigService.get(townId).isEnabled();
+        HomeServicesResolved homeServices = resolveHomeServicesSettings(cfg);
         return TownShopSettingsResponse.builder()
                 .themeColor(cfg.getThemeColor())
                 .bestDealsEnabled(cfg.isBestDealsEnabled())
@@ -740,6 +764,17 @@ public class TownConfigService {
                 .diagnosticsPlatformFeeFlat(cfg.getDiagnosticsPlatformFeeFlat())
                 .diagnosticsCodEnabled(cfg.isDiagnosticsCodEnabled())
                 .diagnosticsCodSurchargeAmount(cfg.getDiagnosticsCodSurchargeAmount())
+                .homeServicesEnabled(homeServices.enabled())
+                .homeServicesCodEnabled(homeServices.codEnabled())
+                .homeServicesUpiEnabled(homeServices.upiEnabled())
+                .homeServicesPlatformFeeFlat(homeServices.platformFeeFlat())
+                .homeServicesCodSurchargeAmount(homeServices.codSurchargeAmount())
+                .servicesFreeCancelBeforeTravel(homeServices.freeCancelBeforeTravel())
+                .homeServicesLabourCommissionPercent(homeServices.labourCommissionPercent())
+                .instaAssistBuyerCommissionPercent(homeServices.instaAssistBuyerCommissionPercent())
+                .instaAssistLabourCommissionPercent(homeServices.instaAssistLabourCommissionPercent())
+                .hubTechnicianApprovalEnabled(homeServices.hubTechnicianApprovalEnabled())
+                .inviteRingMinutes(homeServices.inviteRingMinutes())
                 .beautyMinPrepayAmount(cfg.getBeautyMinPrepayAmount())
                 .beautyParlourPaymentFee(cfg.getBeautyParlourPaymentFee())
                 .beautyScratchEnabled(beautyScratch != null && beautyScratch.isEnabled())
@@ -906,6 +941,16 @@ public class TownConfigService {
         mapped.setDiagnosticsPlatformFeeFlat(request.getDiagnosticsPlatformFeeFlat());
         mapped.setDiagnosticsCodEnabled(request.getDiagnosticsCodEnabled());
         mapped.setDiagnosticsCodSurchargeAmount(request.getDiagnosticsCodSurchargeAmount());
+        mapped.setHomeServicesEnabled(request.getHomeServicesEnabled());
+        mapped.setHomeServicesCodEnabled(request.getHomeServicesCodEnabled());
+        mapped.setHomeServicesUpiEnabled(request.getHomeServicesUpiEnabled());
+        mapped.setHomeServicesPlatformFeeFlat(request.getHomeServicesPlatformFeeFlat());
+        mapped.setHomeServicesCodSurchargeAmount(request.getHomeServicesCodSurchargeAmount());
+        mapped.setServicesFreeCancelBeforeTravel(request.getServicesFreeCancelBeforeTravel());
+        mapped.setHomeServicesHubWalkInEnabled(request.getHomeServicesHubWalkInEnabled());
+        mapped.setHomeServicesFemaleHelperEnabled(request.getHomeServicesFemaleHelperEnabled());
+        mapped.setInstaAssistBuyerCommissionPercent(request.getInstaAssistBuyerCommissionPercent());
+        mapped.setInstaAssistLabourCommissionPercent(request.getInstaAssistLabourCommissionPercent());
         return mapped;
     }
 
@@ -923,6 +968,160 @@ public class TownConfigService {
             value.put(
                     "diagnosticsCodSurchargeAmount",
                     normalizeCodCharge(request.getDiagnosticsCodSurchargeAmount()));
+        }
+    }
+
+    public record HomeServicesResolved(
+            boolean enabled,
+            boolean codEnabled,
+            boolean upiEnabled,
+            BigDecimal platformFeeFlat,
+            BigDecimal codSurchargeAmount,
+            boolean freeCancelBeforeTravel,
+            boolean hubWalkInEnabled,
+            boolean femaleHelperEnabled,
+            BigDecimal labourCommissionPercent,
+            BigDecimal instaAssistBuyerCommissionPercent,
+            BigDecimal instaAssistLabourCommissionPercent,
+            boolean hubTechnicianApprovalEnabled,
+            int inviteRingMinutes) {}
+
+    @Transactional(readOnly = true)
+    public HomeServicesResolved resolveHomeServicesSettings(UUID townId) {
+        return resolveHomeServicesSettings(getOperationalConfig(townId));
+    }
+
+    public HomeServicesResolved resolveHomeServicesSettings(TownOperationalConfigResponse cfg) {
+        PlatformHomeServicesSettings platform = platformHomeServicesSettingsService.get();
+        boolean enabled = cfg.getHomeServicesEnabled() != null
+                ? cfg.getHomeServicesEnabled()
+                : platform != null && platform.isHomeServicesMasterEnabled();
+        boolean codEnabled = cfg.getHomeServicesCodEnabled() != null
+                ? cfg.getHomeServicesCodEnabled()
+                : platform == null || platform.isServicesCodEnabled();
+        boolean upiEnabled = cfg.getHomeServicesUpiEnabled() != null
+                ? cfg.getHomeServicesUpiEnabled()
+                : platform == null || platform.isServicesUpiEnabled();
+        BigDecimal platformFee = cfg.getHomeServicesPlatformFeeFlat() != null
+                ? cfg.getHomeServicesPlatformFeeFlat()
+                : platform != null && platform.getServicesPlatformFeeFlat() != null
+                        ? platform.getServicesPlatformFeeFlat()
+                        : BigDecimal.ZERO;
+        BigDecimal codSurcharge = cfg.getHomeServicesCodSurchargeAmount() != null
+                ? cfg.getHomeServicesCodSurchargeAmount()
+                : platform != null && platform.getServicesCodSurchargeAmount() != null
+                        ? platform.getServicesCodSurchargeAmount()
+                        : BigDecimal.ZERO;
+        boolean freeCancel = cfg.getServicesFreeCancelBeforeTravel() != null
+                ? cfg.getServicesFreeCancelBeforeTravel()
+                : platform == null || platform.isServicesFreeCancelBeforeTravel();
+        boolean hubWalkIn = cfg.getHomeServicesHubWalkInEnabled() != null
+                ? cfg.getHomeServicesHubWalkInEnabled()
+                : platform == null || platform.isHubWalkInEnabled();
+        boolean femaleHelper = cfg.getHomeServicesFemaleHelperEnabled() != null
+                ? cfg.getHomeServicesFemaleHelperEnabled()
+                : platform == null || platform.isFemaleHelperEnabled();
+        BigDecimal labourCommission = platform != null && platform.getLabourCommissionPercent() != null
+                ? platform.getLabourCommissionPercent()
+                : new BigDecimal("15.00");
+        BigDecimal instaBuyer = cfg.getInstaAssistBuyerCommissionPercent() != null
+                ? cfg.getInstaAssistBuyerCommissionPercent()
+                : platform != null && platform.getInstaAssistBuyerCommissionPercent() != null
+                        ? platform.getInstaAssistBuyerCommissionPercent()
+                        : BigDecimal.ZERO;
+        BigDecimal instaHelper = cfg.getInstaAssistLabourCommissionPercent() != null
+                ? cfg.getInstaAssistLabourCommissionPercent()
+                : platform != null && platform.getInstaAssistLabourCommissionPercent() != null
+                        ? platform.getInstaAssistLabourCommissionPercent()
+                        : new BigDecimal("15.00");
+        boolean hubApprove = platform != null && platform.isHubTechnicianApprovalEnabled();
+        int ringMinutes = platform != null ? Math.max(1, platform.getInviteRingMinutes()) : 2;
+        return new HomeServicesResolved(
+                enabled,
+                codEnabled,
+                upiEnabled,
+                platformFee.setScale(2, RoundingMode.HALF_UP),
+                codSurcharge.setScale(2, RoundingMode.HALF_UP),
+                freeCancel,
+                hubWalkIn,
+                femaleHelper,
+                labourCommission.setScale(2, RoundingMode.HALF_UP),
+                instaBuyer.setScale(2, RoundingMode.HALF_UP),
+                instaHelper.setScale(2, RoundingMode.HALF_UP),
+                hubApprove,
+                ringMinutes);
+    }
+
+    private static Boolean readNullableBoolean(Map<String, Object> value, String key) {
+        if (value == null || !value.containsKey(key)) {
+            return null;
+        }
+        Object raw = value.get(key);
+        if (raw == null) {
+            return null;
+        }
+        return truthy(raw);
+    }
+
+    private BigDecimal readNullablePlatformFee(Map<String, Object> value, String key) {
+        if (value == null || !value.containsKey(key) || value.get(key) == null) {
+            return null;
+        }
+        return normalizePlatformFee(readMoney(value, key, BigDecimal.ZERO));
+    }
+
+    private BigDecimal readNullableCodCharge(Map<String, Object> value, String key) {
+        if (value == null || !value.containsKey(key) || value.get(key) == null) {
+            return null;
+        }
+        return normalizeCodCharge(readMoney(value, key, BigDecimal.ZERO));
+    }
+
+    private BigDecimal readNullablePercent(Map<String, Object> value, String key) {
+        if (value == null || !value.containsKey(key) || value.get(key) == null) {
+            return null;
+        }
+        return PlatformHomeServicesSettingsService.percent(readMoney(value, key, BigDecimal.ZERO));
+    }
+
+    private static void applyHomeServicesSettings(Map<String, Object> value, UpdateTownConfigRequest request) {
+        if (request.getHomeServicesEnabled() != null) {
+            value.put("homeServicesEnabled", request.getHomeServicesEnabled());
+        }
+        if (request.getHomeServicesCodEnabled() != null) {
+            value.put("homeServicesCodEnabled", request.getHomeServicesCodEnabled());
+        }
+        if (request.getHomeServicesUpiEnabled() != null) {
+            value.put("homeServicesUpiEnabled", request.getHomeServicesUpiEnabled());
+        }
+        if (request.getHomeServicesPlatformFeeFlat() != null) {
+            value.put(
+                    "homeServicesPlatformFeeFlat",
+                    normalizePlatformFee(request.getHomeServicesPlatformFeeFlat()));
+        }
+        if (request.getHomeServicesCodSurchargeAmount() != null) {
+            value.put(
+                    "homeServicesCodSurchargeAmount",
+                    normalizeCodCharge(request.getHomeServicesCodSurchargeAmount()));
+        }
+        if (request.getServicesFreeCancelBeforeTravel() != null) {
+            value.put("servicesFreeCancelBeforeTravel", request.getServicesFreeCancelBeforeTravel());
+        }
+        if (request.getHomeServicesHubWalkInEnabled() != null) {
+            value.put("homeServicesHubWalkInEnabled", request.getHomeServicesHubWalkInEnabled());
+        }
+        if (request.getHomeServicesFemaleHelperEnabled() != null) {
+            value.put("homeServicesFemaleHelperEnabled", request.getHomeServicesFemaleHelperEnabled());
+        }
+        if (request.getInstaAssistBuyerCommissionPercent() != null) {
+            value.put(
+                    "instaAssistBuyerCommissionPercent",
+                    PlatformHomeServicesSettingsService.percent(request.getInstaAssistBuyerCommissionPercent()));
+        }
+        if (request.getInstaAssistLabourCommissionPercent() != null) {
+            value.put(
+                    "instaAssistLabourCommissionPercent",
+                    PlatformHomeServicesSettingsService.percent(request.getInstaAssistLabourCommissionPercent()));
         }
     }
 
@@ -1313,6 +1512,34 @@ public class TownConfigService {
         addBoolChange(parts, "Laundry", left.get("laundryEnabled"), right.get("laundryEnabled"));
         addBoolChange(parts, "Beauty", left.get("beautyEnabled"), right.get("beautyEnabled"));
         addBoolChange(parts, "Diagnostics", left.get("diagnosticsEnabled"), right.get("diagnosticsEnabled"));
+        addBoolChange(parts, "Home services", left.get("homeServicesEnabled"), right.get("homeServicesEnabled"));
+        addBoolChange(parts, "Home services COD", left.get("homeServicesCodEnabled"), right.get("homeServicesCodEnabled"));
+        addBoolChange(parts, "Home services UPI", left.get("homeServicesUpiEnabled"), right.get("homeServicesUpiEnabled"));
+        addMoneyChange(
+                parts,
+                "Home services platform fee",
+                left.get("homeServicesPlatformFeeFlat"),
+                right.get("homeServicesPlatformFeeFlat"));
+        addMoneyChange(
+                parts,
+                "Home services COD surcharge",
+                left.get("homeServicesCodSurchargeAmount"),
+                right.get("homeServicesCodSurchargeAmount"));
+        addPlainChange(
+                parts,
+                "InstaAssist booker commission %",
+                left.get("instaAssistBuyerCommissionPercent"),
+                right.get("instaAssistBuyerCommissionPercent"));
+        addPlainChange(
+                parts,
+                "InstaAssist helper commission %",
+                left.get("instaAssistLabourCommissionPercent"),
+                right.get("instaAssistLabourCommissionPercent"));
+        addBoolChange(
+                parts,
+                "Home services free cancel",
+                left.get("servicesFreeCancelBeforeTravel"),
+                right.get("servicesFreeCancelBeforeTravel"));
         addBoolChange(parts, "Food delivery", left.get("foodDeliveryEnabled"), right.get("foodDeliveryEnabled"));
         addBoolChange(parts, "Grocery", left.get("groceryEnabled"), right.get("groceryEnabled"));
         addBoolChange(parts, "Buyer cancel order", left.get("buyerCancelOrderEnabled"), right.get("buyerCancelOrderEnabled"));

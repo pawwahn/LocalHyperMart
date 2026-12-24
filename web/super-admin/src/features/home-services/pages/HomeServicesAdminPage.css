@@ -1,0 +1,214 @@
+.hs-admin-tabs {
+  display: inline-flex;
+  gap: 0;
+  margin: 0 0 0.55rem;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--text) 32%, var(--border));
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.hs-admin-tab {
+  border: none;
+  border-right: 1.5px solid color-mix(in srgb, var(--text) 32%, var(--border));
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 0.34rem 0.78rem;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.hs-admin-tab:last-child {
+  border-right: none;
+}
+
+.hs-admin-tab[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
+.hs-set {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.hs-set-card {
+  border: 1.5px solid color-mix(in srgb, var(--text) 32%, var(--border));
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.hs-set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1.5px solid color-mix(in srgb, var(--text) 32%, var(--border));
+  background: color-mix(in srgb, var(--text) 7%, var(--bg-elevated));
+}
+
+.hs-set-head h2 {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.hs-set-head p,
+.hs-set-hint {
+  margin: 0.08rem 0 0;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.hs-set-pill {
+  flex: 0 0 auto;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.hs-set-pill.on {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-elevated));
+  color: var(--accent);
+}
+
+.hs-set-pill.off {
+  background: color-mix(in srgb, var(--text-muted) 14%, var(--bg-elevated));
+  color: var(--text-muted);
+}
+
+.hs-set-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.hs-set-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.45rem;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.38rem 0.65rem;
+  border-top: 1px solid color-mix(in srgb, var(--text) 16%, var(--border));
+  cursor: pointer;
+}
+
+.hs-set-toggle:nth-child(-n + 2) {
+  border-top: none;
+}
+
+.hs-set-toggle:nth-child(odd) {
+  border-right: 1px solid color-mix(in srgb, var(--text) 16%, var(--border));
+}
+
+.hs-set-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+.hs-set-toggle strong {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.hs-set-copy {
+  min-width: 0;
+}
+
+.hs-set-copy small {
+  display: block;
+  margin-top: 0.08rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.hs-set-state {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.hs-set-state.on {
+  color: var(--accent);
+}
+
+.hs-set-rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.5rem 0.65rem 0.6rem;
+}
+
+.hs-set-rates label {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+  font-size: 0.7rem;
+  font-weight: 750;
+  color: var(--text-muted);
+}
+
+.hs-set-rates input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0.32rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--text) 32%, var(--border));
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.hs-set-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.65rem 0.55rem;
+  border-top: 1.5px solid color-mix(in srgb, var(--text) 32%, var(--border));
+}
+
+.hs-set-foot .hs-set-hint {
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .hs-set-rates {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .hs-set-toggles {
+    grid-template-columns: 1fr;
+  }
+
+  .hs-set-rates {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hs-set-toggle,
+  .hs-set-toggle:nth-child(odd) {
+    border-right: none;
+    border-top: 1px solid color-mix(in srgb, var(--text) 16%, var(--border));
+  }
+
+  .hs-set-toggle:first-child {
+    border-top: none;
+  }
+}

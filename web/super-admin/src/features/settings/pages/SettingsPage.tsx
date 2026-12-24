@@ -71,6 +71,7 @@ export function SettingsPage() {
   const [logoUploadBusy, setLogoUploadBusy] = useState(false);
   const [mealIconBusy, setMealIconBusy] = useState(false);
   const [mapSwitchTo, setMapSwitchTo] = useState<'OSM' | 'GOOGLE' | null>(null);
+  const [resetLegalOpen, setResetLegalOpen] = useState(false);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -125,9 +126,7 @@ export function SettingsPage() {
 
   async function onResetLegal() {
     if (!token) return;
-    if (!window.confirm('Replace Terms, Privacy and Refund with the shipped KoyaKart rules?')) {
-      return;
-    }
+    setResetLegalOpen(false);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -531,7 +530,7 @@ export function SettingsPage() {
           />
           <div style={styles.legalMeta}>
             <span style={styles.charCount}>{settings[legalTab].length.toLocaleString('en-IN')} chars</span>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => void onResetLegal()}>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setResetLegalOpen(true)}>
               Reset to shipped rules
             </Button>
           </div>
@@ -722,6 +721,16 @@ export function SettingsPage() {
           </>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={resetLegalOpen}
+        title="Reset legal copy?"
+        description="Replace Terms, Privacy and Refund with the shipped KoyaKart rules?"
+        confirmLabel="Reset"
+        danger={false}
+        busy={busy}
+        onClose={() => setResetLegalOpen(false)}
+        onConfirm={() => void onResetLegal()}
+      />
       <ConfirmDialog
         open={mapSwitchTo != null}
         danger={false}

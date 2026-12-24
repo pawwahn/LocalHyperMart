@@ -41,11 +41,14 @@ class VendorListingServiceTest {
     @Mock private MasterItemRepository masterItemRepository;
     @Mock private com.hyperlocalmart.catalog.repository.MasterItemImageRepository masterItemImageRepository;
     @Mock private com.hyperlocalmart.catalog.repository.VendorListingImageRepository vendorListingImageRepository;
+    @Mock private com.hyperlocalmart.catalog.repository.FoodMenuItemRepository foodMenuItemRepository;
+    @Mock private com.hyperlocalmart.catalog.repository.RecipeIngredientRepository recipeIngredientRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private UnitRepository unitRepository;
     @Mock private VendorShopClient vendorShopClient;
     @Mock private com.hyperlocalmart.catalog.client.AdminAuditClient adminAuditClient;
     @Mock private CatalogBrowseCache catalogBrowseCache;
+    @Mock private ProductCodeService productCodeService;
 
     @InjectMocks
     private VendorListingService vendorListingService;
@@ -114,12 +117,17 @@ class VendorListingServiceTest {
     void deleteMasterItem_blockedWhenListingsExist() {
         UUID id = UUID.randomUUID();
         when(masterItemRepository.findById(id)).thenReturn(Optional.of(
-                MasterItem.builder().id(id).name("Apple").status(CatalogItemStatus.ACTIVE).build()));
-        when(vendorListingRepository.countByMasterItem_Id(id)).thenReturn(3L);
+                MasterItem.builder().id(id).productCode("P-100006679").name("Apple").status(CatalogItemStatus.ACTIVE).build()));
+        when(vendorListingRepository.findByMasterItem_IdOrderByCreatedAtDesc(id)).thenReturn(List.of(
+                VendorListing.builder().id(UUID.randomUUID()).build(),
+                VendorListing.builder().id(UUID.randomUUID()).build(),
+                VendorListing.builder().id(UUID.randomUUID()).build()));
 
         assertThatThrownBy(() -> vendorListingService.deleteMasterItem(id, UUID.randomUUID()))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("3 vendor listings");
+                .hasMessageContaining("P-100006679")
+                .hasMessageContaining("3 vendor listings")
+                .hasMessageContaining("Each vendor must delete their own listing first");
 
         verify(masterItemRepository, never()).delete(any());
     }
@@ -127,14 +135,52 @@ class VendorListingServiceTest {
     @Test
     void deleteMasterItem_removesWhenUnused() {
         UUID id = UUID.randomUUID();
-        MasterItem item = MasterItem.builder().id(id).name("Apple").status(CatalogItemStatus.ACTIVE).build();
+        MasterItem item = MasterItem.builder().id(id).productCode("P-100000001").name("Apple").status(CatalogItemStatus.ACTIVE).build();
         when(masterItemRepository.findById(id)).thenReturn(Optional.of(item));
-        when(vendorListingRepository.countByMasterItem_Id(id)).thenReturn(0L);
+        when(vendorListingRepository.findByMasterItem_IdOrderByCreatedAtDesc(id)).thenReturn(List.of());
 
         vendorListingService.deleteMasterItem(id, UUID.randomUUID());
 
+        verify(foodMenuItemRepository).clearMasterItemId(id);
+        verify(recipeIngredientRepository).deleteByMasterItemId(id);
         verify(masterItemImageRepository).deleteByMasterItemId(id);
+        verify(masterItemImageRepository).flush();
         verify(masterItemRepository).delete(item);
+    }
+
+    @Test
+    void deleteMasterItem_doesNotRemoveVendorListings() {
+        UUID id = UUID.randomUUID();
+        UUID listingId = UUID.randomUUID();
+        MasterItem item = MasterItem.builder().id(id).productCode("P-100006679").name("Allter Baby Diaper").status(CatalogItemStatus.ACTIVE).build();
+        VendorListing listing = VendorListing.builder().id(listingId).build();
+        when(masterItemRepository.findById(id)).thenReturn(Optional.of(item));
+        when(vendorListingRepository.findByMasterItem_IdOrderByCreatedAtDesc(id)).thenReturn(List.of(listing));
+
+        assertThatThrownBy(() -> vendorListingService.deleteMasterItem(id, UUID.randomUUID(), true))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("P-100006679")
+                .hasMessageContaining("The vendor must delete that listing first");
+
+        verify(vendorListingRepository, never()).deleteAll(any());
+        verify(masterItemRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteMyListing_removesOnlyThatVendorsListing() {
+        UUID vendorId = UUID.randomUUID();
+        UUID listingId = UUID.randomUUID();
+        UUID masterItemId = UUID.randomUUID();
+        MasterItem item = MasterItem.builder().id(masterItemId).productCode("P-100006679").name("Allter Baby Diaper").status(CatalogItemStatus.ACTIVE).build();
+        VendorListing listing = VendorListing.builder().id(listingId).vendorId(vendorId).masterItem(item).build();
+        when(vendorListingRepository.findByIdAndVendorId(listingId, vendorId)).thenReturn(Optional.of(listing));
+
+        vendorListingService.deleteMyListing(vendorId, listingId, UUID.randomUUID());
+
+        verify(foodMenuItemRepository).clearVendorListingIds(List.of(listingId));
+        verify(vendorListingImageRepository).deleteByListingId(listingId);
+        verify(vendorListingRepository).delete(listing);
+        verify(masterItemRepository, never()).delete(any());
     }
 
     @Test

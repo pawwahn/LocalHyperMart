@@ -13,6 +13,7 @@ import { beautyBookingTotal, beautyPaymentPlanView } from '@hlm-beauty';
 import { fetchMyBeautyOrders, type BeautyOrder } from '@/features/beauty/api/beautyApi';
 import { fetchMyDiagnosticsOrders, type DiagnosticsOrder } from '@/features/diagnostics/api/diagnosticsApi';
 import { fetchMyDriverHireOrders, type DriverHireOrder } from '@/features/driver-hire/api/driverHireApi';
+import { fetchHomeServiceOrders, type HomeServiceOrder } from '@/features/home-services/api/homeServicesApi';
 import { diagnosticsReportReady } from '@/features/diagnostics/lib/diagnosticsOrderProgress';
 import { useBuyerAlerts } from '../hooks/useBuyerAlerts';
 import { BUYER_ORDER_LAYOUT_CSS } from '@/shared/layout/buyerOrderLayout';
@@ -47,7 +48,8 @@ type HistoryItem =
   | { kind: 'laundry'; at: number; order: LaundryOrder }
   | { kind: 'beauty'; at: number; order: BeautyOrder }
   | { kind: 'diagnostics'; at: number; order: DiagnosticsOrder }
-  | { kind: 'driver-hire'; at: number; order: DriverHireOrder };
+  | { kind: 'driver-hire'; at: number; order: DriverHireOrder }
+  | { kind: 'home-services'; at: number; order: HomeServiceOrder };
 
 function placedMs(value?: string | null): number {
   if (!value) return 0;
@@ -88,6 +90,18 @@ function diagnosticsTotal(order: DiagnosticsOrder): number {
 
 function diagnosticsHistoryAt(order: DiagnosticsOrder): number {
   return placedMs(order.placedAt) || placedMs(order.slotStart) || placedMs(order.slotEnd);
+}
+
+function homeServicePayHint(order: HomeServiceOrder): string {
+  const m = order.paymentMethod?.toUpperCase() ?? '';
+  const ps = order.paymentStatus?.toUpperCase() ?? '';
+  if (m === 'COD') {
+    if (ps === 'COD_COLLECTED') return 'Cash collected';
+    return 'Pay at visit (COD)';
+  }
+  if (ps === 'PAID') return 'Online · paid';
+  if (order.status === 'AWAITING_PAYMENT') return 'Online · payment pending';
+  return 'Online';
 }
 
 function diagnosticsPayHint(order: DiagnosticsOrder): string {
@@ -153,6 +167,7 @@ export function OrdersPage() {
   const [beautyOrders, setBeautyOrders] = useState<BeautyOrder[]>([]);
   const [diagOrders, setDiagOrders] = useState<DiagnosticsOrder[]>([]);
   const [driverHireOrders, setDriverHireOrders] = useState<DriverHireOrder[]>([]);
+  const [homeServiceOrders, setHomeServiceOrders] = useState<HomeServiceOrder[]>([]);
   const [auxiliaryError, setAuxiliaryError] = useState<string | null>(null);
   const authExpired = Boolean(error && /sign-in expired|invalid jwt|unauthorized/i.test(error));
   const [query, setQuery] = useState('');
@@ -165,6 +180,7 @@ export function OrdersPage() {
       setBeautyOrders([]);
       setDiagOrders([]);
       setDriverHireOrders([]);
+      setHomeServiceOrders([]);
       setAuxiliaryError(null);
       return;
     }
@@ -180,16 +196,18 @@ export function OrdersPage() {
       }
     };
     const token = session.accessToken;
-    const [laundry, beauty, diag, driverHire] = await Promise.all([
+    const [laundry, beauty, diag, driverHire, homeServices] = await Promise.all([
       guarded('laundry', () => fetchMyLaundryOrders(token, townId), [] as LaundryOrder[]),
       guarded('glam', () => fetchMyBeautyOrders(token, townId), [] as BeautyOrder[]),
       guarded('lab bookings', () => fetchMyDiagnosticsOrders(token, townId), [] as DiagnosticsOrder[]),
       guarded('driver hire', () => fetchMyDriverHireOrders(token, townId), [] as DriverHireOrder[]),
+      guarded('home services', () => fetchHomeServiceOrders(token, townId), [] as HomeServiceOrder[]),
     ]);
     setLaundryOrders(laundry);
     setBeautyOrders(beauty);
     setDiagOrders(diag);
     setDriverHireOrders(driverHire);
+    setHomeServiceOrders(homeServices);
     if (failures.length > 0) {
       setAuxiliaryError(`Couldn't load ${failures.join(', ')}. Tap refresh to try again.`);
     }
@@ -224,10 +242,15 @@ export function OrdersPage() {
         at: placedMs(order.placedAt),
         order,
       })),
+      ...homeServiceOrders.map((order) => ({
+        kind: 'home-services' as const,
+        at: placedMs(order.placedAt),
+        order,
+      })),
     ];
     rows.sort((a, b) => b.at - a.at);
     return rows;
-  }, [laundryOrders, beautyOrders, diagOrders, driverHireOrders, orders]);
+  }, [laundryOrders, beautyOrders, diagOrders, driverHireOrders, homeServiceOrders, orders]);
 
   const periodOptions = useMemo(() => buildPeriodOptions(history.map((row) => row.at)), [history]);
 
@@ -255,6 +278,11 @@ export function OrdersPage() {
       if (row.kind === 'driver-hire') {
         const order = row.order;
         const hay = `${order.orderNumber} ${order.statusLabel} driver hire chauffeur`.toLowerCase();
+        return hay.includes(q);
+      }
+      if (row.kind === 'home-services') {
+        const order = row.order;
+        const hay = `${order.orderNumber} ${order.statusLabel} ${order.subJobName} home services instaassist ${homeServicePayHint(order)}`.toLowerCase();
         return hay.includes(q);
       }
       const o = row.order;
@@ -301,7 +329,7 @@ export function OrdersPage() {
         <EmptyState
           icon="📦"
           title="No orders yet"
-          description="Grocery, glam, laundry, and lab home-collection bookings show up here."
+          description="Grocery, glam, laundry, lab, and home-service bookings show up here."
           actionLabel="Shop now"
           onAction={() => navigate('/shop')}
         />
@@ -368,6 +396,45 @@ export function OrdersPage() {
             <>
               <div className="hlm-buyer-orders-list" style={styles.list}>
                 {shown.map((row, index) => {
+                  if (row.kind === 'home-services') {
+                    const order = row.order;
+                    const total = Number(order.buyerPayable ?? 0);
+                    return (
+                      <button
+                        key={order.id}
+                        type="button"
+                        className="hlm-buyer-orders-row"
+                        style={{
+                          ...styles.row,
+                          borderTop: index === 0 ? 'none' : '1px solid var(--border)',
+                        }}
+                        onClick={() => navigate(`/services/orders/${order.id}`)}
+                      >
+                        <div style={styles.rowMain}>
+                          <div style={styles.metaRow}>
+                            <span className="hlm-buyer-orders-order-no" style={styles.orderNo}>
+                              {order.orderNumber}
+                            </span>
+                            <p className="hlm-buyer-orders-meta" style={styles.meta}>
+                              {formatWhen(order.placedAt)}
+                              {' · '}
+                              Home services · {order.subJobName}
+                              {' · '}
+                              {homeServicePayHint(order)}
+                            </p>
+                            <Badge tone={statusTone(order.statusLabel)}>{order.statusLabel}</Badge>
+                          </div>
+                        </div>
+                        <div style={styles.rowSide}>
+                          <p className="hlm-buyer-orders-amount" style={styles.amount}>
+                            ₹{total.toFixed(2).replace(/\.00$/, '')}
+                          </p>
+                          <OrderUpdateDot show={hasUnreadOrder(order.id)} />
+                          <p style={styles.chevron}>›</p>
+                        </div>
+                      </button>
+                    );
+                  }
                   if (row.kind === 'driver-hire') {
                     const order = row.order;
                     return (

@@ -97,6 +97,7 @@ export function StoreListingsPage() {
       'Shop',
       'VendorId',
       'Product',
+      'ProductId',
       'Category',
       'Unit',
       'MRP',
@@ -112,6 +113,7 @@ export function StoreListingsPage() {
         item.shopName,
         item.vendorId,
         item.itemName,
+        item.productCode || item.masterItemId,
         item.category,
         item.unit,
         item.mrp ?? '',
@@ -234,6 +236,7 @@ export function StoreListingsPage() {
                   <tr>
                     <th style={styles.th}>Product</th>
                     <th style={styles.th}>Shop</th>
+                    <th style={styles.th}>ID</th>
                     <th style={styles.th}>Town</th>
                     <th style={styles.th}>Category</th>
                     <th style={styles.th}>Unit</th>
@@ -250,6 +253,9 @@ export function StoreListingsPage() {
                         <strong>{item.itemName}</strong>
                       </td>
                       <td style={styles.td}>{item.shopName}</td>
+                      <td style={styles.productId} title={item.productCode || item.masterItemId}>
+                        {item.productCode || item.masterItemId}
+                      </td>
                       <td style={styles.tdMuted}>{townNameById.get(item.townId) ?? item.townId}</td>
                       <td style={styles.tdMuted}>{item.category}</td>
                       <td style={styles.tdMuted}>{item.unit}</td>
@@ -361,6 +367,15 @@ const styles: Record<string, CSSProperties> = {
     textTransform: 'uppercase',
   },
   td: { padding: '0.32rem 0.4rem', borderBottom: '1px solid var(--border)', verticalAlign: 'middle' },
+  productId: {
+    padding: '0.32rem 0.4rem',
+    borderBottom: '1px solid var(--border)',
+    verticalAlign: 'middle',
+    whiteSpace: 'nowrap',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    fontSize: '0.72rem',
+    userSelect: 'text',
+  },
   tdMuted: {
     padding: '0.32rem 0.4rem',
     borderBottom: '1px solid var(--border)',

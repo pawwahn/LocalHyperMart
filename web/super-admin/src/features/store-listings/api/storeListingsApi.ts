@@ -7,6 +7,7 @@ export type AdminListingVm = {
   shopId: string;
   shopName: string;
   masterItemId: string;
+  productCode?: string | null;
   itemName: string;
   category: string;
   unit: string;

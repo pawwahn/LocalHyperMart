@@ -1,0 +1,435 @@
+{
+  "categories": [
+    {
+      "code": "INSTA_ASSIST",
+      "name": "InstaAssist",
+      "skillCode": "INSTA_ASSIST",
+      "enabled": true,
+      "subJobs": [
+        {
+          "code": "INSTA_45",
+          "name": "InstaAssist 45 min",
+          "pricingKind": "FIXED",
+          "defaultPrice": 99,
+          "durationMinutes": 45,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "INSTA_60",
+          "name": "InstaAssist 60 min",
+          "pricingKind": "FIXED",
+          "defaultPrice": 129,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA60_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA60_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA60_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "INSTA_90",
+          "name": "InstaAssist 90 min",
+          "pricingKind": "FIXED",
+          "defaultPrice": 179,
+          "durationMinutes": 90,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA90_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA90_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA90_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "INSTA_120",
+          "name": "InstaAssist 2 hours",
+          "pricingKind": "FIXED",
+          "defaultPrice": 229,
+          "durationMinutes": 120,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA120_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA120_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA120_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "INSTA_360",
+          "name": "InstaAssist 6 hours",
+          "pricingKind": "FIXED",
+          "defaultPrice": 599,
+          "durationMinutes": 360,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA360_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA360_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA360_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "INSTA_480",
+          "name": "InstaAssist 8 hours",
+          "pricingKind": "FIXED",
+          "defaultPrice": 749,
+          "durationMinutes": 480,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA480_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA480_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA480_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "INSTA_600",
+          "name": "InstaAssist 10 hours",
+          "pricingKind": "FIXED",
+          "defaultPrice": 899,
+          "durationMinutes": 600,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA600_CLEAN", "name": "Home tidy", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA600_KITCHEN", "name": "Kitchen help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "INSTA600_PACK", "name": "Packing", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "PARCEL_WORK",
+          "name": "Parcel work",
+          "pricingKind": "FIXED",
+          "defaultPrice": 149,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "PARCEL_PICKUP", "name": "Pickup parcel", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "PARCEL_DROP", "name": "Drop parcel", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "PARCEL_QUEUE", "name": "Stand in queue", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "SHOP_STAFF",
+          "name": "Shop staff",
+          "pricingKind": "FIXED",
+          "defaultPrice": 499,
+          "durationMinutes": 240,
+          "enabled": true,
+          "options": [
+            { "group": "TASK", "groupLabel": "Tasks", "code": "SHOP_COUNTER", "name": "Counter help", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "SHOP_STOCK", "name": "Stock shelves", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TASK", "groupLabel": "Tasks", "code": "SHOP_BILLING", "name": "Billing help", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        }
+      ]
+    },
+    {
+      "code": "AC",
+      "name": "AC service & repair",
+      "skillCode": "AC",
+      "enabled": true,
+      "subJobs": [
+        {
+          "code": "AC_FOAM_JET_1",
+          "name": "Foam-jet service (1 AC)",
+          "pricingKind": "FIXED",
+          "defaultPrice": 449,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_FJ1_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_FJ1_WINDOW", "name": "Window AC", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "AC_FOAM_JET_2",
+          "name": "Foam-jet service (2 ACs)",
+          "pricingKind": "FIXED",
+          "defaultPrice": 849,
+          "durationMinutes": 120,
+          "enabled": true,
+          "options": [
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_FJ2_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_FJ2_WINDOW", "name": "Window AC", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "AC_SERVICE_LITE",
+          "name": "AC service lite",
+          "pricingKind": "FIXED",
+          "defaultPrice": 349,
+          "durationMinutes": 45,
+          "enabled": true,
+          "options": [
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_LITE_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_LITE_WINDOW", "name": "Window AC", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "AC_CHECKUP",
+          "name": "AC check-up / repair visit",
+          "pricingKind": "VISIT_THEN_QUOTE",
+          "defaultPrice": 199,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "AC_ISSUE_COOLING", "name": "Less / no cooling", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "AC_ISSUE_POWER", "name": "Power issue", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "AC_ISSUE_NOISE", "name": "Unwanted noise / smell", "price": 249, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "AC_ISSUE_LEAK", "name": "Water leakage", "price": 249, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "AC_ISSUE_UNKNOWN", "name": "Unknown issue", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_CHK_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_CHK_WINDOW", "name": "Window AC", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": [
+            { "code": "AC_RC_CAPACITOR", "name": "Capacitor replacement", "kind": "PARTS", "price": 450, "enabled": true },
+            { "code": "AC_RC_FAN_MOTOR", "name": "Fan motor", "kind": "PARTS", "price": 2200, "enabled": true },
+            { "code": "AC_RC_PCB", "name": "PCB repair", "kind": "LABOUR", "price": 1500, "enabled": true },
+            { "code": "AC_RC_GAS", "name": "Gas charging labour", "kind": "LABOUR", "price": 800, "enabled": true }
+          ]
+        },
+        {
+          "code": "AC_GAS_REFILL",
+          "name": "Gas refill & check-up",
+          "pricingKind": "FIXED",
+          "defaultPrice": 2499,
+          "durationMinutes": 90,
+          "enabled": true,
+          "options": [
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_GAS_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_GAS_WINDOW", "name": "Window AC", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "AC_INSTALL",
+          "name": "AC installation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 999,
+          "durationMinutes": 120,
+          "enabled": true,
+          "options": [
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_INS_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_INS_WINDOW", "name": "Window AC", "price": 200, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "AC_UNINSTALL",
+          "name": "AC uninstallation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 599,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_UN_SPLIT", "name": "Split AC", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "AC_TYPE", "groupLabel": "AC type", "code": "AC_UN_WINDOW", "name": "Window AC", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        }
+      ]
+    },
+    {
+      "code": "REFRIGERATOR",
+      "name": "Refrigerator",
+      "skillCode": "REFRIGERATOR",
+      "enabled": true,
+      "subJobs": [
+        {
+          "code": "FRIDGE_CHECKUP",
+          "name": "Refrigerator check-up",
+          "pricingKind": "VISIT_THEN_QUOTE",
+          "defaultPrice": 179,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "FR_ISSUE_COOLING", "name": "Not cooling", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "FR_ISSUE_NOISE", "name": "Noise issue", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "FR_ISSUE_LEAK", "name": "Water leakage", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "FR_ISSUE_ICE", "name": "Ice build-up", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "FR_ISSUE_UNKNOWN", "name": "Unknown issue", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "FRIDGE_TYPE", "groupLabel": "Fridge type", "code": "FR_TYPE_SINGLE", "name": "Single door", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "FRIDGE_TYPE", "groupLabel": "Fridge type", "code": "FR_TYPE_DOUBLE", "name": "Double door", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "FRIDGE_TYPE", "groupLabel": "Fridge type", "code": "FR_TYPE_SIDE", "name": "Side-by-side", "price": 50, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": [
+            { "code": "FR_RC_THERMOSTAT", "name": "Thermostat", "kind": "PARTS", "price": 650, "enabled": true },
+            { "code": "FR_RC_GASKET", "name": "Door gasket", "kind": "PARTS", "price": 400, "enabled": true },
+            { "code": "FR_RC_GAS", "name": "Gas charging labour", "kind": "LABOUR", "price": 1800, "enabled": true }
+          ]
+        },
+        {
+          "code": "FRIDGE_INSTALL",
+          "name": "Refrigerator installation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 399,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "FRIDGE_TYPE", "groupLabel": "Fridge type", "code": "FR_INS_SINGLE", "name": "Single door", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "FRIDGE_TYPE", "groupLabel": "Fridge type", "code": "FR_INS_DOUBLE", "name": "Double door", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "FRIDGE_TYPE", "groupLabel": "Fridge type", "code": "FR_INS_SIDE", "name": "Side-by-side", "price": 100, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        }
+      ]
+    },
+    {
+      "code": "WASHING_MACHINE",
+      "name": "Washing machine",
+      "skillCode": "WASHING_MACHINE",
+      "enabled": true,
+      "subJobs": [
+        {
+          "code": "WM_CHECKUP",
+          "name": "Washing machine check-up",
+          "pricingKind": "VISIT_THEN_QUOTE",
+          "defaultPrice": 179,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_LEAK", "name": "Water leakage", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_DISPLAY", "name": "Display", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_DRAIN", "name": "Draining issue", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_SPIN", "name": "No spin", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_NOISE", "name": "Noise issue", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_POWER", "name": "Power issue", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "WM_ISSUE_UNKNOWN", "name": "Unknown issue", "price": 179, "priceMode": "REPLACE", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_TYPE_FRONT", "name": "Automatic front load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_TYPE_TOP", "name": "Automatic top load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_TYPE_SEMI", "name": "Semi automatic", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": [
+            { "code": "WM_RC_PUMP", "name": "Drain pump", "kind": "PARTS", "price": 900, "enabled": true },
+            { "code": "WM_RC_BELT", "name": "Belt replacement", "kind": "PARTS", "price": 350, "enabled": true },
+            { "code": "WM_RC_MOTOR", "name": "Motor", "kind": "PARTS", "price": 2500, "enabled": true },
+            { "code": "WM_RC_LABOUR", "name": "Repair labour", "kind": "LABOUR", "price": 400, "enabled": true }
+          ]
+        },
+        {
+          "code": "WM_JET",
+          "name": "Washing machine jet service",
+          "pricingKind": "FIXED",
+          "defaultPrice": 799,
+          "durationMinutes": 90,
+          "enabled": true,
+          "options": [
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_JET_FRONT", "name": "Automatic front load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_JET_TOP", "name": "Automatic top load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_JET_SEMI", "name": "Semi automatic", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "WM_INSTALL",
+          "name": "Washing machine installation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 349,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_INS_FRONT", "name": "Automatic front load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_INS_TOP", "name": "Automatic top load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_INS_SEMI", "name": "Semi automatic", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "WM_UNINSTALL",
+          "name": "Washing machine uninstallation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 299,
+          "durationMinutes": 45,
+          "enabled": true,
+          "options": [
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_UN_FRONT", "name": "Automatic front load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_UN_TOP", "name": "Automatic top load", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "WM_TYPE", "groupLabel": "Machine type", "code": "WM_UN_SEMI", "name": "Semi automatic", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        }
+      ]
+    },
+    {
+      "code": "TV",
+      "name": "TV",
+      "skillCode": "TV",
+      "enabled": true,
+      "subJobs": [
+        {
+          "code": "TV_CHECKUP",
+          "name": "TV check-up",
+          "pricingKind": "VISIT_THEN_QUOTE",
+          "defaultPrice": 199,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "TV_ISSUE_DISPLAY", "name": "No display", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "TV_ISSUE_SOUND", "name": "Sound issue", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "TV_ISSUE_LINES", "name": "Lines on screen", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "TV_ISSUE_POWER", "name": "Power issue", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "ISSUE", "groupLabel": "Type of issue", "code": "TV_ISSUE_UNKNOWN", "name": "Unknown issue", "price": 199, "priceMode": "REPLACE", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_SIZE_32", "name": "Up to 32 inch", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_SIZE_43", "name": "33–43 inch", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_SIZE_55", "name": "44–55 inch", "price": 50, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_SIZE_65", "name": "56 inch and above", "price": 100, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_PANEL", "groupLabel": "Panel", "code": "TV_PANEL_LED", "name": "LED", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_PANEL", "groupLabel": "Panel", "code": "TV_PANEL_LCD", "name": "LCD", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_PANEL", "groupLabel": "Panel", "code": "TV_PANEL_OLED", "name": "OLED", "price": 50, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": [
+            { "code": "TV_RC_POWER", "name": "Power board", "kind": "PARTS", "price": 1200, "enabled": true },
+            { "code": "TV_RC_LED", "name": "LED strip", "kind": "PARTS", "price": 800, "enabled": true },
+            { "code": "TV_RC_LABOUR", "name": "Repair labour", "kind": "LABOUR", "price": 450, "enabled": true }
+          ]
+        },
+        {
+          "code": "TV_INSTALL",
+          "name": "TV installation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 349,
+          "durationMinutes": 60,
+          "enabled": true,
+          "options": [
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_INS_32", "name": "Up to 32 inch", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_INS_43", "name": "33–43 inch", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_INS_55", "name": "44–55 inch", "price": 50, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_INS_65", "name": "56 inch and above", "price": 100, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_MOUNT", "groupLabel": "Mount", "code": "TV_MOUNT_WALL", "name": "Wall mount", "price": 150, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_MOUNT", "groupLabel": "Mount", "code": "TV_MOUNT_TABLE", "name": "Table stand", "price": 0, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        },
+        {
+          "code": "TV_UNINSTALL",
+          "name": "TV uninstallation",
+          "pricingKind": "FIXED",
+          "defaultPrice": 299,
+          "durationMinutes": 45,
+          "enabled": true,
+          "options": [
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_UN_32", "name": "Up to 32 inch", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_UN_43", "name": "33–43 inch", "price": 0, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_UN_55", "name": "44–55 inch", "price": 50, "priceMode": "ADDON", "enabled": true },
+            { "group": "TV_SIZE", "groupLabel": "Size", "code": "TV_UN_65", "name": "56 inch and above", "price": 100, "priceMode": "ADDON", "enabled": true }
+          ],
+          "rateCard": []
+        }
+      ]
+    }
+  ]
+}

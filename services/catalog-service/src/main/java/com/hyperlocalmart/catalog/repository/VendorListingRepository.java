@@ -50,6 +50,7 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                     SELECT vl FROM VendorListing vl
                     JOIN FETCH vl.masterItem mi
                     JOIN FETCH mi.category cat
+                    LEFT JOIN FETCH cat.parent
                     JOIN FETCH mi.unit u
                     WHERE vl.townId = :townId
                       AND vl.active = true
@@ -71,7 +72,26 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
-                      AND (:categoryId IS NULL OR cat.id = :categoryId)
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
+                      AND (:categoryId IS NULL OR cat.id = :categoryId OR cat.parent.id = :categoryId)
                     """,
             countQuery = """
                     SELECT count(vl) FROM VendorListing vl
@@ -97,7 +117,26 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
-                      AND (:categoryId IS NULL OR cat.id = :categoryId)
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
+                      AND (:categoryId IS NULL OR cat.id = :categoryId OR cat.parent.id = :categoryId)
                     """)
     Page<VendorListing> browseActive(
             @Param("townId") UUID townId,
@@ -109,6 +148,7 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                     SELECT vl FROM VendorListing vl
                     JOIN FETCH vl.masterItem mi
                     JOIN FETCH mi.category cat
+                    LEFT JOIN FETCH cat.parent
                     JOIN FETCH mi.unit u
                     WHERE vl.townId = :townId
                       AND vl.active = true
@@ -130,7 +170,26 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
-                      AND (:categoryId IS NULL OR cat.id = :categoryId)
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
+                      AND (:categoryId IS NULL OR cat.id = :categoryId OR cat.parent.id = :categoryId)
                       AND (
                             LOWER(mi.name) LIKE LOWER(CONCAT('%', :q, '%'))
                             OR LOWER(COALESCE(mi.searchNames, '')) LIKE LOWER(CONCAT('%', :q, '%'))
@@ -161,7 +220,26 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
-                      AND (:categoryId IS NULL OR cat.id = :categoryId)
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
+                      AND (:categoryId IS NULL OR cat.id = :categoryId OR cat.parent.id = :categoryId)
                       AND (
                             LOWER(mi.name) LIKE LOWER(CONCAT('%', :q, '%'))
                             OR LOWER(COALESCE(mi.searchNames, '')) LIKE LOWER(CONCAT('%', :q, '%'))
@@ -239,6 +317,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
                       AND (:excluded IS NULL OR vl.id NOT IN :excluded)
                       AND (
                             (vl.discountPrice IS NOT NULL AND vl.discountPrice < vl.price)
@@ -270,6 +367,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               AND EXISTS (
                                 SELECT 1 FROM CategoryTownOverride o
                                 WHERE o.categoryId = cat.id AND o.townId = :townId AND o.visible = true
+                              )
+                            )
+                          )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
                               )
                             )
                           )
@@ -315,6 +431,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
                       AND (:excluded IS NULL OR vl.id NOT IN :excluded)
                     ORDER BY COALESCE(vl.priceUpdatedAt, vl.updatedAt) DESC
                     """,
@@ -339,6 +474,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               AND EXISTS (
                                 SELECT 1 FROM CategoryTownOverride o
                                 WHERE o.categoryId = cat.id AND o.townId = :townId AND o.visible = true
+                              )
+                            )
+                          )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
                               )
                             )
                           )
@@ -375,6 +529,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               )
                             )
                           )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
+                              )
+                            )
+                          )
                       AND (:excluded IS NULL OR vl.id NOT IN :excluded)
                     ORDER BY vl.createdAt DESC
                     """,
@@ -399,6 +572,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               AND EXISTS (
                                 SELECT 1 FROM CategoryTownOverride o
                                 WHERE o.categoryId = cat.id AND o.townId = :townId AND o.visible = true
+                              )
+                            )
+                          )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
                               )
                             )
                           )
@@ -434,6 +626,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                       )
                     )
                   )
+              AND (
+                    cat.parent IS NULL
+                    OR (
+                      (
+                        cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                        AND NOT EXISTS (
+                          SELECT 1 FROM CategoryTownOverride po
+                          WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                        )
+                      )
+                      OR (
+                        cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                        AND EXISTS (
+                          SELECT 1 FROM CategoryTownOverride po
+                          WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                        )
+                      )
+                    )
+                  )
             """)
     List<VendorListing> findActiveByTownAndIdIn(
             @Param("townId") UUID townId,
@@ -463,6 +674,25 @@ public interface VendorListingRepository extends JpaRepository<VendorListing, UU
                               AND EXISTS (
                                 SELECT 1 FROM CategoryTownOverride o
                                 WHERE o.categoryId = cat.id AND o.townId = :townId AND o.visible = true
+                              )
+                            )
+                          )
+                      AND (
+                            cat.parent IS NULL
+                            OR (
+                              (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.ACTIVE
+                                AND NOT EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = false
+                                )
+                              )
+                              OR (
+                                cat.parent.status = com.hyperlocalmart.catalog.entity.CatalogItemStatus.INACTIVE
+                                AND EXISTS (
+                                  SELECT 1 FROM CategoryTownOverride po
+                                  WHERE po.categoryId = cat.parent.id AND po.townId = :townId AND po.visible = true
+                                )
                               )
                             )
                           )

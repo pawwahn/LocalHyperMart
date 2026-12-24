@@ -36,9 +36,11 @@ public class CategoryVisibilityService {
 
     @Transactional(readOnly = true)
     public boolean isVisibleInTown(Category category, UUID townId) {
-        return overrideRepository.findByCategoryIdAndTownId(category.getId(), townId)
-                .map(CategoryTownOverride::isVisible)
-                .orElse(category.getStatus() == CatalogItemStatus.ACTIVE);
+        if (category == null || !isSelfVisibleInTown(category, townId)) {
+            return false;
+        }
+        Category parent = category.getParent();
+        return parent == null || isSelfVisibleInTown(parent, townId);
     }
 
     @Transactional(readOnly = true)
@@ -47,9 +49,13 @@ public class CategoryVisibilityService {
         for (CategoryTownOverride row : overrideRepository.findByTownId(townId)) {
             overrides.put(row.getCategoryId(), row.isVisible());
         }
-        return categoryRepository.findAllByOrderByNameAsc().stream()
-                .filter(category -> overrides.getOrDefault(
-                        category.getId(), category.getStatus() == CatalogItemStatus.ACTIVE))
+        List<Category> all = categoryRepository.findAllByOrderByNameAsc();
+        return all.stream()
+                .filter(category -> isVisibleInTown(category, overrides)
+                        || (category.getParent() == null && all.stream().anyMatch(child ->
+                                child.getParent() != null
+                                        && category.getId().equals(child.getParent().getId())
+                                        && isVisibleInTown(child, overrides))))
                 .map(category -> toCategory(category, 0, 0))
                 .toList();
     }
@@ -58,10 +64,19 @@ public class CategoryVisibilityService {
     public List<CategoryResponse> listForAdmin() {
         Map<UUID, long[]> counts = loadOverrideCounts();
         Map<UUID, Long> itemCounts = loadItemCounts();
-        return categoryRepository.findAllByOrderByNameAsc().stream()
+        List<Category> all = categoryRepository.findAllByOrderByNameAsc();
+        return all.stream()
                 .map(category -> {
                     long[] pair = counts.getOrDefault(category.getId(), new long[] {0, 0});
-                    return toCategory(category, pair[0], pair[1], itemCounts.getOrDefault(category.getId(), 0L));
+                    long items = itemCounts.getOrDefault(category.getId(), 0L);
+                    if (category.getParent() == null) {
+                        for (Category child : all) {
+                            if (child.getParent() != null && category.getId().equals(child.getParent().getId())) {
+                                items += itemCounts.getOrDefault(child.getId(), 0L);
+                            }
+                        }
+                    }
+                    return toCategory(category, pair[0], pair[1], items);
                 })
                 .toList();
     }
@@ -81,7 +96,7 @@ public class CategoryVisibilityService {
                 null,
                 categoryId);
         catalogBrowseCache.evictAll();
-        return toCategory(category, 0, 0, itemCount(categoryId));
+        return toCategory(category, 0, 0, itemCount(category));
     }
 
     @Transactional
@@ -145,7 +160,7 @@ public class CategoryVisibilityService {
                 categoryId);
         catalogBrowseCache.evictAll();
         long[] pair = countsFor(categoryId);
-        return toCategory(category, pair[0], pair[1], itemCount(categoryId));
+        return toCategory(category, pair[0], pair[1], itemCount(category));
     }
 
     @Transactional(readOnly = true)
@@ -201,8 +216,14 @@ public class CategoryVisibilityService {
         return counts;
     }
 
-    private long itemCount(UUID categoryId) {
-        return masterItemRepository.countByCategory_Id(categoryId);
+    private long itemCount(Category category) {
+        long items = masterItemRepository.countByCategory_Id(category.getId());
+        if (category.getParent() == null) {
+            for (Category child : categoryRepository.findByParent_Id(category.getId())) {
+                items += masterItemRepository.countByCategory_Id(child.getId());
+            }
+        }
+        return items;
     }
 
     private long[] countsFor(UUID categoryId) {
@@ -223,10 +244,13 @@ public class CategoryVisibilityService {
     }
 
     static CategoryResponse toCategory(Category category, long hiddenTownCount, long liveTownCount, long itemCount) {
+        Category parent = category.getParent();
         return CategoryResponse.builder()
                 .id(category.getId())
                 .name(category.getName())
                 .description(SearchNames.scrubCompetitorBranding(category.getDescription()))
+                .parentId(parent == null ? null : parent.getId())
+                .parentName(parent == null ? null : parent.getName())
                 .imageMediaId(category.getImageMediaId())
                 .imageUrl(category.getImageUrl())
                 .status(category.getStatus() == null ? CatalogItemStatus.ACTIVE.name() : category.getStatus().name())
@@ -234,5 +258,24 @@ public class CategoryVisibilityService {
                 .liveTownCount(liveTownCount)
                 .itemCount(itemCount)
                 .build();
+    }
+
+    private boolean isSelfVisibleInTown(Category category, UUID townId) {
+        return overrideRepository.findByCategoryIdAndTownId(category.getId(), townId)
+                .map(CategoryTownOverride::isVisible)
+                .orElse(category.getStatus() == CatalogItemStatus.ACTIVE);
+    }
+
+    private static boolean isVisibleInTown(Category category, Map<UUID, Boolean> overrides) {
+        if (!isSelfVisibleInTown(category, overrides)) {
+            return false;
+        }
+        Category parent = category.getParent();
+        return parent == null || isSelfVisibleInTown(parent, overrides);
+    }
+
+    private static boolean isSelfVisibleInTown(Category category, Map<UUID, Boolean> overrides) {
+        return overrides.getOrDefault(
+                category.getId(), category.getStatus() == CatalogItemStatus.ACTIVE);
     }
 }

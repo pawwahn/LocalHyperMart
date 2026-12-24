@@ -32,6 +32,7 @@ type Props = {
   onToggleOutOfStock: (listing: ListingView) => void;
   onHideSelected: (listingIds: string[]) => Promise<void>;
   onShowSelected: (listingIds: string[]) => Promise<void>;
+  onDeleteSelected: (listingIds: string[]) => Promise<void>;
   onSavePricing: (listing: ListingView, draft: DraftPricing) => Promise<boolean>;
   onSaveBulkPricing: (
     items: Array<{ listing: ListingView; draft: DraftPricing }>,
@@ -73,6 +74,7 @@ export function PublishedListings({
   onToggleOutOfStock,
   onHideSelected,
   onShowSelected,
+  onDeleteSelected,
   onSavePricing,
   onSaveBulkPricing,
   onUploadPhoto,
@@ -89,6 +91,7 @@ export function PublishedListings({
   const [pendingSlot, setPendingSlot] = useState<number | null>(null);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [pendingDelete, setPendingDelete] = useState<ListingView | null>(null);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [bulkEditIds, setBulkEditIds] = useState<string[] | null>(null);
   const [bulkDrafts, setBulkDrafts] = useState<Record<string, DraftPricing>>({});
@@ -360,6 +363,18 @@ export function PublishedListings({
     setSelected({});
   }
 
+  async function handleDeleteSelected() {
+    if (selectedIds.length === 0 || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      await onDeleteSelected(selectedIds);
+      setSelected({});
+      setPendingBulkDelete(false);
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
   if (listings.length === 0) {
     return (
       <Card style={{ textAlign: 'center', padding: '1.25rem' }}>
@@ -475,6 +490,14 @@ export function PublishedListings({
                 {bulkBusy ? 'Updating…' : `Show selected (${selectedCount})`}
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={bulkBusy || bulkSaveBusy || inBulkEdit || deleteBusy || selectedCount === 0}
+              onClick={() => setPendingBulkDelete(true)}
+            >
+              {deleteBusy ? 'Deleting…' : `Delete selected (${selectedCount})`}
+            </Button>
           </div>
         </div>
       ) : null}
@@ -579,7 +602,7 @@ export function PublishedListings({
                         {listing.buyerOutOfStock ? <span style={styles.oosDot} title="Out of stock for buyers" /> : null}
                       </button>
                     </td>
-                    <td style={{ ...styles.tdProduct, ...cellBg }} title={`${listing.name}${listing.category ? ` · ${listing.category}` : ''}`}>
+                    <td style={{ ...styles.tdProduct, ...cellBg }} title={`${listing.name}${listing.parentCategory || listing.category ? ` · ${listing.parentCategory ? `${listing.parentCategory} › ${listing.category}` : listing.category}` : ''}`}>
                       <div style={styles.productCell}>
                         <strong style={styles.name}>{listing.name}</strong>
                         {listing.buyerOutOfStock && onLiveTab ? (
@@ -871,6 +894,26 @@ export function PublishedListings({
         }}
         onClose={() => {
           if (!deleteBusy) setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingBulkDelete}
+        title={selectedCount === 1 ? 'Delete listing?' : 'Delete selected listings?'}
+        description={
+          selectedCount === 1
+            ? 'Delete this listing from your shop only. The catalog item stays, and other shops are not changed.'
+            : `Delete ${selectedCount} listings from your shop only. The catalog items stay, and other shops are not changed.`
+        }
+        confirmLabel={selectedCount === 1 ? 'Delete' : `Delete ${selectedCount}`}
+        cancelLabel="Cancel"
+        danger
+        busy={deleteBusy}
+        onConfirm={() => {
+          void handleDeleteSelected();
+        }}
+        onClose={() => {
+          if (!deleteBusy) setPendingBulkDelete(false);
         }}
       />
     </Card>

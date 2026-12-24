@@ -25,10 +25,16 @@ import { listTowns } from '@/features/towns/api/townsApi';
 import { listRegistrationRequests, type VendorRegistrationVm } from '@/features/vendors/api/vendorsApi';
 import { listHireDrivers, moderateHireDriver, type HireDriverProfile } from '@/features/driver-hire/api/hireDriversApi';
 import { openKycMedia } from '@/features/driver-hire/lib/viewKycMedia';
+import {
+  HOME_SERVICE_SKILLS,
+  listServiceTechnicians,
+  moderateServiceTechnician,
+  type ServiceTechnicianProfile,
+} from '@/features/home-services/api/homeServicesApi';
 import { BankPaidOnField } from '@/features/settlements/BankPaidOnField';
 import { defaultBankPaidOn, todayIstDate, validateBankPaidOn } from '@/features/settlements/bankPaidOnUtils';
 
-type Kind = 'kyc' | 'confirm' | 'pay' | 'collect' | 'signup';
+type Kind = 'kyc' | 'tech' | 'confirm' | 'pay' | 'collect' | 'signup';
 type Filter = 'all' | Kind;
 
 type InboxItem = {
@@ -44,21 +50,29 @@ type InboxItem = {
   hub?: HubPaymentSubmission;
   signupId?: string;
   driver?: HireDriverProfile;
+  technician?: ServiceTechnicianProfile;
+  town?: string;
 };
 
 type Ask =
   | { type: 'confirm-bill' | 'reject-bill' | 'pay'; item: InboxItem }
   | { type: 'confirm-hub' | 'reject-hub'; item: InboxItem }
-  | { type: 'approve-kyc' | 'reject-kyc'; item: InboxItem };
+  | { type: 'approve-kyc' | 'reject-kyc'; item: InboxItem }
+  | { type: 'approve-tech' | 'reject-tech'; item: InboxItem };
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'kyc', label: 'KYC' },
+  { id: 'tech', label: 'Technicians' },
   { id: 'confirm', label: 'Confirm or reject' },
   { id: 'pay', label: 'You pay' },
   { id: 'collect', label: 'You collect' },
   { id: 'signup', label: 'New shops' },
 ];
+
+const SKILL_LABEL: Record<string, string> = Object.fromEntries(
+  HOME_SERVICE_SKILLS.map((s) => [s.code, s.label]),
+);
 
 function isSubscription(s: SettlementVm): boolean {
   return (s.lines ?? []).some((l) => (l.lineType ?? '').toUpperCase() === 'SUBSCRIPTION');
@@ -192,6 +206,70 @@ function fromSignup(r: VendorRegistrationVm): InboxItem {
   };
 }
 
+function shortTown(name: string) {
+  return name.replace(/\s*\(.*\)\s*$/, '').replace(/,\s*Andhra Pradesh$/i, '').trim() || name;
+}
+
+const UPI_LABEL: Record<string, string> = { PAYTM: 'Paytm', GPAY: 'GPay', PHONEPE: 'PhonePe' };
+
+function formatAadhaar(raw?: string | null) {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (digits.length !== 12) return raw?.trim() || '';
+  return `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`;
+}
+
+function techPayout(row: ServiceTechnicianProfile) {
+  const bits: string[] = [];
+  if (row.upiPhone) {
+    const apps = (row.upiApps ?? []).map((code) => UPI_LABEL[code] ?? code).join(', ');
+    bits.push(apps ? `UPI ${row.upiPhone} · ${apps}` : `UPI ${row.upiPhone}`);
+  }
+  const bank = row.bankAccount || row.bankAccountMasked;
+  if (bank) bits.push(row.ifsc ? `Bank ${bank} · ${row.ifsc}` : `Bank ${bank}`);
+  return bits.join(' · ');
+}
+
+function fromTech(row: ServiceTechnicianProfile, townName: string): InboxItem {
+  const skills = (row.skills ?? []).map((code) => SKILL_LABEL[code] ?? code).join(', ');
+  const town = shortTown(townName);
+  const aadhaar = formatAadhaar(row.aadhaarNumber) || row.aadhaarMasked || '';
+  return {
+    id: `tech-${row.id}`,
+    kind: 'tech',
+    who: row.displayName,
+    role: 'Technician',
+    title: 'Application waiting for approval',
+    amount: 0,
+    detail: [row.phone, town, skills, aadhaar, techPayout(row), row.addressText].filter(Boolean).join(' · '),
+    at: row.updatedAt,
+    technician: row,
+    town,
+  };
+}
+
+function TechDetail({ item }: { item: InboxItem }) {
+  const row = item.technician;
+  const skills = (row?.skills ?? []).map((code) => SKILL_LABEL[code] ?? code).join(', ');
+  const aadhaar = formatAadhaar(row?.aadhaarNumber) || row?.aadhaarMasked || '—';
+  const payout = row ? techPayout(row) : '';
+  return (
+    <div style={styles.techFacts}>
+      <span>
+        {row?.phone ? <span>{row.phone}</span> : null}
+        {row?.phone && item.town ? <span> · </span> : null}
+        {item.town ? <strong style={styles.town}>{item.town}</strong> : null}
+        {skills ? <span>{`${row?.phone || item.town ? ' · ' : ''}${skills}`}</span> : null}
+      </span>
+      <span>
+        Aadhaar <strong>{aadhaar}</strong>
+        {row?.appliedVia === 'SELF' ? ' · Self-applied' : row?.appliedVia ? ' · Admin registered' : ''}
+      </span>
+      {payout ? <span>{payout}</span> : <span>No payout details</span>}
+      {row?.addressText ? <span>{row.addressText}</span> : null}
+    </div>
+  );
+}
+
 export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
   const { session } = useAuth();
   const token = session?.accessToken ?? '';
@@ -214,7 +292,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
     try {
       const open = (payeeType: string, status: string) =>
         listSettlements(token, { payeeType, status }).catch(() => [] as SettlementVm[]);
-      const [vendor, hubSettlements, agent, towns, hubs, signups, pendingDrivers] = await Promise.all([
+      const [vendor, hubSettlements, agent, towns, hubs, signups, pendingDrivers, technicians] = await Promise.all([
         Promise.all([open('VENDOR', 'DRAFT'), open('VENDOR', 'FINALIZED')]).then((parts) => parts.flat()),
         Promise.all([open('HUB', 'DRAFT'), open('HUB', 'FINALIZED')]).then((parts) => parts.flat()),
         Promise.all([open('AGENT', 'DRAFT'), open('AGENT', 'FINALIZED')]).then((parts) => parts.flat()),
@@ -222,6 +300,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         listHubs(token).catch(() => []),
         listRegistrationRequests(token, 'PENDING').catch(() => []),
         listHireDrivers(token, undefined, 'PENDING').catch(() => [] as HireDriverProfile[]),
+        listServiceTechnicians(token).catch(() => [] as ServiceTechnicianProfile[]),
       ]);
       const hubName = new Map(hubs.map((h) => [h.hubId, h.name]));
       const townName = new Map(towns.map((t) => [t.id, t.displayName]));
@@ -249,8 +328,13 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         if (driver.approvalStatus !== 'PENDING') continue;
         next.push(fromKyc(driver, townName.get(driver.townId) || 'Unknown town'));
       }
+      for (const tech of technicians) {
+        if (tech.approvalStatus !== 'PENDING') continue;
+        next.push(fromTech(tech, townName.get(tech.townId) || 'Unknown town'));
+      }
       next.sort((a, b) => {
-        const rank = (k: Kind) => (k === 'kyc' ? 0 : k === 'confirm' ? 1 : k === 'pay' ? 2 : k === 'collect' ? 3 : 4);
+        const rank = (k: Kind) =>
+          k === 'kyc' || k === 'tech' ? 0 : k === 'confirm' ? 1 : k === 'pay' ? 2 : k === 'collect' ? 3 : 4;
         const byKind = rank(a.kind) - rank(b.kind);
         if (byKind !== 0) return byKind;
         if (a.kind === 'kyc' && b.kind === 'kyc') {
@@ -284,6 +368,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
       signup: n('signup'),
       kyc: n('kyc'),
       kycReady: items.filter((i) => i.kind === 'kyc' && i.driver && scansReady(i.driver)).length,
+      tech: n('tech'),
     };
   }, [items]);
 
@@ -292,9 +377,11 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
     return items.filter((i) => {
       if (filter !== 'all' && i.kind !== filter) return false;
       if (!q) return true;
-      return `${i.who} ${i.title} ${i.detail} ${i.role}`.toLowerCase().includes(q);
+      return `${i.who} ${i.title} ${i.detail} ${i.role} ${i.town ?? ''}`.toLowerCase().includes(q);
     });
   }, [items, filter, query]);
+
+  const showAmount = visible.some((i) => i.kind === 'confirm' || i.kind === 'pay' || i.kind === 'collect');
 
   function openAsk(next: Ask) {
     setReason('');
@@ -402,6 +489,16 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
           return;
         }
         await moderateHireDriver(token, ask.item.driver.id, false, why);
+      } else if (ask.type === 'approve-tech' && ask.item.technician) {
+        await moderateServiceTechnician(token, ask.item.technician.id, 'APPROVED');
+      } else if (ask.type === 'reject-tech' && ask.item.technician) {
+        const why = reason.trim();
+        if (!why) {
+          setError('Write why you are rejecting, so the technician knows what to fix.');
+          setBusy(false);
+          return;
+        }
+        await moderateServiceTechnician(token, ask.item.technician.id, 'REJECTED', why);
       }
       setAsk(null);
       await load();
@@ -420,7 +517,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         <div>
           <h2 style={styles.title}>Pending work</h2>
           <p style={styles.sub}>
-            Payments, new shops, and driver KYC. Approve or reject KYC here so a driver is not left waiting.
+            Payments, new shops, driver KYC, and technician applications. Approve or reject here so nobody is left waiting.
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -437,6 +534,13 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
           hint={counts.kycReady === counts.kyc ? 'Approve or reject' : `${counts.kycReady} with ID photos`}
           hot={counts.kyc > 0}
           onClick={() => setFilter('kyc')}
+        />
+        <Stat
+          label="Technicians"
+          value={String(counts.tech)}
+          hint="Approve or reject"
+          hot={counts.tech > 0}
+          onClick={() => setFilter('tech')}
         />
         <Stat label="Confirm or reject" value={String(counts.confirm)} hint="They already paid" hot={counts.confirm > 0} onClick={() => setFilter('confirm')} />
         <Stat label="You pay" value={formatMoney(counts.payAmount)} hint={`${counts.pay} open payout${counts.pay === 1 ? '' : 's'}`} onClick={() => setFilter('pay')} />
@@ -462,7 +566,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
         <input
           style={styles.search}
           value={query}
-          placeholder="Find a shop, hub, agent, or driver"
+          placeholder="Find a shop, hub, agent, driver, or technician"
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
@@ -475,7 +579,9 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
             ? 'Nothing matches that search.'
             : filter === 'kyc'
               ? 'No driver KYC is waiting. Pending hire drivers show up here so you can approve or reject them.'
-              : 'Nothing is waiting. This list is driver KYC ready for a decision, every payment someone already started, every open payout, and every bill already sent.'}
+              : filter === 'tech'
+                ? 'No technician applications are waiting. Pending technicians show up here so you can approve or reject them.'
+                : 'Nothing is waiting. This list is driver KYC, technician applications, every payment someone already started, every open payout, and every bill already sent.'}
         </p>
       ) : (
         <div style={styles.tableWrap}>
@@ -485,14 +591,14 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                 <th style={styles.th}>Waiting</th>
                 <th style={styles.th}>Who</th>
                 <th style={styles.th}>What</th>
-                <th style={{ ...styles.th, textAlign: 'right' }}>Amount</th>
+                {showAmount ? <th style={{ ...styles.th, textAlign: 'right' }}>Amount</th> : null}
                 <th style={styles.th} />
               </tr>
             </thead>
             <tbody>
               {shown.map((item) => {
                 const days = waitingDays(item.at);
-                const lateAfter = item.kind === 'kyc' ? 1 : 2;
+                const lateAfter = item.kind === 'kyc' || item.kind === 'tech' ? 1 : 2;
                 return (
                   <tr key={item.id}>
                     <td style={styles.td}>
@@ -505,14 +611,18 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                     </td>
                     <td style={styles.td}>
                       <div>{item.title}</div>
-                      <div style={styles.meta}>{item.detail}</div>
+                      <div style={styles.meta}>
+                        {item.kind === 'tech' ? <TechDetail item={item} /> : item.detail}
+                      </div>
                       {item.kind === 'kyc' && item.driver ? (
                         <KycDocs token={token} driver={item.driver} />
                       ) : null}
                     </td>
-                    <td style={{ ...styles.td, textAlign: 'right', fontWeight: 800 }}>
-                      {item.kind === 'signup' || item.kind === 'kyc' ? '—' : formatMoney(item.amount)}
-                    </td>
+                    {showAmount ? (
+                      <td style={{ ...styles.td, textAlign: 'right', fontWeight: 800 }}>
+                        {item.kind === 'signup' || item.kind === 'kyc' || item.kind === 'tech' ? '—' : formatMoney(item.amount)}
+                      </td>
+                    ) : null}
                     <td style={styles.tdActions}>
                       {item.kind === 'confirm' && item.settlement ? (
                         <>
@@ -556,6 +666,16 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                           </Button>
                         </>
                       ) : null}
+                      {item.kind === 'tech' && item.technician ? (
+                        <>
+                          <Button size="sm" disabled={busy} onClick={() => openAsk({ type: 'approve-tech', item })}>
+                            Approve
+                          </Button>
+                          <Button size="sm" variant="danger" disabled={busy} onClick={() => openAsk({ type: 'reject-tech', item })}>
+                            Reject
+                          </Button>
+                        </>
+                      ) : null}
                       {item.kind === 'collect' ? <span style={styles.meta}>Waiting on them</span> : null}
                     </td>
                   </tr>
@@ -571,7 +691,12 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
 
       <ConfirmDialog
         open={ask != null}
-        danger={ask?.type === 'reject-bill' || ask?.type === 'reject-hub' || ask?.type === 'reject-kyc'}
+        danger={
+          ask?.type === 'reject-bill' ||
+          ask?.type === 'reject-hub' ||
+          ask?.type === 'reject-kyc' ||
+          ask?.type === 'reject-tech'
+        }
         busy={busy}
         title={
           ask?.type === 'pay'
@@ -580,7 +705,11 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
               ? 'Approve this driver?'
               : ask?.type === 'reject-kyc'
                 ? 'Reject this driver'
-                : ask?.type === 'reject-bill' || ask?.type === 'reject-hub'
+                : ask?.type === 'approve-tech'
+                  ? 'Approve this technician?'
+                  : ask?.type === 'reject-tech'
+                    ? 'Reject this technician'
+                    : ask?.type === 'reject-bill' || ask?.type === 'reject-hub'
                   ? 'Reject this payment'
                   : ask?.type === 'confirm-bill'
                     ? 'Confirm payment received?'
@@ -591,7 +720,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
             ? payRef.trim()
               ? 'Mark paid'
               : 'Enter UTR'
-            : ask?.type === 'approve-kyc'
+            : ask?.type === 'approve-kyc' || ask?.type === 'approve-tech'
               ? 'Approve'
               : ask?.type === 'confirm-bill'
                 ? 'Yes, received'
@@ -606,9 +735,13 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
               <strong>{ask.item.who}</strong>
               <div>
                 {ask.item.title}
-                {ask.item.kind === 'signup' || ask.item.kind === 'kyc' ? '' : ` · ${formatMoney(ask.item.amount)}`}
+                {ask.item.kind === 'signup' || ask.item.kind === 'kyc' || ask.item.kind === 'tech'
+                  ? ''
+                  : ` · ${formatMoney(ask.item.amount)}`}
               </div>
-              <div style={styles.meta}>{ask.item.detail}</div>
+              <div style={styles.meta}>
+                {ask.item.kind === 'tech' ? <TechDetail item={ask.item} /> : ask.item.detail}
+              </div>
               {(ask.type === 'approve-kyc' || ask.type === 'reject-kyc') && ask.item.driver ? (
                 <KycDocs token={token} driver={ask.item.driver} />
               ) : null}
@@ -635,7 +768,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
                   </p>
                 </>
               ) : null}
-              {ask.type === 'reject-bill' || ask.type === 'reject-hub' || ask.type === 'reject-kyc' ? (
+              {ask.type === 'reject-bill' || ask.type === 'reject-hub' || ask.type === 'reject-kyc' || ask.type === 'reject-tech' ? (
                 <label style={styles.field}>
                   Reason they will see
                   <input style={styles.input} value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} />
@@ -812,6 +945,8 @@ const styles: Record<string, CSSProperties> = {
     textAlign: 'right',
   },
   meta: { color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600, marginTop: '0.1rem' },
+  town: { color: '#1d4ed8', fontWeight: 800 },
+  techFacts: { display: 'grid', gap: '0.08rem' },
   late: { color: '#9a3412', fontSize: '0.72rem', fontWeight: 800 },
   muted: { margin: 0, color: 'var(--text-muted)', fontSize: '0.82rem' },
   empty: { margin: 0, padding: '0.8rem', color: 'var(--text-muted)' },

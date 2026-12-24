@@ -279,11 +279,35 @@ export function CatalogPicker({
           aria-label="Category"
         >
           <option value="all">All categories</option>
-          {categories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.name}
-            </option>
-          ))}
+          {categories
+            .filter((cat) => !cat.parentId)
+            .map((parent) => {
+              const children = categories.filter((cat) => cat.parentId === parent.id);
+              if (children.length === 0) {
+                return (
+                  <option key={parent.id} value={parent.id}>
+                    {parent.name}
+                  </option>
+                );
+              }
+              return (
+                <optgroup key={parent.id} label={parent.name}>
+                  <option value={parent.id}>{parent.name} · all</option>
+                  {children.map((child) => (
+                    <option key={child.id} value={child.id}>
+                      {child.name}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          {categories
+            .filter((cat) => cat.parentId && !categories.some((parent) => parent.id === cat.parentId))
+            .map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.parentName ? `${cat.parentName} › ${cat.name}` : cat.name}
+              </option>
+            ))}
         </select>
         <select
           style={styles.select}
@@ -390,7 +414,8 @@ export function CatalogPicker({
                     ? 'var(--accent-soft)'
                     : 'var(--bg-elevated)';
                 const cellBg = { background: rowBg, backgroundClip: 'padding-box' as const };
-                const subLabel = `${item.category}${item.mrpLabel ? ` · Admin MRP ${item.mrpLabel}` : ''}`;
+                const path = item.parentCategory ? `${item.parentCategory} › ${item.category}` : item.category;
+                const subLabel = `${path}${item.mrpLabel ? ` · Admin MRP ${item.mrpLabel}` : ''}`;
                 return (
                   <tr key={item.id} style={styles.tr}>
                     <td style={{ ...styles.tdCheck, ...cellBg }}>

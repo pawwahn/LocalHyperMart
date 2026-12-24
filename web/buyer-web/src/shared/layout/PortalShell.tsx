@@ -24,6 +24,7 @@ import { foodCartLandingPath } from '@/features/food/lib/foodCartLanding';
 import { buildShopServiceBanners } from '@/features/shop/config/shopServiceBanners';
 import { ServicesPickerSheet } from '@/features/shop/components/ServicesPickerSheet';
 import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
+import { AccountRoleSwitch } from '@/features/auth/components/AccountRoleSwitch';
 
 type Props = {
   title?: string;
@@ -72,6 +73,8 @@ export function PortalShell({
     beautyReady,
     diagnosticsEnabled,
     diagnosticsReady,
+    homeServicesEnabled,
+    homeServicesReady,
     foodDeliveryEnabled,
     foodDeliveryReady,
     driverHireEnabled,
@@ -81,13 +84,20 @@ export function PortalShell({
   } = useTown();
   const { cart, foodBasketActive } = useShop();
   const townServicesReady =
-    laundryReady && beautyReady && diagnosticsReady && foodDeliveryReady && driverHireReady && groceryReady;
+    laundryReady &&
+    beautyReady &&
+    diagnosticsReady &&
+    homeServicesReady &&
+    foodDeliveryReady &&
+    driverHireReady &&
+    groceryReady;
   const townServices = useMemo(() => {
     const banners = buildShopServiceBanners({
       groceryEnabled,
       beautyEnabled,
       laundryEnabled,
       diagnosticsEnabled,
+      homeServicesEnabled,
       foodDeliveryEnabled,
       driverHireEnabled,
     });
@@ -100,6 +110,7 @@ export function PortalShell({
     beautyEnabled,
     laundryEnabled,
     diagnosticsEnabled,
+    homeServicesEnabled,
     foodDeliveryEnabled,
     driverHireEnabled,
     cart?.foodCart,
@@ -270,7 +281,10 @@ export function PortalShell({
                   )}
                 </div>
               </div>
-              <p style={styles.shopLocalLine}>Orders stay in {townLabel} — local shops, local delivery.</p>
+              <div style={styles.shopLocalRow}>
+                <p style={styles.shopLocalLine}>Orders stay in {townLabel} — local shops, local delivery.</p>
+                {session ? <AccountRoleSwitch compact /> : null}
+              </div>
             </div>
           ) : (
             <div>
@@ -615,6 +629,12 @@ const styles: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
     boxShadow: '0 4px 12px rgba(12, 131, 31, 0.22)',
   },
+  shopLocalRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    minWidth: 0,
+  },
   shopLocalLine: {
     margin: 0,
     fontSize: '0.68rem',
@@ -623,6 +643,8 @@ const styles: Record<string, CSSProperties> = {
     color: 'var(--text-muted)',
     lineHeight: 1.35,
     paddingLeft: '0.1rem',
+    minWidth: 0,
+    flex: '1 1 auto',
   },
   locationCopy: {
     display: 'grid',

@@ -91,6 +91,17 @@ public class VendorListingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest, response));
     }
 
+    @DeleteMapping("/{listingId}")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> deleteListing(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestHeader("X-Vendor-Id") UUID vendorId,
+            @PathVariable UUID listingId,
+            HttpServletRequest httpRequest) {
+        requireVendor(principal);
+        vendorListingService.deleteMyListing(vendorId, listingId, principal.getUserId());
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of("deleted", true)));
+    }
+
     @PatchMapping("/{listingId}")
     public ResponseEntity<ApiResponse<VendorListingResponse>> updateListing(
             @AuthenticationPrincipal AuthUserPrincipal principal,

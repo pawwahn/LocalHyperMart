@@ -91,8 +91,10 @@ public class MasterItemController {
     public ResponseEntity<ApiResponse<Map<String, Boolean>>> deleteMasterItem(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID masterItemId,
+            @RequestParam(defaultValue = "false") boolean removeListings,
             HttpServletRequest httpRequest) {
         PlatformAdminPrincipalAuth.requireWrite(principal);
+        // removeListings is ignored. A vendor deletes only their own listing.
         vendorListingService.deleteMasterItem(masterItemId, principal.getUserId());
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of("deleted", true)));
     }

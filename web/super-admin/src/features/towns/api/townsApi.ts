@@ -314,6 +314,17 @@ export type TownConfigVm = {
   diagnosticsCodEnabled: boolean;
   diagnosticsCodSurchargeAmount: number;
   hubHeavyBagItemWarningThreshold: number;
+  /** Town override; omitted/null from API = inherit platform. */
+  homeServicesEnabled?: boolean | null;
+  homeServicesCodEnabled?: boolean | null;
+  homeServicesUpiEnabled?: boolean | null;
+  homeServicesPlatformFeeFlat?: number | null;
+  homeServicesCodSurchargeAmount?: number | null;
+  servicesFreeCancelBeforeTravel?: boolean | null;
+  homeServicesHubWalkInEnabled?: boolean | null;
+  homeServicesFemaleHelperEnabled?: boolean | null;
+  instaAssistBuyerCommissionPercent?: number | null;
+  instaAssistLabourCommissionPercent?: number | null;
 };
 
 export type UpdateTownConfigInput = {
@@ -353,6 +364,16 @@ export type UpdateTownConfigInput = {
   diagnosticsCodEnabled?: boolean;
   diagnosticsCodSurchargeAmount?: number;
   hubHeavyBagItemWarningThreshold?: number;
+  homeServicesEnabled?: boolean | null;
+  homeServicesCodEnabled?: boolean | null;
+  homeServicesUpiEnabled?: boolean | null;
+  homeServicesPlatformFeeFlat?: number | null;
+  homeServicesCodSurchargeAmount?: number | null;
+  servicesFreeCancelBeforeTravel?: boolean | null;
+  homeServicesHubWalkInEnabled?: boolean | null;
+  homeServicesFemaleHelperEnabled?: boolean | null;
+  instaAssistBuyerCommissionPercent?: number | null;
+  instaAssistLabourCommissionPercent?: number | null;
 };
 
 function asWindow(v: unknown, fallback: string): string {
@@ -435,7 +456,29 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
       99,
       Math.max(1, Math.round(asNum(data?.hubHeavyBagItemWarningThreshold, 8))),
     ),
+    homeServicesEnabled: parseNullableBool(data?.homeServicesEnabled),
+    homeServicesCodEnabled: parseNullableBool(data?.homeServicesCodEnabled),
+    homeServicesUpiEnabled: parseNullableBool(data?.homeServicesUpiEnabled),
+    homeServicesPlatformFeeFlat: parseNullableMoney(data?.homeServicesPlatformFeeFlat),
+    homeServicesCodSurchargeAmount: parseNullableMoney(data?.homeServicesCodSurchargeAmount),
+    servicesFreeCancelBeforeTravel: parseNullableBool(data?.servicesFreeCancelBeforeTravel),
+    homeServicesHubWalkInEnabled: parseNullableBool(data?.homeServicesHubWalkInEnabled),
+    homeServicesFemaleHelperEnabled: parseNullableBool(data?.homeServicesFemaleHelperEnabled),
+    instaAssistBuyerCommissionPercent: parseNullableMoney(data?.instaAssistBuyerCommissionPercent),
+    instaAssistLabourCommissionPercent: parseNullableMoney(data?.instaAssistLabourCommissionPercent),
   };
+}
+
+function parseNullableBool(v: unknown): boolean | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  return v === true;
+}
+
+function parseNullableMoney(v: unknown): number | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  return Math.max(0, asNum(v, 0));
 }
 
 export async function getTownConfig(token: string, townId: string): Promise<TownConfigVm> {
@@ -508,6 +551,16 @@ export function townConfigToUpdateInput(cfg: TownConfigVm): UpdateTownConfigInpu
     diagnosticsCodEnabled: cfg.diagnosticsCodEnabled,
     diagnosticsCodSurchargeAmount: cfg.diagnosticsCodSurchargeAmount,
     hubHeavyBagItemWarningThreshold: cfg.hubHeavyBagItemWarningThreshold,
+    homeServicesEnabled: cfg.homeServicesEnabled ?? null,
+    homeServicesCodEnabled: cfg.homeServicesCodEnabled ?? null,
+    homeServicesUpiEnabled: cfg.homeServicesUpiEnabled ?? null,
+    homeServicesPlatformFeeFlat: cfg.homeServicesPlatformFeeFlat ?? null,
+    homeServicesCodSurchargeAmount: cfg.homeServicesCodSurchargeAmount ?? null,
+    servicesFreeCancelBeforeTravel: cfg.servicesFreeCancelBeforeTravel ?? null,
+    homeServicesHubWalkInEnabled: cfg.homeServicesHubWalkInEnabled ?? null,
+    homeServicesFemaleHelperEnabled: cfg.homeServicesFemaleHelperEnabled ?? null,
+    instaAssistBuyerCommissionPercent: cfg.instaAssistBuyerCommissionPercent ?? null,
+    instaAssistLabourCommissionPercent: cfg.instaAssistLabourCommissionPercent ?? null,
   };
 }
 
@@ -533,6 +586,7 @@ export async function patchTownServiceFlags(
     beautyEnabled: boolean;
     diagnosticsEnabled: boolean;
     foodDeliveryEnabled: boolean;
+    homeServicesEnabled: boolean;
     driverHireEnabled: boolean;
   },
 ): Promise<TownConfigVm> {
@@ -620,6 +674,65 @@ export async function setTownDiagnosticsEnabled(
     body: { diagnosticsEnabled },
   });
   return getTownConfig(token, townId);
+}
+
+export async function setTownHomeServicesEnabled(
+  token: string,
+  townId: string,
+  homeServicesEnabled: boolean,
+): Promise<TownConfigVm> {
+  await apiRequest(`/api/v1/towns/${townId}/config/features`, {
+    method: 'PATCH',
+    token,
+    body: { homeServicesEnabled },
+  });
+  return getTownConfig(token, townId);
+}
+
+export async function saveTownInstaAssistCommissions(
+  token: string,
+  townId: string,
+  percents: { buyer: number; helper: number },
+): Promise<TownConfigVm> {
+  const current = await getTownConfig(token, townId);
+  return updateTownConfig(token, townId, {
+    ...townConfigToUpdateInput(current),
+    instaAssistBuyerCommissionPercent: Math.max(0, Math.min(100, percents.buyer)),
+    instaAssistLabourCommissionPercent: Math.max(0, Math.min(100, percents.helper)),
+  });
+}
+
+export async function saveTownHomeServicesFees(
+  token: string,
+  townId: string,
+  fees: {
+    homeServicesPlatformFeeFlat: number;
+    homeServicesCodEnabled: boolean;
+    homeServicesCodSurchargeAmount: number;
+    homeServicesUpiEnabled?: boolean;
+    servicesFreeCancelBeforeTravel?: boolean;
+    instaAssistBuyerCommissionPercent?: number;
+    instaAssistLabourCommissionPercent?: number;
+  },
+): Promise<TownConfigVm> {
+  const current = await getTownConfig(token, townId);
+  return updateTownConfig(token, townId, {
+    ...townConfigToUpdateInput(current),
+    homeServicesPlatformFeeFlat: Math.max(0, fees.homeServicesPlatformFeeFlat),
+    homeServicesCodEnabled: fees.homeServicesCodEnabled,
+    homeServicesCodSurchargeAmount: Math.max(0, fees.homeServicesCodSurchargeAmount),
+    homeServicesUpiEnabled: fees.homeServicesUpiEnabled ?? current.homeServicesUpiEnabled ?? null,
+    servicesFreeCancelBeforeTravel:
+      fees.servicesFreeCancelBeforeTravel ?? current.servicesFreeCancelBeforeTravel ?? null,
+    instaAssistBuyerCommissionPercent:
+      fees.instaAssistBuyerCommissionPercent == null
+        ? current.instaAssistBuyerCommissionPercent ?? null
+        : Math.max(0, Math.min(100, fees.instaAssistBuyerCommissionPercent)),
+    instaAssistLabourCommissionPercent:
+      fees.instaAssistLabourCommissionPercent == null
+        ? current.instaAssistLabourCommissionPercent ?? null
+        : Math.max(0, Math.min(100, fees.instaAssistLabourCommissionPercent)),
+  });
 }
 
 export async function saveTownDiagnosticsFees(

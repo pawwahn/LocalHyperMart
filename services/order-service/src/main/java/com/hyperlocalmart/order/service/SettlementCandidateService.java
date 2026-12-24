@@ -14,16 +14,21 @@ import com.hyperlocalmart.order.dto.response.SettlementBagKey;
 import com.hyperlocalmart.order.dto.response.SettlementCandidateResponse;
 import com.hyperlocalmart.order.entity.BeautyOrder;
 import com.hyperlocalmart.order.entity.DiagnosticsOrder;
+import com.hyperlocalmart.order.entity.HomeServiceOrder;
 import com.hyperlocalmart.order.entity.LaundryOrder;
 import com.hyperlocalmart.order.entity.Order;
 import com.hyperlocalmart.order.entity.PaymentMethod;
 import com.hyperlocalmart.order.entity.PaymentStatus;
 import com.hyperlocalmart.order.entity.VendorSubOrder;
 import com.hyperlocalmart.order.entity.VendorSubOrderStatus;
+import com.hyperlocalmart.order.homeservice.HomeServicePaymentMethod;
+import com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus;
+import com.hyperlocalmart.order.homeservice.HomeServiceSettlementMoney;
 import com.hyperlocalmart.order.laundry.LaundryOrderStatus;
 import com.hyperlocalmart.order.laundry.LaundryPaymentStatus;
 import com.hyperlocalmart.order.repository.BeautyOrderRepository;
 import com.hyperlocalmart.order.repository.DiagnosticsOrderRepository;
+import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
 import com.hyperlocalmart.order.repository.VendorSubOrderRepository;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +66,7 @@ public class SettlementCandidateService {
     private final LaundryOrderRepository laundryOrderRepository;
     private final BeautyOrderRepository beautyOrderRepository;
     private final DiagnosticsOrderRepository diagnosticsOrderRepository;
+    private final HomeServiceOrderRepository homeServiceOrderRepository;
     private final SuccessfulOnlineTotalLookup onlinePayments;
     private final TownClient townClient;
     private final ShopRiderPaySnapshotService shopRiderPaySnapshotService;
@@ -92,6 +98,11 @@ public class SettlementCandidateService {
                 .forEach(items::add);
         diagnosticsOrderRepository.findSettlementCandidates(vendorId, townId, start, end).stream()
                 .map(this::toDiagnosticsItem)
+                .forEach(items::add);
+        // Home services: payee is the technician user id (not a vendor shop).
+        homeServiceOrderRepository.findSettlementCandidates(vendorId, townId, start, end).stream()
+                .filter(HomeServiceSettlementMoney::settlementEligible)
+                .map(this::toHomeServiceItem)
                 .forEach(items::add);
         return SettlementCandidateResponse.builder()
                 .vendorId(vendorId)
@@ -142,6 +153,18 @@ public class SettlementCandidateService {
                 continue;
             }
             out.add(new SettlementBagKey(vendorId, townId, orderId));
+        }
+        for (Object[] row : homeServiceOrderRepository.findSettlementKeys(start, end)) {
+            if (row == null || row.length < 3) {
+                continue;
+            }
+            UUID technicianUserId = uuid(row[0]);
+            UUID townId = uuid(row[1]);
+            UUID orderId = uuid(row[2]);
+            if (technicianUserId == null || townId == null || orderId == null) {
+                continue;
+            }
+            out.add(new SettlementBagKey(technicianUserId, townId, orderId));
         }
         List<Object[]> beautyRows = beautyOrderRepository.findSettlementKeys(start, end);
         List<UUID> beautyOrderIds = new ArrayList<>();
@@ -205,6 +228,9 @@ public class SettlementCandidateService {
         for (Object[] row : diagnosticsOrderRepository.findDeliveredVendorTowns(start, end)) {
             addVendorTown(towns, row);
         }
+        for (Object[] row : homeServiceOrderRepository.findDeliveredPayeeTowns(start, end)) {
+            addVendorTown(towns, row);
+        }
         return new ArrayList<>(towns.values());
     }
 
@@ -264,6 +290,15 @@ public class SettlementCandidateService {
             for (DiagnosticsOrder order : diagnosticsOrderRepository.findByVendorIdAndIdIn(vendorId, diagnosticsIds)) {
                 if (DiagnosticsSettlementMoney.settlementEligible(order)) {
                     items.add(toDiagnosticsItem(order));
+                    matched.add(order.getId());
+                }
+            }
+        }
+        List<UUID> homeServiceIds = wanted.stream().filter(id -> !matched.contains(id)).toList();
+        if (!homeServiceIds.isEmpty()) {
+            for (HomeServiceOrder order : homeServiceOrderRepository.findByTechnicianUserIdAndIdIn(vendorId, homeServiceIds)) {
+                if (HomeServiceSettlementMoney.settlementEligible(order)) {
+                    items.add(toHomeServiceItem(order));
                     matched.add(order.getId());
                 }
             }
@@ -402,6 +437,56 @@ public class SettlementCandidateService {
                 .membershipFee(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .parlourPaymentFee(null)
                 .build();
+    }
+
+    /**
+     * Technician payout candidate. COD → Send bill (tech held cash). UPI → Pay technician labour net + parts.
+     * Subtotal is labour net + parts reimbursement (what KoyaKart remits / nets against COD held).
+     */
+    private SettlementCandidateResponse.Item toHomeServiceItem(HomeServiceOrder order) {
+        boolean heldCash = HomeServiceSettlementMoney.technicianHeldCash(order);
+        Instant completed = order.getCompletedAt() != null ? order.getCompletedAt() : order.getPlacedAt();
+        BigDecimal remittance = HomeServiceSettlementMoney.technicianLabourNet(order)
+                .add(HomeServiceSettlementMoney.partsReimbursement(order))
+                .setScale(2, RoundingMode.HALF_UP);
+        return SettlementCandidateResponse.Item.builder()
+                .subOrderId(order.getId())
+                .orderId(order.getId())
+                .orderNumber(order.getOrderNumber())
+                .subOrderNumber(order.getOrderNumber())
+                .placedAt(order.getPlacedAt())
+                .deliveredAt(completed)
+                .status(VendorSubOrderStatus.DELIVERED)
+                .paymentStatus(homeServicePayment(order.getPaymentStatus()))
+                .paymentMethod(order.getPaymentMethod() == HomeServicePaymentMethod.COD
+                        ? PaymentMethod.COD
+                        : PaymentMethod.ONLINE)
+                .vendorAgentDelivery(heldCash)
+                .subtotal(remittance)
+                .pieceCount(1)
+                .platformFee(heldCash
+                        ? money(order.getPlatformFeeAmount()).add(money(order.getBuyerCommissionAmount()))
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .codFee(heldCash
+                        ? money(order.getCodFee())
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .membershipFee(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .parlourPaymentFee(null)
+                .onlineRemittanceAmount(heldCash ? null : remittance)
+                .build();
+    }
+
+    private static PaymentStatus homeServicePayment(HomeServicePaymentStatus status) {
+        if (status == HomeServicePaymentStatus.PAID || status == HomeServicePaymentStatus.COD_COLLECTED) {
+            return PaymentStatus.PAID;
+        }
+        if (status == HomeServicePaymentStatus.FAILED) {
+            return PaymentStatus.FAILED;
+        }
+        if (status == HomeServicePaymentStatus.REFUNDED) {
+            return PaymentStatus.REFUNDED;
+        }
+        return PaymentStatus.PENDING;
     }
 
     private static PaymentStatus diagnosticsPayment(DiagnosticsPaymentStatus status) {

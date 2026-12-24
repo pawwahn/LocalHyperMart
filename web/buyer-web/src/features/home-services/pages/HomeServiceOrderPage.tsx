@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { PortalShell } from '@/shared/layout/PortalShell';
+import { useAuth } from '@/shared/auth/AuthContext';
+import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
+import {
+  fetchHomeServiceOrder,
+  requestHomeServiceCompleteOtp,
+  requestHomeServiceStartOtp,
+  syncHomeServicePayment,
+  type HomeServiceOrder,
+} from '../api/homeServicesApi';
+import { fetchLatestHomeServiceVisitOtp } from '../lib/homeServiceVisitOtpFromAlerts';
+import { jobPhoto } from './homeServiceImages';
+import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
+import './homeServicesUi.css';
+
+function money(n: number) {
+  return `₹${Number(n || 0).toFixed(0)}`;
+}
+
+const whenFmt = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+function slotText(order: HomeServiceOrder) {
+  if (!order.slotStart) return null;
+  const start = new Date(order.slotStart);
+  const end = order.slotEnd ? new Date(order.slotEnd) : null;
+  const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' }).format(start);
+  const time = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+  return end ? `${day} · ${time.format(start)} – ${time.format(end)}` : `${day} · ${time.format(start)}`;
+}
+
+function cancelMoneyText(order: HomeServiceOrder) {
+  const collected = Number(order.amountCollected || 0);
+  const quoted = Number(order.buyerPayable ?? 0);
+  const method = (order.paymentMethod || '').toUpperCase();
+  const pay = (order.paymentStatus || '').toUpperCase();
+  if (method === 'COD') {
+    return collected > 0
+      ? `Cash ₹${collected.toFixed(0)} was collected. Ask the hub about that amount.`
+      : 'Cash on delivery. Nothing was collected, so there is nothing to refund.';
+  }
+  if (pay === 'REFUNDED') {
+    const amount = collected > 0 ? collected : quoted;
+    return `₹${amount.toFixed(0)} is being refunded to the original payment method. Home-service refunds do not go to wallet.`;
+  }
+  if (pay === 'PAID' || pay === 'PARTIALLY_PAID' || collected > 0) {
+    return `₹${(collected > 0 ? collected : quoted).toFixed(0)} was collected. Refund is not recorded yet.`;
+  }
+  return 'Online payment was not completed. Nothing was charged, so there is nothing to refund and wallet is unchanged.';
+}
+
+export function HomeServiceOrderPage() {
+  const { orderId = '' } = useParams();
+  const { markOrderSeen } = useBuyerAlerts();
+  const { session } = useAuth();
+  const token = session?.accessToken ?? '';
+  const [order, setOrder] = useState<HomeServiceOrder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [showBreakup, setShowBreakup] = useState(false);
+  const [startOtp, setStartOtp] = useState<string | null>(null);
+  const [endOtp, setEndOtp] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!token || !orderId) return;
+    const o = await fetchHomeServiceOrder(token, orderId);
+    setOrder(o);
+  }, [token, orderId]);
+
+  useEffect(() => {
+    if (orderId) markOrderSeen(orderId);
+  }, [orderId, markOrderSeen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void refresh()
+      .then(() => {
+        if (cancelled) return;
+        setError(null);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load booking');
+      });
+    const timer = window.setInterval(() => {
+      void refresh().catch(() => undefined);
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!token || !orderId || !order) return;
+    const status = (order.status || '').toUpperCase();
+    if (status !== 'ASSIGNED' && status !== 'EN_ROUTE') {
+      setStartOtp(null);
+      return;
+    }
+    const load = () => {
+      void fetchLatestHomeServiceVisitOtp(token, orderId, 'HOME_SERVICE_VISIT_START_OTP')
+        .then(setStartOtp)
+        .catch(() => setStartOtp(null));
+    };
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => window.clearInterval(t);
+  }, [token, orderId, order?.status, order?.startOtpRequested]);
+
+  useEffect(() => {
+    if (!token || !orderId || !order) return;
+    const status = (order.status || '').toUpperCase();
+    if (status !== 'IN_PROGRESS' && status !== 'STARTED') {
+      setEndOtp(null);
+      return;
+    }
+    const load = () => {
+      void fetchLatestHomeServiceVisitOtp(token, orderId, 'HOME_SERVICE_VISIT_END_OTP')
+        .then(setEndOtp)
+        .catch(() => setEndOtp(null));
+    };
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => window.clearInterval(t);
+  }, [token, orderId, order?.status, order?.completeOtpRequested]);
+
+  async function syncPay() {
+    if (!token || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await syncHomeServicePayment(token, orderId);
+      setOrder(o);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Payment sync failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function askStartOtp() {
+    if (!token || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await requestHomeServiceStartOtp(token, orderId);
+      setOrder(o);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not request start code');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function askEndOtp() {
+    if (!token || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await requestHomeServiceCompleteOtp(token, orderId);
+      setOrder(o);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not request end code');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const status = (order?.status || '').toUpperCase();
+  const showHelper =
+    order?.technicianDisplayName &&
+    status !== 'CANCELLED' &&
+    status !== 'SEARCHING' &&
+    status !== 'AWAITING_PAYMENT';
+
+  return (
+    <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
+      <div className="hlm-hs hlm-hs-order">
+        <header className="hlm-hs-banner">
+          <img src={`${jobPhoto(order?.subJobCode || '', order?.categoryCode)}?v=4`} alt={order?.subJobName || 'Service booking'} />
+          <div className="hlm-hs-banner-copy">
+            <p className="hlm-hs-kicker">Koya Home booking</p>
+            <h1>{order?.subJobName || 'Service booking'}</h1>
+            <p>{order?.orderNumber || 'Loading your visit details…'}</p>
+          </div>
+        </header>
+        <Link to="/services" className="hlm-hs-back">
+          ← Book another service
+        </Link>
+        {error ? <p className="hlm-hs-error">{error}</p> : null}
+        {!order ? (
+          <p className="hlm-hs-muted">Loading…</p>
+        ) : (
+          <section className="hlm-hs-panel">
+            <div className="hlm-hs-summary no-thumb">
+              <span>
+                <strong>{order.subJobName}</strong>
+                <em className="hlm-hs-muted">{order.addressText}</em>
+              </span>
+              <span className="hlm-hs-status">{order.statusLabel}</span>
+            </div>
+            {showHelper ? (
+              <div className="hlm-hs-tech">
+                <p>
+                  <strong>Helper</strong> · {order.technicianDisplayName}
+                  {order.technicianPhone ? (
+                    <>
+                      {' · '}
+                      <a href={`tel:${order.technicianPhone}`}>{order.technicianPhone}</a>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            ) : null}
+            {order.timeline && order.timeline.length > 0 ? (
+              <ul className="hlm-hs-timeline">
+                {order.timeline.map((row) => (
+                  <li key={`${row.code}-${row.at}`}>
+                    <span>{row.label}</span>
+                    <time dateTime={row.at}>{whenFmt.format(new Date(row.at))}</time>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {slotText(order) ? <p className="hlm-hs-note">{slotText(order)}</p> : null}
+            {order.status === 'CANCELLED' ? (
+              <div className="hlm-hs-cancel">
+                <p>
+                  <strong>Reason</strong>
+                  {' · '}
+                  {order.cancelReason?.trim() || 'Cancelled'}
+                  {order.cancelledAt ? ` · ${whenFmt.format(new Date(order.cancelledAt))}` : ''}
+                </p>
+                <p>{cancelMoneyText(order)}</p>
+              </div>
+            ) : (
+              <p className="hlm-hs-note">
+                {order.paymentMethod} · {order.paymentStatus}
+              </p>
+            )}
+            {(status === 'ASSIGNED' || status === 'EN_ROUTE') && (
+              <VisitOtpPanel
+                title="Start visit code"
+                hint="Tap when your helper is at the door. Your 4-digit code also appears on their phone — read it aloud so they can type it in the helper app."
+                otp={startOtp}
+                busy={busy}
+                onRequest={() => void askStartOtp()}
+                requested={Boolean(order.startOtpRequested)}
+              />
+            )}
+            {(status === 'IN_PROGRESS' || status === 'STARTED') && (
+              <VisitOtpPanel
+                title="End visit code"
+                hint="Tap when work is finished. Read the 4-digit code aloud — your helper types it in the helper app to close the job."
+                otp={endOtp}
+                busy={busy}
+                onRequest={() => void askEndOtp()}
+                requested={Boolean(order.completeOtpRequested)}
+              />
+            )}
+            <p className="hlm-hs-note">
+              {order.status === 'CANCELLED' ? 'Quoted' : 'Payable'} {money(order.buyerPayable ?? 0)}
+              {' · '}
+              <button
+                type="button"
+                className="hlm-hs-breakup-link"
+                aria-expanded={showBreakup}
+                onClick={() => setShowBreakup((open) => !open)}
+              >
+                Breakup
+              </button>
+            </p>
+            {showBreakup ? (
+              <HomeServicePriceBreakup
+                visit={Number(order.visitOrFixedAmount || 0)}
+                visitLabel={order.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit fee' : 'Service'}
+                platformFee={Number(order.platformFeeAmount || 0)}
+                commission={Number(order.buyerCommissionAmount || 0)}
+                commissionPercent={Number(order.buyerCommissionPercent || 0)}
+                codFee={Number(order.codFee || 0)}
+                total={Number(order.buyerPayable ?? 0)}
+              />
+            ) : null}
+            {(order.status === 'AWAITING_PAYMENT' || order.status === 'BALANCE_DUE') && (
+              <button type="button" className="hlm-hs-rate" disabled={busy} onClick={() => void syncPay()}>
+                {busy ? 'Checking…' : 'I paid — sync'}
+              </button>
+            )}
+          </section>
+        )}
+      </div>
+    </PortalShell>
+  );
+}
+
+function VisitOtpPanel({
+  title,
+  hint,
+  otp,
+  busy,
+  onRequest,
+  requested,
+}: {
+  title: string;
+  hint: string;
+  otp: string | null;
+  busy: boolean;
+  onRequest: () => void;
+  requested: boolean;
+}) {
+  return (
+    <div className="hlm-hs-otp">
+      <p>
+        <strong>{title}</strong>
+      </p>
+      <p className="hlm-hs-muted">{hint}</p>
+      {otp ? (
+        <p className="hlm-hs-otp-code" aria-label="Visit code">
+          {otp}
+        </p>
+      ) : requested ? (
+        <p className="hlm-hs-muted">Code sent — check alerts if it is not shown yet.</p>
+      ) : (
+        <button type="button" className="hlm-hs-rate" disabled={busy} onClick={onRequest}>
+          {busy ? 'Please wait…' : 'Ask for code'}
+        </button>
+      )}
+      {otp ? (
+        <button type="button" className="hlm-hs-breakup-link" disabled={busy} onClick={onRequest}>
+          New code
+        </button>
+      ) : null}
+    </div>
+  );
+}

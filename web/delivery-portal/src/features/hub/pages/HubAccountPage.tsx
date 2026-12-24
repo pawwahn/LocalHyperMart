@@ -82,6 +82,7 @@ export function HubAccountPage() {
   const [error, setError] = useState<string | null>(null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [orderBucket, setOrderBucket] = useState<OrderBucket>('due');
+  const [tripListOpen, setTripListOpen] = useState(false);
   const [codPending, setCodPending] = useState(0);
   const [franchisePending, setFranchisePending] = useState(0);
 
@@ -151,6 +152,7 @@ export function HubAccountPage() {
       : orderBucket === 'paid'
         ? Number(data?.paidOrderCount ?? paidOrders.length)
         : Number(data?.unpaidOrderCount ?? dueOrders.length);
+  const paidTripTotal = Math.max(0, Number(data?.commissionEarned ?? 0) - Number(data?.commissionDue ?? 0));
   const bucketTotal =
     orderBucket === 'earned'
       ? Number(data?.commissionEarned ?? 0)
@@ -209,7 +211,7 @@ export function HubAccountPage() {
               <Card style={styles.scopeReceive}>
                 <p style={styles.scopeTitle}>Delivery commission</p>
                 <strong style={styles.scopeAmount}>{money(platformOwes)}</strong>
-                <p style={styles.scopeHint}>Due from KoyaKart for trips in the period below — not franchise or COD.</p>
+                <p style={styles.scopeHint}>Still unpaid for trips in the period below. Franchise and COD are separate.</p>
               </Card>
 
               <DateRangePresetBar
@@ -257,8 +259,11 @@ export function HubAccountPage() {
                   />
                 </div>
                 <p style={styles.blockMeta}>
+                  {`Earned ${money(data.commissionEarned)} = paid trips ${money(paidTripTotal)} + due ${money(data.commissionDue)}. Paid ${money(paidReceived)} is money received in these dates.`}
+                </p>
+                <p style={styles.blockMeta}>
                   {data.commissionEnabled
-                    ? `Pickup ${money(data.pickupRate)} · Home ${money(data.lastMileRate)} · Order ${money(data.completedOrderRate)}`
+                    ? `Now Pickup ${money(data.pickupRate)} · Home ${money(data.lastMileRate)} · Order ${money(data.completedOrderRate)}. Older trips keep the delivery-day rate. Paid trips keep the bill amount.`
                     : 'Per-order pay off'}
                   {' · '}
                   <Link to="/hub/incentives" style={styles.link}>
@@ -267,52 +272,69 @@ export function HubAccountPage() {
                 </p>
                 {bucketCount > 0 ? (
                   <>
-                    <p style={styles.listHead}>
-                      {bucketCount} {bucketTitle.toLowerCase()} · {money(bucketTotal)}
-                    </p>
-                    {orderBucket === 'paid' && data.payoutsFromPlatform.length > 0 ? (
-                      <p style={styles.blockMeta}>
-                        {data.payoutsFromPlatform
-                          .map((p) => {
-                            const paidOn = formatIstDay(p.recordedAt);
-                            return `${money(p.amount)}${paidOn ? ` · paid ${paidOn}` : ''}${p.reference ? ` · ${p.reference}` : ''}`;
-                          })
-                          .join(' · ')}
-                      </p>
-                    ) : null}
-                    {bucketOrders.length < bucketCount ? (
-                      <p style={styles.listWarn}>
-                        Showing {bucketOrders.length} of {bucketCount} — narrow the date range or refresh.
-                      </p>
-                    ) : null}
-                    <div style={styles.orderTableWrap}>
-                      <table style={styles.orderTable}>
-                        <thead>
-                          <tr>
-                            <th style={styles.thOrder}>Order</th>
-                            <th style={styles.thPaid}>Paid</th>
-                            <th style={styles.thAmt}>₹</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {bucketOrders.map((o) => {
-                            const paidOn = formatIstDay(o.paidAt);
-                            const paidCell = paidOn
-                              ? `${paidOn}${o.reference ? ` · ${o.reference}` : ''}`
-                              : orderBucket === 'earned' && o.settled
-                                ? 'Paid'
-                                : '—';
-                            return (
-                              <tr key={o.orderId}>
-                                <td style={styles.tdOrder}>{o.orderNumber}</td>
-                                <td style={styles.tdPaid}>{paidCell}</td>
-                                <td style={styles.tdAmt}>{money(o.amount)}</td>
+                    <button
+                      type="button"
+                      style={styles.listToggle}
+                      aria-expanded={tripListOpen}
+                      onClick={() => setTripListOpen((open) => !open)}
+                    >
+                      <span>
+                        {bucketCount} {bucketTitle.toLowerCase()} · {money(bucketTotal)}
+                      </span>
+                      <span style={styles.listToggleAction}>{tripListOpen ? 'Minimize' : 'Maximize'}</span>
+                    </button>
+                    {tripListOpen ? (
+                      <>
+                        {orderBucket === 'paid' && data.payoutsFromPlatform.length > 0 ? (
+                          <p style={styles.blockMeta}>
+                            {data.payoutsFromPlatform
+                              .map((p) => {
+                                const paidOn = formatIstDay(p.recordedAt);
+                                return `${money(p.amount)}${paidOn ? ` · paid ${paidOn}` : ''}${p.reference ? ` · ${p.reference}` : ''}`;
+                              })
+                              .join(' · ')}
+                          </p>
+                        ) : null}
+                        {bucketOrders.length < bucketCount ? (
+                          <p style={styles.listWarn}>
+                            Showing {bucketOrders.length} of {bucketCount} — narrow the date range or refresh.
+                          </p>
+                        ) : null}
+                        <div style={styles.orderTableWrap}>
+                          <table style={styles.orderTable}>
+                            <thead>
+                              <tr>
+                                <th style={styles.thOrder}>Order</th>
+                                <th style={styles.thPaid}>Paid</th>
+                                <th style={styles.thAmt}>₹</th>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                            </thead>
+                            <tbody>
+                              {bucketOrders.map((o) => {
+                                const paidOn = formatIstDay(o.paidAt);
+                                const paidCell = paidOn
+                                  ? `${paidOn}${o.reference ? ` · ${o.reference}` : ''}`
+                                  : orderBucket === 'earned' && o.settled
+                                    ? 'Paid'
+                                    : '—';
+                                return (
+                                  <tr key={o.orderId}>
+                                    <td style={styles.tdOrder}>
+                                      {o.orderNumber}
+                                      {formatIstDay(o.deliveredAt) ? (
+                                        <div style={styles.tdSub}>Delivered {formatIstDay(o.deliveredAt)}</div>
+                                      ) : null}
+                                    </td>
+                                    <td style={styles.tdPaid}>{paidCell}</td>
+                                    <td style={styles.tdAmt}>{money(o.amount)}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    ) : null}
                   </>
                 ) : (
                   <p style={styles.muted}>{bucketEmpty}</p>
@@ -841,6 +863,26 @@ const styles: Record<string, CSSProperties> = {
   statValue: { fontSize: '0.88rem', fontVariantNumeric: 'tabular-nums' },
   balanceHead: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.4rem' },
   listHead: { margin: '0.55rem 0 0.25rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' },
+  listToggle: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+    width: '100%',
+    minHeight: 44,
+    margin: '0.2rem 0 0',
+    padding: '0.35rem 0.45rem',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+    color: 'var(--text)',
+    font: 'inherit',
+    fontSize: '0.72rem',
+    fontWeight: 800,
+    cursor: 'pointer',
+    textAlign: 'left',
+  },
+  listToggleAction: { fontSize: '0.68rem', fontWeight: 800, color: 'var(--accent)', flexShrink: 0 },
   listWarn: { margin: 0, fontSize: '0.68rem', fontWeight: 650, color: 'var(--danger)' },
   orderTableWrap: {
     maxHeight: 'min(16rem, 42vh)',
@@ -884,6 +926,7 @@ const styles: Record<string, CSSProperties> = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  tdSub: { fontSize: '0.64rem', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1.2 },
   tdPaid: {
     padding: '0.22rem 0.35rem',
     fontWeight: 650,

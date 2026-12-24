@@ -88,6 +88,39 @@ public class TownShopSettingsResponse {
     private BigDecimal diagnosticsCodSurchargeAmount = BigDecimal.ZERO;
 
     @Builder.Default
+    private boolean homeServicesEnabled = false;
+
+    @Builder.Default
+    private boolean homeServicesCodEnabled = true;
+
+    @Builder.Default
+    private boolean homeServicesUpiEnabled = true;
+
+    @Builder.Default
+    private BigDecimal homeServicesPlatformFeeFlat = BigDecimal.ZERO;
+
+    @Builder.Default
+    private BigDecimal homeServicesCodSurchargeAmount = BigDecimal.ZERO;
+
+    @Builder.Default
+    private boolean servicesFreeCancelBeforeTravel = true;
+
+    @Builder.Default
+    private BigDecimal homeServicesLabourCommissionPercent = new BigDecimal("15.00");
+
+    @Builder.Default
+    private BigDecimal instaAssistBuyerCommissionPercent = BigDecimal.ZERO;
+
+    @Builder.Default
+    private BigDecimal instaAssistLabourCommissionPercent = new BigDecimal("15.00");
+
+    @Builder.Default
+    private boolean hubTechnicianApprovalEnabled = false;
+
+    @Builder.Default
+    private int inviteRingMinutes = 2;
+
+    @Builder.Default
     private BigDecimal beautyMinPrepayAmount = BigDecimal.ZERO;
 
     @Builder.Default

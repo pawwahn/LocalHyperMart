@@ -20,6 +20,7 @@ import com.hyperlocalmart.order.dto.request.PaymentCallbackRequest;
 import com.hyperlocalmart.order.dto.response.*;
 import com.hyperlocalmart.order.entity.*;
 import com.hyperlocalmart.order.repository.DriverHireOrderRepository;
+import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
 import com.hyperlocalmart.order.repository.OrderRepository;
 import com.hyperlocalmart.order.repository.OrderStatusHistoryRepository;
@@ -79,6 +80,8 @@ public class OrderService {
     private final DriverHireOrderRepository driverHireOrderRepository;
     private final DriverHireOrderService driverHireOrderService;
     private final com.hyperlocalmart.order.repository.DiagnosticsOrderRepository diagnosticsOrderRepository;
+    private final HomeServiceOrderRepository homeServiceOrderRepository;
+    private final HomeServiceOrderService homeServiceOrderService;
 
     @Transactional(readOnly = true)
     public boolean buyerHasDeliveredOrder(UUID buyerId) {
@@ -149,6 +152,7 @@ public class OrderService {
                 .or(() -> laundryOrderService.paymentOrderSnapshot(orderId, buyerId))
                 .or(() -> diagnosticsOrderService.paymentOrderSnapshot(orderId, buyerId))
                 .or(() -> driverHireOrderService.paymentOrderSnapshot(orderId, buyerId))
+                .or(() -> homeServiceOrderService.paymentOrderSnapshot(orderId, buyerId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Order not found"));
     }
 
@@ -166,6 +170,7 @@ public class OrderService {
                     .or(() -> beautyOrderService.internalLookupSnapshot(id))
                     .or(() -> diagnosticsOrderService.internalLookupSnapshot(id))
                     .or(() -> driverHireOrderRepository.findById(id).map(this::driverHireInternalSnapshot))
+                    .or(() -> homeServiceOrderService.internalLookupSnapshot(id))
                     .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Order not found"));
         }
         return orderRepository.findByOrderNumber(q).map(this::groceryInternalSnapshot)
@@ -173,6 +178,7 @@ public class OrderService {
                 .or(() -> beautyOrderService.internalLookupSnapshotByNumber(q))
                 .or(() -> diagnosticsOrderService.internalLookupSnapshotByNumber(q))
                 .or(() -> driverHireOrderRepository.findByOrderNumber(q).map(this::driverHireInternalSnapshot))
+                .or(() -> homeServiceOrderService.internalLookupSnapshotByNumber(q))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Order not found"));
     }
 
@@ -609,6 +615,10 @@ public class OrderService {
                 driverHireOrderService.markOnlinePaid(orderId, request.getBuyerId());
                 return;
             }
+            if (homeServiceOrderRepository.existsById(orderId)) {
+                homeServiceOrderService.markOnlinePaid(orderId, request.getBuyerId(), request.getAmount());
+                return;
+            }
             beautyOrderService.markOnlinePaid(orderId, request.getBuyerId(), request.getAmount());
             return;
         }
@@ -648,6 +658,10 @@ public class OrderService {
             }
             if (driverHireOrderRepository.existsById(orderId)) {
                 driverHireOrderService.markOnlineFailed(orderId, request.getBuyerId());
+                return;
+            }
+            if (homeServiceOrderRepository.existsById(orderId)) {
+                homeServiceOrderService.markOnlineFailed(orderId, request.getBuyerId());
                 return;
             }
             beautyOrderService.markOnlineFailed(orderId, request.getBuyerId());
