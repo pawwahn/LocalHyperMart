@@ -32,6 +32,8 @@ export function TechnicianInviteDialog({ open, job, soundReady, onEnableSound, o
 
   if (!open || !job) return null;
 
+  const canAccept = job.inviteAcceptAllowed !== false;
+
   async function accept() {
     if (!session?.accessToken || !job) return;
     setBusy(true);
@@ -68,7 +70,11 @@ export function TechnicianInviteDialog({ open, job, soundReady, onEnableSound, o
           New job invite
         </p>
         <TechnicianJobBrief job={job} invite />
-        <p style={body}>Full address and buyer phone show after you accept. First accept wins.</p>
+        {canAccept ? (
+          <p style={body}>Full address and buyer phone show after you accept. First accept wins.</p>
+        ) : (
+          <p style={warn}>You already have a visit that day — this is for your awareness only. Accept is not available.</p>
+        )}
         {error ? <p style={errorText}>{error}</p> : null}
         {!soundReady ? (
           <p style={warn}>
@@ -78,12 +84,20 @@ export function TechnicianInviteDialog({ open, job, soundReady, onEnableSound, o
           </p>
         ) : null}
         <div style={actions}>
-          <button type="button" style={primary} disabled={busy} onClick={() => void accept()}>
-            {busy ? 'Please wait…' : `Accept · ${payIfAccept(job)}`}
-          </button>
-          <button type="button" style={secondary} disabled={busy} onClick={() => void decline()}>
-            Reject
-          </button>
+          {canAccept ? (
+            <>
+              <button type="button" style={primary} disabled={busy} onClick={() => void accept()}>
+                {busy ? 'Please wait…' : `Accept · ${payIfAccept(job)}`}
+              </button>
+              <button type="button" style={secondary} disabled={busy} onClick={() => void decline()}>
+                Reject
+              </button>
+            </>
+          ) : (
+            <button type="button" style={secondary} disabled={busy} onClick={onAcknowledge}>
+              Got it
+            </button>
+          )}
         </div>
         <button
           type="button"

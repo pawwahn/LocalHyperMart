@@ -29,7 +29,9 @@ import com.hyperlocalmart.order.entity.HomeServiceOtp;
 import com.hyperlocalmart.order.homeservice.HomeServiceOtpPurpose;
 import com.hyperlocalmart.order.homeservice.HomeServiceOtpService;
 import com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus;
+import com.hyperlocalmart.order.entity.HomeServiceInvite;
 import com.hyperlocalmart.order.repository.HomeServiceDaySeqRepository;
+import com.hyperlocalmart.order.repository.HomeServiceInviteRepository;
 import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -56,11 +58,13 @@ import java.util.regex.Pattern;
 public class HomeServiceOrderService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    private static final int BUYER_REALERT_COOLDOWN_SECONDS = 60;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern PINCODE = Pattern.compile("\\b(\\d{6})\\b");
     private static final Pattern LANDMARK = Pattern.compile("(?i)\\bNear\\s+(.+?)(?=\\s+\\d{6}\\b|$)");
 
     private final HomeServiceOrderRepository orderRepository;
+    private final HomeServiceInviteRepository inviteRepository;
     private final HomeServiceDaySeqRepository daySeqRepository;
     private final TownClient townClient;
     private final AddressClient addressClient;
@@ -74,6 +78,7 @@ public class HomeServiceOrderService {
 
     public HomeServiceOrderService(
             HomeServiceOrderRepository orderRepository,
+            HomeServiceInviteRepository inviteRepository,
             HomeServiceDaySeqRepository daySeqRepository,
             TownClient townClient,
             AddressClient addressClient,
@@ -85,6 +90,7 @@ public class HomeServiceOrderService {
             HomeServiceOtpService homeServiceOtpService,
             ServiceTechnicianClient technicianClient) {
         this.orderRepository = orderRepository;
+        this.inviteRepository = inviteRepository;
         this.daySeqRepository = daySeqRepository;
         this.townClient = townClient;
         this.addressClient = addressClient;
@@ -294,14 +300,20 @@ public class HomeServiceOrderService {
     @Transactional(readOnly = true)
     public List<HomeServiceOrderResponse> buyerOrders(UUID buyerId, UUID townId) {
         return orderRepository.findByBuyerIdAndTownIdOrderByPlacedAtDesc(buyerId, townId).stream()
-                .map(order -> toResponse(order, false))
+                .map(order -> enrichBuyerRealert(toResponse(order, false), order))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public HomeServiceOrderResponse buyerOrder(UUID buyerId, UUID orderId) {
-        return toResponse(orderRepository.findByIdAndBuyerId(orderId, buyerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found")), false);
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        return enrichBuyerRealert(toResponse(order, false), order);
+    }
+
+    @Transactional
+    public HomeServiceOrderResponse buyerRealertHelpers(UUID buyerId, UUID orderId) {
+        return assignVisitService.buyerRealertHelpers(buyerId, orderId);
     }
 
     @Transactional(readOnly = true)
@@ -313,12 +325,47 @@ public class HomeServiceOrderService {
     /** Invite card: work, slot, area, and net pay. Full address and phone stay hidden until accept. */
     @Transactional(readOnly = true)
     public HomeServiceOrderResponse technicianInviteView(UUID orderId, Instant inviteExpiresAt) {
+        return technicianInviteView(orderId, inviteExpiresAt, true);
+    }
+
+    @Transactional(readOnly = true)
+    public HomeServiceOrderResponse technicianInviteView(
+            UUID orderId, Instant inviteExpiresAt, boolean inviteAcceptAllowed) {
         HomeServiceOrderResponse view = orderView(orderId);
         view.setAddressText(null);
         view.setContactName(null);
         view.setContactPhone(null);
         view.setInviteExpiresAt(inviteExpiresAt);
+        view.setInviteAcceptAllowed(inviteAcceptAllowed);
         return view;
+    }
+
+    private HomeServiceOrderResponse enrichBuyerRealert(HomeServiceOrderResponse response, HomeServiceOrder order) {
+        if (order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
+            response.setCanRealertHelpers(false);
+            response.setRealertHelpersAvailableAt(null);
+            return response;
+        }
+        Instant now = Instant.now();
+        Instant lastInvited = inviteRepository.findByOrderIdOrderByRoundNoAscInvitedAtAsc(order.getId()).stream()
+                .map(HomeServiceInvite::getInvitedAt)
+                .filter(at -> at != null)
+                .max(Instant::compareTo)
+                .orElse(null);
+        if (lastInvited == null) {
+            response.setCanRealertHelpers(true);
+            response.setRealertHelpersAvailableAt(null);
+            return response;
+        }
+        Instant availableAt = lastInvited.plusSeconds(BUYER_REALERT_COOLDOWN_SECONDS);
+        if (availableAt.isAfter(now)) {
+            response.setCanRealertHelpers(false);
+            response.setRealertHelpersAvailableAt(availableAt);
+        } else {
+            response.setCanRealertHelpers(true);
+            response.setRealertHelpersAvailableAt(null);
+        }
+        return response;
     }
 
     @Transactional(readOnly = true)

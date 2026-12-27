@@ -64,6 +64,7 @@ export type HomeServiceJob = {
   slotStart?: string | null;
   slotEnd?: string | null;
   inviteExpiresAt?: string | null;
+  inviteAcceptAllowed?: boolean;
   placedAt: string;
   assignedAt?: string | null;
   enRouteAt?: string | null;

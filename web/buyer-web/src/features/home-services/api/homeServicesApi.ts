@@ -64,6 +64,8 @@ export type HomeServiceOrder = {
   contactPhone?: string | null;
   slotStart?: string | null;
   slotEnd?: string | null;
+  canRealertHelpers?: boolean;
+  realertHelpersAvailableAt?: string | null;
   technicianUserId?: string | null;
   technicianDisplayName?: string | null;
   technicianPhone?: string | null;
@@ -130,6 +132,14 @@ export async function fetchHomeServiceOrders(token: string, townId: string) {
 
 export async function fetchHomeServiceOrder(token: string, orderId: string) {
   return apiRequest<HomeServiceOrder>(`/api/v1/orders/home-services/${orderId}`, { token });
+}
+
+export async function realertHomeServiceHelpers(token: string, orderId: string) {
+  return apiRequest<HomeServiceOrder>(`/api/v1/orders/home-services/${orderId}/realert-helpers`, {
+    method: 'POST',
+    token,
+    body: {},
+  });
 }
 
 export async function syncHomeServicePayment(token: string, orderId: string) {

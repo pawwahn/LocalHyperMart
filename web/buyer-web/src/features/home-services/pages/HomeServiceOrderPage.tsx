@@ -5,6 +5,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
 import {
   fetchHomeServiceOrder,
+  realertHomeServiceHelpers,
   requestHomeServiceCompleteOtp,
   requestHomeServiceStartOtp,
   syncHomeServicePayment,
@@ -173,6 +174,20 @@ export function HomeServiceOrderPage() {
     }
   }
 
+  async function realertHelpers() {
+    if (!token || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await realertHomeServiceHelpers(token, orderId);
+      setOrder(o);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not alert helpers');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const status = (order?.status || '').toUpperCase();
   const showHelper =
     order?.technicianDisplayName &&
@@ -206,6 +221,25 @@ export function HomeServiceOrderPage() {
               </span>
               <span className="hlm-hs-status">{order.statusLabel}</span>
             </div>
+            {status === 'SEARCHING' ? (
+              <div className="hlm-hs-searching">
+                <p className="hlm-hs-muted">
+                  We ping online helpers who are free for your visit day. If nobody accepts, alert them again.
+                </p>
+                <button
+                  type="button"
+                  className="hlm-hs-rate"
+                  disabled={busy || order.canRealertHelpers === false}
+                  onClick={() => void realertHelpers()}
+                >
+                  {busy
+                    ? 'Alerting…'
+                    : order.canRealertHelpers === false
+                      ? 'Wait before alerting again'
+                      : 'Alert helpers again'}
+                </button>
+              </div>
+            ) : null}
             {showHelper ? (
               <div className="hlm-hs-tech">
                 <p>

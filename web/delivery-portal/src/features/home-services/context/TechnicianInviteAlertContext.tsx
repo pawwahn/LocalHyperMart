@@ -86,14 +86,16 @@ export function TechnicianInviteAlertProvider({ children }: { children: ReactNod
       if (rows.length === 0) return;
       setInviteAlertVersion((v) => v + 1);
       for (const row of rows) {
+        const earn = row.inviteAcceptAllowed === false ? 'view only' : payIfAccept(row);
         notifyAgentAssignment(
           'KoyaKart — Home service',
-          `${categoryLabel(row)} · ${row.subJobName} · ${slotDateLabel(row)} ${slotTimeLabel(row)} · you get ${payIfAccept(row)}`,
+          `${categoryLabel(row)} · ${row.subJobName} · ${slotDateLabel(row)} ${slotTimeLabel(row)} · ${earn}`,
         );
       }
       void ensureNotificationPermission();
-      queue.current.push(...rows);
-      if (!dialogJob) {
+      const actionable = rows.filter((row) => row.inviteAcceptAllowed !== false);
+      queue.current.push(...actionable);
+      if (!dialogJob && actionable.length > 0) {
         showNext();
       }
     },

@@ -127,6 +127,16 @@ public class HomeServiceOrderController {
                 homeServiceOrderService.syncBookingPayment(principal.getUserId(), orderId)));
     }
 
+    @PostMapping("/{orderId}/realert-helpers")
+    public ResponseEntity<ApiResponse<HomeServiceOrderResponse>> realertHelpers(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID orderId,
+            HttpServletRequest httpRequest) {
+        HomeServiceAccess.requireBuyer(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                homeServiceOrderService.buyerRealertHelpers(principal.getUserId(), orderId)));
+    }
+
     @PostMapping("/{orderId}/accept")
     public ResponseEntity<ApiResponse<HomeServiceOrderResponse>> accept(
             @AuthenticationPrincipal AuthUserPrincipal principal,

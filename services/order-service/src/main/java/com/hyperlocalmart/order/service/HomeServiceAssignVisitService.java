@@ -39,6 +39,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -53,6 +54,18 @@ public class HomeServiceAssignVisitService {
     private static final DateTimeFormatter SLOT_FMT =
             DateTimeFormatter.ofPattern("EEE d MMM, h:mm a").withZone(IST);
     private static final int MAX_RING_ROUNDS = 5;
+    private static final int BUYER_REALERT_COOLDOWN_SECONDS = 60;
+    private static final String INVITE_PENDING = "PENDING";
+    private static final String INVITE_NOTIFIED = "NOTIFIED";
+
+    private static final List<HomeServiceOrderStatus> TECH_BUSY_STATUSES = List.of(
+            HomeServiceOrderStatus.ASSIGNED,
+            HomeServiceOrderStatus.EN_ROUTE,
+            HomeServiceOrderStatus.STARTED,
+            HomeServiceOrderStatus.QUOTE_PENDING,
+            HomeServiceOrderStatus.BALANCE_DUE,
+            HomeServiceOrderStatus.IN_PROGRESS,
+            HomeServiceOrderStatus.REVISIT);
 
     private final HomeServiceOrderRepository orderRepository;
     private final HomeServiceInviteRepository inviteRepository;
@@ -153,10 +166,35 @@ public class HomeServiceAssignVisitService {
     }
 
     @Transactional
+    public HomeServiceOrderResponse buyerRealertHelpers(UUID buyerId, UUID orderId) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Helpers can only be alerted while we are finding a technician");
+        }
+        Instant now = Instant.now();
+        Instant lastInvited = inviteRepository.findByOrderIdOrderByRoundNoAscInvitedAtAsc(orderId).stream()
+                .map(HomeServiceInvite::getInvitedAt)
+                .filter(at -> at != null)
+                .max(Instant::compareTo)
+                .orElse(null);
+        if (lastInvited != null
+                && lastInvited.isAfter(now.minusSeconds(BUYER_REALERT_COOLDOWN_SECONDS))) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "Please wait about a minute before alerting helpers again");
+        }
+        expireOpenInvites(orderId, now);
+        int round = currentRound(orderId) + 1;
+        ringRound(order, round, true);
+        return homeServiceOrderService.buyerOrder(buyerId, orderId);
+    }
+
+    @Transactional
     public void expireIgnoredInvites() {
         Instant now = Instant.now();
-        List<HomeServiceInvite> expired =
-                inviteRepository.findByInviteStatusAndExpiresAtBefore("PENDING", now);
+        List<HomeServiceInvite> expired = inviteRepository.findByInviteStatusInAndExpiresAtBefore(
+                List.of(INVITE_PENDING, INVITE_NOTIFIED), now);
         for (HomeServiceInvite invite : expired) {
             invite.setInviteStatus("EXPIRED");
             invite.setRespondedAt(now);
@@ -207,7 +245,8 @@ public class HomeServiceAssignVisitService {
     @Transactional(readOnly = true)
     public List<HomeServiceOrderResponse> openInvites(UUID technicianUserId) {
         return inviteRepository
-                .findByTechnicianUserIdAndInviteStatusOrderByInvitedAtDesc(technicianUserId, "PENDING")
+                .findByTechnicianUserIdAndInviteStatusInOrderByInvitedAtDesc(
+                        technicianUserId, List.of(INVITE_PENDING, INVITE_NOTIFIED))
                 .stream()
                 .map(invite -> {
                     HomeServiceOrder order = orderRepository.findById(invite.getOrderId()).orElse(null);
@@ -217,7 +256,9 @@ public class HomeServiceAssignVisitService {
                     if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(Instant.now())) {
                         return null;
                     }
-                    return homeServiceOrderService.technicianInviteView(order.getId(), invite.getExpiresAt());
+                    boolean canAccept = INVITE_PENDING.equals(invite.getInviteStatus());
+                    return homeServiceOrderService.technicianInviteView(
+                            order.getId(), invite.getExpiresAt(), canAccept);
                 })
                 .filter(view -> view != null)
                 .toList();
@@ -466,7 +507,11 @@ public class HomeServiceAssignVisitService {
     }
 
     private void ringRound(HomeServiceOrder order, int roundNo) {
-        if (roundNo > MAX_RING_ROUNDS) {
+        ringRound(order, roundNo, false);
+    }
+
+    private void ringRound(HomeServiceOrder order, int roundNo, boolean buyerInitiated) {
+        if (!buyerInitiated && roundNo > MAX_RING_ROUNDS) {
             log.info("HS order {} stayed SEARCHING after {} ring rounds — hub must assign",
                     order.getOrderNumber(), MAX_RING_ROUNDS);
             return;
@@ -476,9 +521,7 @@ public class HomeServiceAssignVisitService {
         Set<UUID> declined = declinedTechnicianIds(order.getId());
         List<ServiceTechnicianClient.TechnicianCard> remaining = techs.stream()
                 .filter(t -> t.userId() != null && !declined.contains(t.userId()))
-                .filter(t -> inviteRepository
-                        .findByOrderIdAndTechnicianUserIdAndInviteStatus(order.getId(), t.userId(), "PENDING")
-                        .isEmpty())
+                .filter(t -> !hasActiveInviteForTechnician(order.getId(), t.userId()))
                 .toList();
         if (remaining.isEmpty()) {
             log.info("No remaining technicians for HS order {} skill {}", order.getOrderNumber(), order.getSkillCode());
@@ -492,10 +535,12 @@ public class HomeServiceAssignVisitService {
         String commissionPct = money(order.getLabourCommissionPercent()).toPlainString();
         String net = money(HomeServiceSettlementMoney.technicianLabourNet(order)).toPlainString();
         for (ServiceTechnicianClient.TechnicianCard tech : remaining) {
+            boolean busyOnDay = technicianBusyOnSlotDay(tech.userId(), order);
+            String status = busyOnDay ? INVITE_NOTIFIED : INVITE_PENDING;
             inviteRepository.save(HomeServiceInvite.builder()
                     .orderId(order.getId())
                     .technicianUserId(tech.userId())
-                    .inviteStatus("PENDING")
+                    .inviteStatus(status)
                     .roundNo(roundNo)
                     .invitedAt(now)
                     .expiresAt(expires)
@@ -511,6 +556,48 @@ public class HomeServiceAssignVisitService {
                     gross,
                     commissionPct,
                     net);
+        }
+    }
+
+    private boolean hasActiveInviteForTechnician(UUID orderId, UUID technicianUserId) {
+        Instant now = Instant.now();
+        for (String status : List.of(INVITE_PENDING, INVITE_NOTIFIED)) {
+            Optional<HomeServiceInvite> open = inviteRepository.findByOrderIdAndTechnicianUserIdAndInviteStatus(
+                    orderId, technicianUserId, status);
+            if (open.isPresent() && inviteStillOpen(open.get(), now)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean inviteStillOpen(HomeServiceInvite invite, Instant now) {
+        return invite.getExpiresAt() == null || invite.getExpiresAt().isAfter(now);
+    }
+
+    private boolean technicianBusyOnSlotDay(UUID technicianUserId, HomeServiceOrder order) {
+        if (order.getSlotStart() == null) {
+            return false;
+        }
+        LocalDate slotDay = order.getSlotStart().atZone(IST).toLocalDate();
+        return orderRepository.findByTechnicianUserIdAndStatusInOrderBySlotStartAsc(
+                        technicianUserId, TECH_BUSY_STATUSES)
+                .stream()
+                .filter(other -> !other.getId().equals(order.getId()))
+                .filter(other -> other.getSlotStart() != null)
+                .anyMatch(other ->
+                        other.getSlotStart().atZone(IST).toLocalDate().equals(slotDay));
+    }
+
+    private void expireOpenInvites(UUID orderId, Instant now) {
+        for (HomeServiceInvite invite : inviteRepository.findByOrderIdOrderByRoundNoAscInvitedAtAsc(orderId)) {
+            String status = invite.getInviteStatus();
+            if ((INVITE_PENDING.equals(status) || INVITE_NOTIFIED.equals(status))
+                    && inviteStillOpen(invite, now)) {
+                invite.setInviteStatus("EXPIRED");
+                invite.setRespondedAt(now);
+                inviteRepository.save(invite);
+            }
         }
     }
 

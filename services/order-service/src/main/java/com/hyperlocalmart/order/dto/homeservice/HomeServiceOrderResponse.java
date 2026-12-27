@@ -46,6 +46,11 @@ public class HomeServiceOrderResponse {
     private Instant slotStart;
     private Instant slotEnd;
     private Instant inviteExpiresAt;
+    /** Technician invite card only; false when helper already has another visit that day. */
+    private boolean inviteAcceptAllowed;
+    /** Buyer view while status is SEARCHING. */
+    private boolean canRealertHelpers;
+    private Instant realertHelpersAvailableAt;
     private UUID technicianUserId;
     private String technicianDisplayName;
     private String technicianPhone;

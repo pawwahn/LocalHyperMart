@@ -213,6 +213,7 @@ function JobCard({
   onAction?: (action: 'en-route' | 'start' | 'complete', payload?: { otp?: string }) => void | Promise<void>;
 }) {
   const invite = Boolean(onAccept && onDecline);
+  const canAcceptInvite = invite && job.inviteAcceptAllowed !== false;
   const [startOtp, setStartOtp] = useState('');
   const [endOtp, setEndOtp] = useState('');
   const status = (job.status || '').toUpperCase();
@@ -223,14 +224,18 @@ function JobCard({
       </div>
       <TechnicianJobBrief job={job} invite={invite} />
       {invite ? (
-        <div style={styles.actions}>
-          <Button type="button" size="sm" disabled={busy} onClick={onAccept}>
-            Accept · {payIfAccept(job)}
-          </Button>
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onDecline}>
-            Reject
-          </Button>
-        </div>
+        canAcceptInvite ? (
+          <div style={styles.actions}>
+            <Button type="button" size="sm" disabled={busy} onClick={onAccept}>
+              Accept · {payIfAccept(job)}
+            </Button>
+            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onDecline}>
+              Reject
+            </Button>
+          </div>
+        ) : (
+          <p style={styles.busyNote}>You already have a visit that day — accept is not available for this alert.</p>
+        )
       ) : null}
       {!invite && onAction ? (
         <JobActionPanel job={job} status={status} busy={busy} startOtp={startOtp} endOtp={endOtp} setStartOtp={setStartOtp} setEndOtp={setEndOtp} onAction={onAction} />
@@ -356,6 +361,7 @@ const styles: Record<string, CSSProperties> = {
     background: 'color-mix(in srgb, var(--accent) 12%, var(--bg))',
   },
   actions: { display: 'flex', gap: '0.4rem', marginTop: '0.1rem' },
+  busyNote: { margin: '0.15rem 0 0', fontSize: '0.78rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
   otpBox: { display: 'grid', gap: '0.35rem', marginTop: '0.15rem' },
   otpHint: { margin: 0, fontSize: '0.76rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
   otpCode: {
