@@ -40,6 +40,32 @@
   z-index: 1;
 }
 
+.fl-period-bar {
+  width: 100%;
+  min-width: 0;
+}
+
+/* DateRangePresetBar two-row grid: 7 cols on desktop, 4 on tablet, 3 on phone */
+.fl-period-bar > div {
+  width: 100%;
+}
+
+.fl-period-bar > div > div:first-child {
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 1100px) {
+  .fl-period-bar > div > div:first-child {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .fl-period-bar > div > div:first-child {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
 .fl-scope-pill {
   margin: 0;
   font-size: 0.78rem;

@@ -40,9 +40,9 @@ import {
   DEFAULT_REPORT_DATE_PRESET,
   isoIstDate,
   rangeForReportPreset,
-  REPORT_DATE_PRESET_OPTIONS,
   type ReportDatePreset,
 } from '@/shared/dates/istReportPresets';
+import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
 import './financeLedgerExperience.css';
 
@@ -408,24 +408,6 @@ export function FinanceLedgerPage() {
               ))}
             </select>
           </label>
-          <PillSegmentBar
-            value={preset}
-            options={REPORT_DATE_PRESET_OPTIONS}
-            onChange={applyPreset}
-            ariaLabel="Report period"
-            dense
-            style={{ flex: '1 1 12rem', minWidth: 0 }}
-          />
-        </div>
-        <div style={styles.filterRow}>
-          <label style={styles.label}>
-            From
-            <PickerDateField value={from} onChange={(next) => { setPreset('custom'); setFrom(next); }} style={styles.input} />
-          </label>
-          <label style={styles.label}>
-            To
-            <PickerDateField value={to} onChange={(next) => { setPreset('custom'); setTo(next); }} style={styles.input} />
-          </label>
           <div className="fl-actions">
             <Button type="button" onClick={() => void reload()} disabled={loading}>
               {loading ? 'Loading…' : 'Refresh'}
@@ -445,6 +427,27 @@ export function FinanceLedgerPage() {
               Export PDF
             </Button>
           </div>
+        </div>
+        <div className="fl-period-bar">
+        <DateRangePresetBar
+          dense
+          twoRows
+          preset={preset}
+          from={from}
+          to={to}
+          maxDate={isoIstDate()}
+          ariaLabel="Report period"
+          alwaysShowDateInputs
+          onPresetChange={applyPreset}
+          onFromChange={(next) => {
+            setPreset('custom');
+            setFrom(next);
+          }}
+          onToChange={(next) => {
+            setPreset('custom');
+            setTo(next);
+          }}
+        />
         </div>
         <p className="fl-scope-pill">{townName} · {from} → {to}</p>
       </Card>
