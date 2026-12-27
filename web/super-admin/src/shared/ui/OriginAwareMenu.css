@@ -1,0 +1,104 @@
+.hlm-origin-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.hlm-origin-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated, var(--surface));
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 750;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.hlm-origin-menu-trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 35%, var(--bg-elevated, var(--surface)));
+}
+
+.hlm-origin-menu-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hlm-origin-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+}
+
+.hlm-origin-menu {
+  position: fixed;
+  z-index: 1201;
+  min-width: 10.5rem;
+  max-width: min(18rem, calc(100vw - 1rem));
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, #fff);
+  background: color-mix(in srgb, var(--surface) 94%, #fff);
+  box-shadow:
+    0 4px 14px color-mix(in srgb, #0f172a 12%, transparent),
+    0 0 0 1px color-mix(in srgb, #0f172a 4%, transparent);
+  animation: hlm-origin-menu-in 0.14s ease-out;
+}
+
+.hlm-origin-menu-item {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hlm-origin-menu-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+.hlm-origin-menu-item--danger {
+  color: #b91c1c;
+}
+
+.hlm-origin-menu-item--danger:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.hlm-origin-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@keyframes hlm-origin-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hlm-origin-menu {
+    animation: none;
+  }
+}

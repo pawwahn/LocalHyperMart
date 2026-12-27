@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { PickerDateField } from './PickerDateField';
+import { PillSegmentBar } from './PillSegmentBar';
 
 import {
   REPORT_DATE_PRESET_OPTIONS,
@@ -51,8 +52,6 @@ export function DateRangePresetBar<P extends TransferHistoryPreset = ReportDateP
   twoRows = false,
 }: DateRangePresetBarProps<P>) {
   const pills = options ?? (REPORT_DATE_PRESET_OPTIONS as { id: P; label: string }[]);
-  const chip = dense ? (presetId: P) => (preset === presetId ? styles.chipOnDense : styles.chipDense) : (presetId: P) =>
-    preset === presetId ? styles.chipOn : styles.chip;
 
   function pick(next: P) {
     if (next === 'all') {
@@ -70,19 +69,40 @@ export function DateRangePresetBar<P extends TransferHistoryPreset = ReportDateP
 
   return (
     <div style={wrapStyle}>
-      <div style={pillsStyle} role="group" aria-label={ariaLabel}>
-        {pills.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            style={twoRows ? { ...chip(id), width: '100%', boxSizing: 'border-box', textAlign: 'center' } : chip(id)}
-            aria-pressed={preset === id}
-            onClick={() => pick(id)}
-          >
-            {label}
-          </button>
-        ))}
-        {trailing}
+      <div style={pillsStyle}>
+        {twoRows ? (
+          <>
+            {pills.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                style={{
+                  ...(preset === id ? styles.chipOn : styles.chip),
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  textAlign: 'center',
+                }}
+                aria-pressed={preset === id}
+                onClick={() => pick(id)}
+              >
+                {label}
+              </button>
+            ))}
+            {trailing}
+          </>
+        ) : (
+          <>
+            <PillSegmentBar
+              value={preset}
+              options={pills}
+              onChange={pick}
+              ariaLabel={ariaLabel}
+              dense={dense}
+              style={{ minWidth: 0, flex: dense ? '1 1 12rem' : undefined }}
+            />
+            {trailing}
+          </>
+        )}
       </div>
       {showDates ? (
         <div style={dense ? styles.dateRowDense : stackDateInputs ? styles.dateStack : styles.dateRow}>
@@ -172,34 +192,6 @@ const styles: Record<string, CSSProperties> = {
     fontFamily: 'inherit',
     lineHeight: 1.25,
     boxShadow: '0 1px 3px color-mix(in srgb, var(--accent) 18%, transparent)',
-  },
-  chipDense: {
-    border: '1px solid var(--border)',
-    borderRadius: 999,
-    padding: '0.22rem 0.55rem',
-    background: 'var(--bg)',
-    color: 'var(--text-muted)',
-    fontWeight: 600,
-    fontSize: '0.72rem',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    lineHeight: 1.25,
-    flexShrink: 0,
-    whiteSpace: 'nowrap',
-  },
-  chipOnDense: {
-    border: '1.5px solid var(--accent)',
-    borderRadius: 999,
-    padding: '0.22rem 0.55rem',
-    background: 'var(--accent-soft)',
-    color: 'var(--accent-hover)',
-    fontWeight: 800,
-    fontSize: '0.72rem',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    lineHeight: 1.25,
-    flexShrink: 0,
-    whiteSpace: 'nowrap',
   },
   dateRowDense: {
     display: 'flex',

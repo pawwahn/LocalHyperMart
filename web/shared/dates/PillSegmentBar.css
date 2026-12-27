@@ -1,0 +1,98 @@
+.hlm-pill-segment {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elevated, var(--bg)) 92%, var(--border));
+}
+
+.hlm-pill-segment--dense {
+  padding: 2px;
+}
+
+.hlm-pill-segment--fill {
+  display: flex;
+  width: 100%;
+}
+
+.hlm-pill-segment--fill .hlm-pill-segment-btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.hlm-pill-segment-glide {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-soft) 85%, #fff),
+    var(--accent-soft)
+  );
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.12s ease;
+}
+
+.hlm-pill-segment--dense .hlm-pill-segment-glide {
+  top: 2px;
+  bottom: 2px;
+}
+
+.hlm-pill-segment-btn {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 0.28rem 0.62rem;
+  min-height: 1.75rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+  font-family: inherit;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, font-weight 0.15s ease;
+}
+
+.hlm-pill-segment--dense .hlm-pill-segment-btn {
+  padding: 0.2rem 0.5rem;
+  min-height: 1.55rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.hlm-pill-segment-btn:hover:not(:disabled):not([aria-pressed='true']) {
+  color: var(--text);
+}
+
+.hlm-pill-segment-btn[aria-pressed='true'] {
+  color: var(--accent-hover, var(--accent));
+  font-weight: 850;
+}
+
+.hlm-pill-segment-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hlm-pill-segment-glide {
+    transition: none;
+  }
+}

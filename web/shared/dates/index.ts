@@ -15,5 +15,6 @@ export {
   type TransferHistoryPreset,
 } from './istReportPresets';
 export { DateRangePresetBar, type DateRangePresetBarProps } from './DateRangePresetBar';
+export { PillSegmentBar, type PillSegmentBarProps, type PillSegmentOption } from './PillSegmentBar';
 export { PickerDateField, openDatePicker, type PickerDateFieldProps } from './PickerDateField';
 export { PickerTimeField, openTimePicker, type PickerTimeFieldProps } from './PickerTimeField';

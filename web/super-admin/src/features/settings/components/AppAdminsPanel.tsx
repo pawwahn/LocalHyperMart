@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog, TextField } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, OriginAwareMenu, TextField } from '@/shared/ui';
 import {
   inviteAppAdmin,
   listAppAdmins,
@@ -245,25 +245,30 @@ export function AppAdminsPanel({ token }: Props) {
                   </td>
                   <td style={styles.td}>{u.status ?? '—'}</td>
                   <td style={styles.tdRight}>
-                    <div style={styles.actionRow}>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          setResetPassword('');
-                          setError(null);
-                          setResetTarget(u);
-                        }}
-                      >
-                        Reset password
-                      </Button>
-                      {u.manageable ? (
-                        <Button size="sm" variant="danger" disabled={busy} onClick={() => setRevokeTarget(u)}>
-                          Revoke
-                        </Button>
-                      ) : null}
-                    </div>
+                    <OriginAwareMenu
+                      triggerLabel="Manage"
+                      align="end"
+                      disabled={busy}
+                      ariaLabel={`Actions for ${u.phone}`}
+                      items={[
+                        {
+                          id: 'reset',
+                          label: 'Reset password',
+                          onSelect: () => {
+                            setResetPassword('');
+                            setError(null);
+                            setResetTarget(u);
+                          },
+                        },
+                        {
+                          id: 'revoke',
+                          label: 'Revoke access',
+                          tone: 'danger',
+                          disabled: !u.manageable,
+                          onSelect: () => setRevokeTarget(u),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

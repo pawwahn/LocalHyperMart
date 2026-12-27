@@ -19,6 +19,7 @@ import {
 } from '../api/settingsApi';
 import { AppAdminsPanel } from '../components/AppAdminsPanel';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
+import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
 
 type LegalTab = 'termsText' | 'privacyText' | 'refundText';
 type PageView = 'settings' | 'history' | 'appAdmins';
@@ -173,40 +174,28 @@ export function SettingsPage() {
       <div style={styles.stack}>
         <Card padding="sm" style={styles.pageTabsCard}>
           <div style={styles.pageTabsRow}>
-            <div style={styles.viewTabs} role="tablist" aria-label="Settings or change history">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pageView === 'settings'}
-                style={pageView === 'settings' ? styles.viewTabActive : styles.viewTab}
-                onClick={() => setPageView('settings')}
-              >
-                Settings
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pageView === 'history'}
-                style={pageView === 'history' ? styles.viewTabActive : styles.viewTab}
-                onClick={() => {
-                  setPageView('history');
-                  setHistoryTick((n) => n + 1);
-                }}
-              >
-                Change history
-              </button>
-              {isSuperAdmin ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={pageView === 'appAdmins'}
-                  style={pageView === 'appAdmins' ? styles.viewTabActive : styles.viewTab}
-                  onClick={() => setPageView('appAdmins')}
-                >
-                  App admins
-                </button>
-              ) : null}
-            </div>
+            <PillSegmentBar<PageView>
+              value={pageView}
+              options={
+                isSuperAdmin
+                  ? [
+                      { id: 'settings', label: 'Settings' },
+                      { id: 'history', label: 'Change history' },
+                      { id: 'appAdmins', label: 'App admins' },
+                    ]
+                  : [
+                      { id: 'settings', label: 'Settings' },
+                      { id: 'history', label: 'Change history' },
+                    ]
+              }
+              onChange={(id) => {
+                setPageView(id);
+                if (id === 'history') setHistoryTick((n) => n + 1);
+              }}
+              ariaLabel="Settings sections"
+              segmentRole="tablist"
+              buttonRole="tab"
+            />
             {pageView === 'settings' ? (
               <Button disabled={busy} onClick={() => void onSave()}>
                 {busy ? 'Saving…' : 'Save settings'}

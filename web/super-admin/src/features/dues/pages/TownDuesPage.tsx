@@ -29,6 +29,7 @@ import { listHubs } from '@/features/hubs/api/hubsApi';
 import { listAllAgents } from '@/features/agents/api/agentsApi';
 import { listVendors } from '@/features/vendors/api/vendorsApi';
 import { rangeForReportPreset, type ReportDatePreset } from '@/shared/dates/istReportPresets';
+import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
 import {
   fetchTownDues,
   type DueAction,
@@ -998,38 +999,28 @@ export function TownDuesPage() {
           </div>
           <div className="dues-toolbar-cluster">
             <span className="dues-toolbar-label">View</span>
-            <div className="dues-presets" role="group" aria-label="View">
-              {LAYOUTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={layout === item.id ? 'dues-chip on' : 'dues-chip'}
-                  onClick={() => {
-                    setLayout(item.id);
-                    if (item.id !== 'list' && preset === 'previousMonth') {
-                      setCursor(rangeForReportPreset('previousMonth').from);
-                    }
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <PillSegmentBar
+              value={layout}
+              options={LAYOUTS}
+              ariaLabel="View"
+              dense
+              onChange={(id) => {
+                setLayout(id);
+                if (id !== 'list' && preset === 'previousMonth') {
+                  setCursor(rangeForReportPreset('previousMonth').from);
+                }
+              }}
+            />
           </div>
           <div className="dues-toolbar-cluster dues-toolbar-cluster-grow">
             <span className="dues-toolbar-label">Period</span>
-            <div className="dues-presets">
-              {PRESETS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={preset === item.id ? 'dues-chip on' : 'dues-chip'}
-                  onClick={() => setPreset(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <PillSegmentBar
+              value={preset}
+              options={PRESETS}
+              ariaLabel="Period"
+              dense
+              onChange={(id) => setPreset(id)}
+            />
           </div>
           <button
             type="button"
