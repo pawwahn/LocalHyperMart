@@ -68,30 +68,75 @@ function splitTownSettingLine(line: string) {
   return { label: matched[1].trim(), before: matched[2].trim(), after: matched[3].trim() };
 }
 
+function resolveTownLabel(raw: string, townNames: Record<string, string>) {
+  const trimmed = raw.trim();
+  if (townNames[trimmed]) return shortTown(townNames[trimmed]);
+  return trimmed;
+}
+
 function flattenTechnicians(
   entries: AdminAuditEntry[],
   townNames: Record<string, string>,
   hideTown: boolean,
 ): HistoryRow[] {
-  return entries.map((entry) => {
+  const out: HistoryRow[] = [];
+  for (const entry of entries) {
     const town = entry.townId ? shortTown(townNames[entry.townId] || 'Town') : '';
     const name =
       snapshotText(entry.afterSnapshot, 'displayName') ||
       snapshotText(entry.beforeSnapshot, 'displayName') ||
-      (entry.changeSummary || 'Technician').replace(/^(Approved|Rejected)\s+/i, '');
+      (entry.changeSummary || 'Technician').replace(/^(Approved|Rejected|Updated)\s+/i, '');
+    const action = (entry.action || '').toUpperCase();
+    const lines = formatAuditChangeLines(entry, town || null).filter((line) => !/^By:\s/i.test(line));
+    if (action === 'UPDATE_TECHNICIAN' && lines.length) {
+      const who = technicianActor(entry);
+      const when = formatAuditWhen(entry.createdAt);
+      lines.forEach((line, index) => {
+        if (/^Town:\s+/i.test(line)) {
+          const matched = line.match(/^Town:\s+(.+?)\s*→\s*(.+)$/);
+          if (matched) {
+            out.push({
+              id: `${entry.id}-${index}`,
+              when,
+              service: [hideTown ? '' : town, name, 'Town'].filter(Boolean).join(' · '),
+              oldValue: resolveTownLabel(matched[1], townNames),
+              newValue: resolveTownLabel(matched[2], townNames),
+              updatedBy: who,
+            });
+            return;
+          }
+        }
+        const parsed = parseAuditChangeLine(line);
+        out.push({
+          id: `${entry.id}-${index}`,
+          when,
+          service: [hideTown ? '' : town, name, parsed.kind === 'field' ? parsed.label : line].filter(Boolean).join(' · '),
+          oldValue: parsed.kind === 'field' ? parsed.before : '—',
+          newValue: parsed.kind === 'field' ? parsed.after : '—',
+          updatedBy: who,
+        });
+      });
+      continue;
+    }
     const before = snapshotText(entry.beforeSnapshot, 'approvalStatus') || 'PENDING';
     const after = snapshotText(entry.afterSnapshot, 'approvalStatus') || '';
     const reason = snapshotText(entry.afterSnapshot, 'rejectionReason');
     const title = (entry.changeSummary || '').toLowerCase().startsWith('rejected') ? 'Rejected' : 'Approved';
-    return {
+    out.push({
       id: entry.id,
       when: formatAuditWhen(entry.createdAt),
       service: [hideTown ? '' : town, name, title].filter(Boolean).join(' · '),
       oldValue: before.charAt(0) + before.slice(1).toLowerCase(),
-      newValue: reason && after.toUpperCase() === 'REJECTED' ? `Rejected · ${reason}` : after ? after.charAt(0) + after.slice(1).toLowerCase() : title,
+      newValue:
+        reason && after.toUpperCase() === 'REJECTED'
+          ? `Rejected · ${reason}`
+          : after
+            ? after.charAt(0) + after.slice(1).toLowerCase()
+            : title,
       updatedBy: technicianActor(entry),
-    };
-  });
+    });
+  }
+  return out;
 }
 
 function flatten(

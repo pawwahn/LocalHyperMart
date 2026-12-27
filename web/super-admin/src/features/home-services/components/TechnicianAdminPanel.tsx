@@ -7,10 +7,9 @@ import {
   UPI_APPS,
   listServiceTechnicians,
   moderateServiceTechnician,
-  updateServiceTechnician,
-  type HomeServiceSkillCode,
   type ServiceTechnicianProfile,
 } from '../api/homeServicesApi';
+import { TechnicianProfileEditDialog } from './TechnicianProfileEditDialog';
 import './TechnicianAdminPanel.css';
 
 type Props = { token: string };
@@ -90,7 +89,6 @@ export function TechnicianAdminPanel({ token }: Props) {
   const [rejectRow, setRejectRow] = useState<ServiceTechnicianProfile | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [editRow, setEditRow] = useState<ServiceTechnicianProfile | null>(null);
-  const [editSkills, setEditSkills] = useState<HomeServiceSkillCode[]>([]);
 
   const townName = useMemo(() => {
     const map = new Map(towns.map((t) => [t.id, shortTown(t.displayName)]));
@@ -323,14 +321,9 @@ export function TechnicianAdminPanel({ token }: Props) {
                           size="sm"
                           variant="secondary"
                           disabled={busyId === row.id}
-                          onClick={() => {
-                            setEditRow(row);
-                            setEditSkills((row.skills ?? []).filter((s): s is HomeServiceSkillCode =>
-                              HOME_SERVICE_SKILLS.some((item) => item.code === s),
-                            ));
-                          }}
+                          onClick={() => setEditRow(row)}
                         >
-                          Skills
+                          Edit
                         </Button>
                         {row.approvalStatus !== 'APPROVED' ? (
                           <Button
@@ -366,44 +359,19 @@ export function TechnicianAdminPanel({ token }: Props) {
         ) : null}
       </section>
 
-      <ConfirmDialog
+      <TechnicianProfileEditDialog
         open={Boolean(editRow)}
-        title={editRow ? `Skillset · ${editRow.displayName}` : 'Skillset'}
-        description={
-          <div className="hs-tech-skills" role="group" aria-label="Edit skillset">
-            {HOME_SERVICE_SKILLS.map((s) => (
-              <button
-                key={s.code}
-                type="button"
-                className="hs-tech-skill"
-                aria-pressed={editSkills.includes(s.code)}
-                onClick={() =>
-                  setEditSkills((prev) => (prev.includes(s.code) ? prev.filter((c) => c !== s.code) : [...prev, s.code]))
-                }
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        }
-        confirmLabel="Save skills"
-        danger={false}
+        row={editRow}
+        token={token}
+        towns={towns}
         busy={Boolean(busyId)}
-        confirmDisabled={editSkills.length === 0}
-        onConfirm={() => {
-          if (!token || !editRow || editSkills.length === 0) return;
-          setBusyId(editRow.id);
-          setError(null);
-          void updateServiceTechnician(token, editRow.id, { skills: editSkills })
-            .then(async () => {
-              setNotice(`${editRow.displayName} skillset updated.`);
-              setEditRow(null);
-              await load();
-            })
-            .catch((err) => setError(err instanceof Error ? err.message : 'Could not update skills'))
-            .finally(() => setBusyId(null));
-        }}
         onClose={() => setEditRow(null)}
+        onSaved={(msg) => {
+          setNotice(msg);
+          void load();
+        }}
+        onError={setError}
+        setBusy={setBusyId}
       />
 
       <ConfirmDialog

@@ -184,18 +184,51 @@ public class ServiceTechnicianService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Only app admin can edit technician skills");
         }
 
+        Map<String, Object> beforeSnapshot = technicianAuditSnapshot(profile);
+        List<String> changeLines = new ArrayList<>();
+
         if (StringUtils.hasText(request.getDisplayName())) {
-            profile.setDisplayName(request.getDisplayName().trim());
+            String next = request.getDisplayName().trim();
+            String prev = profile.getDisplayName();
+            if (!next.equals(prev)) {
+                changeLines.add("Display name: " + dash(prev) + " → " + next);
+                profile.setDisplayName(next);
+            }
+        }
+        if (request.getTownId() != null && !request.getTownId().equals(profile.getTownId())) {
+            changeLines.add("Town: " + profile.getTownId() + " → " + request.getTownId());
+            profile.setTownId(request.getTownId());
+        }
+        if (request.getAddressText() != null) {
+            String next = blankToNull(request.getAddressText());
+            String prev = blankToNull(profile.getAddressText());
+            if ((next == null && prev != null) || (next != null && !next.equals(prev))) {
+                changeLines.add("Address: " + dash(prev) + " → " + dash(next));
+                profile.setAddressText(next);
+            }
         }
         if (request.getSkills() != null) {
-            profile.setSkills(ServiceTechnicianSkill.normalizeDistinct(request.getSkills()));
+            List<String> nextSkills = ServiceTechnicianSkill.normalizeDistinct(request.getSkills());
+            List<String> prevSkills = profile.getSkills() == null ? List.of() : profile.getSkills();
+            if (!prevSkills.equals(nextSkills)) {
+                changeLines.add(
+                        "Skills: " + formatSkillsForAudit(prevSkills) + " → " + formatSkillsForAudit(nextSkills));
+                profile.setSkills(nextSkills);
+            }
         }
         if (StringUtils.hasText(request.getAadhaarNumber())) {
             String aadhaar = requireAadhaar(request.getAadhaarNumber());
-            if (!aadhaar.equals(profile.getAadhaarNumber()) && profileRepository.existsByAadhaarNumber(aadhaar)) {
-                throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a technician profile");
+            if (!aadhaar.equals(profile.getAadhaarNumber())) {
+                if (profileRepository.existsByAadhaarNumber(aadhaar)) {
+                    throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a technician profile");
+                }
+                changeLines.add(
+                        "Aadhaar: "
+                                + dash(maskAadhaar(profile.getAadhaarNumber()))
+                                + " → "
+                                + dash(maskAadhaar(aadhaar)));
+                profile.setAadhaarNumber(aadhaar);
             }
-            profile.setAadhaarNumber(aadhaar);
         }
         if (request.getBankAccount() != null || request.getIfsc() != null
                 || request.getUpiPhone() != null || request.getUpiApps() != null) {
@@ -204,16 +237,29 @@ public class ServiceTechnicianService {
                     request.getIfsc() != null ? request.getIfsc() : profile.getIfsc(),
                     request.getUpiPhone() != null ? request.getUpiPhone() : profile.getUpiPhone(),
                     request.getUpiApps() != null ? request.getUpiApps() : profile.getUpiApps());
+            String prevPayout = formatPayoutForAudit(profile);
             profile.setBankAccount(payout.bankAccount());
             profile.setIfsc(payout.ifsc());
             profile.setUpiPhone(payout.upiPhone());
             profile.setUpiApps(payout.upiApps());
+            String nextPayout = formatPayoutForAudit(profile);
+            if (!prevPayout.equals(nextPayout)) {
+                changeLines.add("Payout: " + dash(prevPayout) + " → " + dash(nextPayout));
+            }
         }
+
         profile.setUpdatedBy(actorId);
         profileRepository.save(profile);
 
         User user = userRepository.findById(profile.getUserId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+        if (changeLines.stream().anyMatch(line -> line.startsWith("Town:"))) {
+            user.setDefaultTownId(profile.getTownId());
+            userRepository.save(user);
+        }
+        if (!changeLines.isEmpty()) {
+            recordTechnicianProfileUpdate(profile, actorId, actor, beforeSnapshot, changeLines);
+        }
         return toResponse(profile, user.getPhone(), true);
     }
 
@@ -312,6 +358,67 @@ public class ServiceTechnicianService {
                 before,
                 after,
                 lines);
+    }
+
+    private void recordTechnicianProfileUpdate(
+            ServiceTechnicianProfile profile,
+            UUID actorId,
+            User actor,
+            Map<String, Object> beforeSnapshot,
+            List<String> changeLines) {
+        Map<String, Object> afterSnapshot = technicianAuditSnapshot(profile);
+        String actorName = actorDisplayName(actor);
+        changeLines.add("By: App admin");
+        adminAuditClient.record(
+                "home-services-technicians",
+                "UPDATE_TECHNICIAN",
+                "Updated " + profile.getDisplayName(),
+                actorId,
+                "SUPER_ADMIN",
+                actorName,
+                profile.getTownId(),
+                "SERVICE_TECHNICIAN",
+                profile.getId(),
+                beforeSnapshot,
+                afterSnapshot,
+                changeLines);
+    }
+
+    private static Map<String, Object> technicianAuditSnapshot(ServiceTechnicianProfile profile) {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        snap.put("displayName", profile.getDisplayName());
+        snap.put("townId", profile.getTownId() == null ? null : profile.getTownId().toString());
+        snap.put("approvalStatus", profile.getApprovalStatus() == null ? null : profile.getApprovalStatus().name());
+        snap.put("skills", profile.getSkills() == null ? List.of() : profile.getSkills());
+        snap.put("aadhaarMasked", maskAadhaar(profile.getAadhaarNumber()));
+        snap.put("payout", formatPayoutForAudit(profile));
+        snap.put("addressText", blankToNull(profile.getAddressText()));
+        return snap;
+    }
+
+    private static String formatSkillsForAudit(List<String> skills) {
+        if (skills == null || skills.isEmpty()) {
+            return "—";
+        }
+        return String.join(", ", skills);
+    }
+
+    private static String formatPayoutForAudit(ServiceTechnicianProfile profile) {
+        List<String> bits = new ArrayList<>();
+        if (StringUtils.hasText(profile.getUpiPhone())) {
+            String apps = profile.getUpiApps() == null
+                    ? ""
+                    : String.join(", ", profile.getUpiApps());
+            bits.add(apps.isBlank() ? "UPI " + profile.getUpiPhone() : "UPI " + profile.getUpiPhone() + " · " + apps);
+        }
+        if (StringUtils.hasText(profile.getBankAccount())) {
+            String bank = maskBankAccount(profile.getBankAccount());
+            bits.add(StringUtils.hasText(profile.getIfsc()) ? "Bank " + bank + " · " + profile.getIfsc() : "Bank " + bank);
+        }
+        if (bits.isEmpty()) {
+            return "";
+        }
+        return String.join(" · ", bits);
     }
 
     private static String actorDisplayName(User actor) {

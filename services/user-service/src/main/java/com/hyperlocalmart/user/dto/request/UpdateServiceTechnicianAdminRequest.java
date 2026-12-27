@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.util.List;
+import java.util.UUID;
 
 @Data
 public class UpdateServiceTechnicianAdminRequest {
@@ -27,4 +28,9 @@ public class UpdateServiceTechnicianAdminRequest {
     private String upiPhone;
 
     private List<String> upiApps;
+
+    private UUID townId;
+
+    @Size(max = 500)
+    private String addressText;
 }

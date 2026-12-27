@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Banner, Button } from '@/shared/ui';
+import { TechnicianProfileEditDialog } from './TechnicianProfileEditDialog';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   DEFAULT_REPORT_DATE_PRESET,
@@ -73,6 +74,9 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [editRow, setEditRow] = useState<ServiceTechnicianProfile | null>(null);
 
   const metricsByUser = useMemo(() => {
     const map = new Map<string, HomeServiceWorkforceMetrics['rows'][number]>();
@@ -163,6 +167,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
   return (
     <div className="hs-roster">
       {error ? <Banner tone="danger">{error}</Banner> : null}
+      {notice ? <Banner tone="success">{notice}</Banner> : null}
 
       <p className="hs-tech-roster-copy">
         Approved helpers turn <strong>Accepting jobs</strong> on from their technician desk when they can take visits;
@@ -281,6 +286,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
                   <th>InstaAssist</th>
                   <th>Appliance</th>
                   <th>All time</th>
+                  {!hubMode ? <th aria-label="Actions" /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -334,6 +340,19 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
                       <td className="hs-roster-num">{stats?.instaAssistCompletedInRange ?? 0}</td>
                       <td className="hs-roster-num">{stats?.applianceCompletedInRange ?? 0}</td>
                       <td className="hs-roster-num muted">{stats?.lifetimeCompleted ?? 0}</td>
+                      {!hubMode ? (
+                        <td>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={busyId === row.id}
+                            onClick={() => setEditRow(row)}
+                          >
+                            Edit
+                          </Button>
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -342,6 +361,23 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
           </div>
         ) : null}
       </section>
+
+      {!hubMode ? (
+        <TechnicianProfileEditDialog
+          open={Boolean(editRow)}
+          row={editRow}
+          token={token}
+          towns={towns}
+          busy={Boolean(busyId)}
+          onClose={() => setEditRow(null)}
+          onSaved={(msg) => {
+            setNotice(msg);
+            void load();
+          }}
+          onError={setError}
+          setBusy={setBusyId}
+        />
+      ) : null}
     </div>
   );
 }

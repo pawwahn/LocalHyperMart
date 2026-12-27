@@ -346,6 +346,36 @@
   gap: 0.35rem;
 }
 
+.hs-tech-edit {
+  display: grid;
+  gap: 0.45rem;
+  max-height: min(62vh, 520px);
+  overflow: auto;
+  padding-right: 0.15rem;
+}
+
+.hs-tech-edit-meta {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.hs-tech-edit-payout {
+  display: grid;
+  gap: 0.35rem;
+  padding-top: 0.15rem;
+  border-top: 1px solid var(--border-subtle, #e8ece9);
+}
+
+.hs-tech-edit-section {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
 @media (max-width: 860px) {
   .hs-tech-steps,
   .hs-tech-add,
