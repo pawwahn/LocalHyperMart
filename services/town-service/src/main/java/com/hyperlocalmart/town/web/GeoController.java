@@ -46,4 +46,23 @@ public class GeoController {
         body.put("areaOnly", hit.areaOnly());
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, body));
     }
+
+    /** OSM (Nominatim) typeahead — no Google billing. */
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> search(
+            @RequestParam("q") String query,
+            @RequestParam(value = "limit", defaultValue = "5") int limit,
+            HttpServletRequest httpRequest) {
+        List<Map<String, Object>> items = addressGeocodeService.search(query, limit).stream()
+                .map(hit -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("latitude", hit.latitude());
+                    row.put("longitude", hit.longitude());
+                    row.put("label", hit.label());
+                    row.put("areaOnly", hit.areaOnly());
+                    return row;
+                })
+                .toList();
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of("items", items)));
+    }
 }

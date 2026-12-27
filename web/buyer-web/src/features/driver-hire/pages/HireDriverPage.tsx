@@ -37,6 +37,7 @@ import {
   resolveRouteDisplay,
   tripTypeLabel,
 } from '@/features/driver-hire/lib/driverHireTripType';
+import { PickupGeoInput } from '@/features/driver-hire/components/PickupGeoInput';
 
 const DISCLAIMER_KEY = 'hlm.driver-hire.disclaimer.ok';
 
@@ -245,6 +246,66 @@ const PAGE_CSS = `
     display: grid;
     gap: 0.35rem;
     min-width: 0;
+  }
+
+  .hlm-dh-geo-wrap {
+    position: relative;
+    min-width: 0;
+  }
+
+  .hlm-dh-geo-hint {
+    display: block;
+    font-size: 0.62rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-top: 2px;
+    padding-left: 0.25rem;
+  }
+
+  .hlm-dh-geo-suggest {
+    position: absolute;
+    z-index: 40;
+    left: 0;
+    right: 0;
+    top: 100%;
+    margin: 4px 0 0;
+    padding: 0.25rem 0;
+    list-style: none;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-card);
+    max-height: 12rem;
+    overflow: auto;
+  }
+
+  .hlm-dh-geo-suggest button {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .hlm-dh-geo-suggest button:hover,
+  .hlm-dh-geo-suggest button:focus-visible {
+    background: var(--bg-muted);
+  }
+
+  .hlm-dh-geo-suggest-sub {
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hlm-dh-route-input {
@@ -1748,6 +1809,7 @@ export function HireDriverPage() {
   const {
     townId,
     hasTown,
+    towns,
     driverHireEnabled,
     driverHireBookingFee,
     driverHireSearchRingKm,
@@ -1773,6 +1835,7 @@ export function HireDriverPage() {
   const [searchRadiusKm, setSearchRadiusKm] = useState(5);
   const [canExpandSearch, setCanExpandSearch] = useState(false);
   const [searchAnchor, setSearchAnchor] = useState<{ lat: number; lng: number } | null>(null);
+  const [pickupPinned, setPickupPinned] = useState(false);
   const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1826,8 +1889,27 @@ export function HireDriverPage() {
     setSearchRadiusKm(ring);
   }, [townId, driverHireReady, driverHireSearchRingKm]);
 
+  const onPickupAnchor = useCallback((hit: { lat: number; lng: number } | null, pinned: boolean) => {
+    setPickupPinned(pinned);
+    if (hit) {
+      setSearchAnchor(hit);
+      return;
+    }
+    if (!pinned) {
+      setSearchAnchor(null);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!hasTown || searchAnchor || !navigator.geolocation) return;
+    if (!hasTown || pickupPinned) return;
+    const town = towns.find((t) => t.id === townId);
+    if (town?.latitude != null && town?.longitude != null) {
+      setSearchAnchor((prev) => prev ?? { lat: town.latitude!, lng: town.longitude! });
+    }
+  }, [hasTown, townId, towns, pickupPinned]);
+
+  useEffect(() => {
+    if (!hasTown || pickupPinned || !navigator.geolocation) return;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -1837,7 +1919,7 @@ export function HireDriverPage() {
       () => setLocating(false),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 120_000 },
     );
-  }, [hasTown, searchAnchor]);
+  }, [hasTown, pickupPinned, townId]);
 
   const onTripDate = useCallback((next: string) => {
     if (next && next < minTripDate) return;
@@ -2210,14 +2292,25 @@ export function HireDriverPage() {
                     <span className="hlm-dh-dot hlm-dh-dot--drop" />
                   </div>
                   <div className="hlm-dh-route-fields">
-                    <input
-                      className="hlm-dh-route-input"
-                      value={pickup}
-                      onChange={(e) => setPickup(e.target.value)}
-                      placeholder="Pickup address"
-                      aria-label="Pickup location"
-                      autoComplete="street-address"
-                    />
+                    {session?.accessToken ? (
+                      <PickupGeoInput
+                        token={session.accessToken}
+                        value={pickup}
+                        onChange={setPickup}
+                        onAnchor={onPickupAnchor}
+                        placeholder="Pickup address"
+                        inputClassName="hlm-dh-route-input"
+                      />
+                    ) : (
+                      <input
+                        className="hlm-dh-route-input"
+                        value={pickup}
+                        onChange={(e) => setPickup(e.target.value)}
+                        placeholder="Pickup address"
+                        aria-label="Pickup location"
+                        autoComplete="street-address"
+                      />
+                    )}
                     <input
                       className="hlm-dh-route-input"
                       value={drop}
@@ -2270,7 +2363,13 @@ export function HireDriverPage() {
                     {canSearchDrivers && !loadingDrivers ? (
                       <p className="hlm-dh-map-kicker" style={{ color: 'var(--text-muted)', marginTop: 4 }}>
                         Within {searchRadiusKm} km
-                        {locating ? ' · locating…' : searchAnchor ? ' · using your area' : ''}
+                        {pickupPinned
+                          ? ' · pickup location'
+                          : locating
+                            ? ' · locating…'
+                            : searchAnchor
+                              ? ' · using your area'
+                              : ''}
                       </p>
                     ) : null}
                   </div>

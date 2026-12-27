@@ -49,6 +49,32 @@ public class AddressGeocodeService {
                 .build();
     }
 
+    /** Up to {@code limit} address hints (India-biased). Does not throw when empty. */
+    public List<GeoHit> search(String raw, int limit) {
+        String key = normalizeQuery(raw);
+        int lim = Math.min(Math.max(limit, 1), 8);
+        if (key.length() < 3) {
+            return List.of();
+        }
+        String cacheKey = "search:" + lim + ":" + key;
+        Cached cached = cache.get(cacheKey);
+        if (cached != null && cached.fresh()) {
+            return cached.hits().isEmpty() ? List.of() : List.copyOf(cached.hits());
+        }
+        synchronized (pace) {
+            cached = cache.get(cacheKey);
+            if (cached != null && cached.fresh()) {
+                return cached.hits().isEmpty() ? List.of() : List.copyOf(cached.hits());
+            }
+            paceBeforeCall();
+            List<GeoHit> hits = callNominatimSearch(key, lim);
+            long ttl = hits.isEmpty() ? 5 * 60_000L : 30 * 60_000L;
+            cache.put(cacheKey, new Cached(hits.isEmpty() ? null : hits.getFirst(), hits, System.currentTimeMillis() + ttl));
+            trimCacheIfNeeded(hits.isEmpty() ? null : hits.getFirst(), cacheKey, ttl);
+            return hits;
+        }
+    }
+
     public Optional<GeoHit> lookup(String raw) {
         String key = normalizeQuery(raw);
         if (key.length() < 3) {
@@ -63,27 +89,12 @@ public class AddressGeocodeService {
             if (cached != null && cached.fresh()) {
                 return Optional.ofNullable(cached.hit());
             }
-            long wait = 1100L - (System.currentTimeMillis() - lastCallMs);
-            if (lastCallMs > 0 && wait > 0) {
-                try {
-                    Thread.sleep(wait);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                    throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Map lookup was interrupted. Use Open in Maps.");
-                }
-            }
-            lastCallMs = System.currentTimeMillis();
+            paceBeforeCall();
             GeoHit hit = null;
             List<String> candidates = candidates(key);
             for (int i = 0; i < candidates.size(); i++) {
                 if (i > 0) {
-                    try {
-                        Thread.sleep(1100L);
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                        throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Map lookup was interrupted. Use Open in Maps.");
-                    }
-                    lastCallMs = System.currentTimeMillis();
+                    paceBeforeCall();
                 }
                 GeoHit found = callNominatim(candidates.get(i));
                 if (found != null) {
@@ -93,14 +104,31 @@ public class AddressGeocodeService {
                 }
             }
             long ttl = hit == null ? 10 * 60_000L : 6 * 60 * 60_000L;
-            cache.put(key, new Cached(hit, System.currentTimeMillis() + ttl));
-            if (cache.size() > 1500) {
-                cache.clear();
-                if (hit != null) {
-                    cache.put(key, new Cached(hit, System.currentTimeMillis() + ttl));
-                }
-            }
+            cache.put(key, new Cached(hit, List.of(), System.currentTimeMillis() + ttl));
+            trimCacheIfNeeded(hit, key, ttl);
             return Optional.ofNullable(hit);
+        }
+    }
+
+    private void paceBeforeCall() {
+        long wait = 1100L - (System.currentTimeMillis() - lastCallMs);
+        if (lastCallMs > 0 && wait > 0) {
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Map lookup was interrupted. Use Open in Maps.");
+            }
+        }
+        lastCallMs = System.currentTimeMillis();
+    }
+
+    private void trimCacheIfNeeded(GeoHit hit, String restoreKey, long ttl) {
+        if (cache.size() > 1500) {
+            cache.clear();
+            if (hit != null) {
+                cache.put(restoreKey, new Cached(hit, List.of(), System.currentTimeMillis() + ttl));
+            }
         }
     }
 
@@ -153,13 +181,18 @@ public class AddressGeocodeService {
     }
 
     private GeoHit callNominatim(String query) {
+        List<GeoHit> hits = callNominatimSearch(query, 1);
+        return hits.isEmpty() ? null : hits.getFirst();
+    }
+
+    private List<GeoHit> callNominatimSearch(String query, int limit) {
         String body;
         try {
             body = nominatim.get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/search")
                             .queryParam("format", "jsonv2")
-                            .queryParam("limit", 1)
+                            .queryParam("limit", limit)
                             .queryParam("countrycodes", "in")
                             .queryParam("q", query)
                             .build())
@@ -171,29 +204,39 @@ public class AddressGeocodeService {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Map lookup is busy. Use Open in Maps.");
         }
         if (body == null || body.isBlank()) {
-            return null;
+            return List.of();
         }
         try {
             JsonNode root = objectMapper.readTree(body);
             if (!root.isArray() || root.isEmpty()) {
-                return null;
+                return List.of();
             }
-            JsonNode first = root.get(0);
-            double lat = Double.parseDouble(first.path("lat").asText(""));
-            double lng = Double.parseDouble(first.path("lon").asText(""));
-            if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-                return null;
+            List<GeoHit> out = new ArrayList<>();
+            for (JsonNode node : root) {
+                GeoHit hit = parseNominatimNode(node);
+                if (hit != null) {
+                    out.add(hit);
+                }
             }
-            String label = first.path("display_name").asText("");
-            if (label.length() > 180) {
-                label = label.substring(0, 180);
-            }
-            return new GeoHit(lat, lng, label, false);
+            return out;
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private static GeoHit parseNominatimNode(JsonNode node) {
+        double lat = Double.parseDouble(node.path("lat").asText(""));
+        double lng = Double.parseDouble(node.path("lon").asText(""));
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
             return null;
         }
+        String label = node.path("display_name").asText("");
+        if (label.length() > 180) {
+            label = label.substring(0, 180);
+        }
+        return new GeoHit(lat, lng, label, false);
     }
 
     public record GeoHit(double latitude, double longitude, String label, boolean areaOnly) {
@@ -201,7 +244,11 @@ public class AddressGeocodeService {
 
     private static final Pattern PIN = Pattern.compile("\\b(\\d{6})\\b");
 
-    private record Cached(GeoHit hit, long expiresAtMs) {
+    private record Cached(GeoHit hit, List<GeoHit> hits, long expiresAtMs) {
+        Cached(GeoHit hit, long expiresAtMs) {
+            this(hit, List.of(), expiresAtMs);
+        }
+
         boolean fresh() {
             return System.currentTimeMillis() < expiresAtMs;
         }
