@@ -115,6 +115,7 @@ public class HomeServiceAssignVisitService {
         if (order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
             throw new BusinessException(ErrorCode.CONFLICT, "This job is no longer open");
         }
+        rejectBuyerAsInstaAssistHelper(order, technicianUserId);
         HomeServiceInvite invite = inviteRepository
                 .findByOrderIdAndTechnicianUserIdAndInviteStatus(orderId, technicianUserId, "PENDING")
                 .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN, "No open invite for you"));
@@ -251,6 +252,9 @@ public class HomeServiceAssignVisitService {
                 .map(invite -> {
                     HomeServiceOrder order = orderRepository.findById(invite.getOrderId()).orElse(null);
                     if (order == null || order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
+                        return null;
+                    }
+                    if (isBuyerAsInstaAssistHelper(order, technicianUserId)) {
                         return null;
                     }
                     if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(Instant.now())) {
@@ -521,6 +525,7 @@ public class HomeServiceAssignVisitService {
         Set<UUID> declined = declinedTechnicianIds(order.getId());
         List<ServiceTechnicianClient.TechnicianCard> remaining = techs.stream()
                 .filter(t -> t.userId() != null && !declined.contains(t.userId()))
+                .filter(t -> !isBuyerAsInstaAssistHelper(order, t.userId()))
                 .filter(t -> !hasActiveInviteForTechnician(order.getId(), t.userId()))
                 .toList();
         if (remaining.isEmpty()) {
@@ -636,6 +641,7 @@ public class HomeServiceAssignVisitService {
     }
 
     private void assignTechnician(HomeServiceOrder order, UUID technicianUserId, String displayName) {
+        rejectBuyerAsInstaAssistHelper(order, technicianUserId);
         ServiceTechnicianClient.TechnicianCard tech = technicianClient.byUserId(technicianUserId);
         order.setStatus(HomeServiceOrderWorkflow.afterAssign(order.getStatus()));
         order.setTechnicianUserId(technicianUserId);
@@ -687,5 +693,28 @@ public class HomeServiceAssignVisitService {
             return null;
         }
         return raw.trim();
+    }
+
+    private static boolean isInstaAssistOrder(HomeServiceOrder order) {
+        if (order == null) {
+            return false;
+        }
+        return "INSTA_ASSIST".equalsIgnoreCase(order.getSkillCode())
+                || "INSTA_ASSIST".equalsIgnoreCase(order.getCategoryCode());
+    }
+
+    private static boolean isBuyerAsInstaAssistHelper(HomeServiceOrder order, UUID technicianUserId) {
+        return isInstaAssistOrder(order)
+                && order.getBuyerId() != null
+                && technicianUserId != null
+                && order.getBuyerId().equals(technicianUserId);
+    }
+
+    private static void rejectBuyerAsInstaAssistHelper(HomeServiceOrder order, UUID technicianUserId) {
+        if (isBuyerAsInstaAssistHelper(order, technicianUserId)) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN,
+                    "The person who booked cannot be the InstaAssist helper for this visit");
+        }
     }
 }
