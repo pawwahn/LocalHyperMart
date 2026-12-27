@@ -1,7 +1,6 @@
 package com.hyperlocalmart.order.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
-import com.hyperlocalmart.order.client.HireDriverClient.HireDriverCard;
 import com.hyperlocalmart.order.dto.driverhire.*;
 import com.hyperlocalmart.order.security.AuthUserPrincipal;
 import com.hyperlocalmart.order.security.DriverHireAccess;
@@ -26,15 +25,20 @@ public class DriverHireOrderController {
     private final DriverHireOrderService driverHireOrderService;
 
     @GetMapping("/drivers")
-    public ResponseEntity<ApiResponse<List<HireDriverCard>>> drivers(
+    public ResponseEntity<ApiResponse<DriverHireAvailableDriversResponse>> drivers(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @RequestParam UUID townId,
             @RequestParam Instant tripStartAt,
             @RequestParam(required = false) Boolean haltingRequired,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude,
+            @RequestParam(required = false) java.math.BigDecimal searchRadiusKm,
             HttpServletRequest httpRequest) {
         DriverHireAccess.requireBuyer(principal);
         return ResponseEntity.ok(ApiResponses.ok(
-                httpRequest, driverHireOrderService.availableDrivers(townId, tripStartAt, haltingRequired)));
+                httpRequest,
+                driverHireOrderService.availableDrivers(
+                        townId, tripStartAt, haltingRequired, latitude, longitude, searchRadiusKm)));
     }
 
     @PostMapping

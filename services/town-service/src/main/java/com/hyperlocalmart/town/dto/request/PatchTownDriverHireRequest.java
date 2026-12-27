@@ -19,4 +19,12 @@ public class PatchTownDriverHireRequest {
 
     @DecimalMin("0.0")
     private BigDecimal driverHireYearlySubscriptionAmount;
+
+    /** When &gt; 0, overrides platform driver search ring (km). */
+    @DecimalMin("0.0")
+    private BigDecimal driverHireSearchRingKm;
+
+    /** When &gt; 0, overrides platform max search radius (km). */
+    @DecimalMin("0.0")
+    private BigDecimal driverHireSearchMaxRadiusKm;
 }

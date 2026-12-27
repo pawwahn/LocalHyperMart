@@ -33,6 +33,14 @@ public class PlatformDriverHireSettings {
     @Column(name = "trip_otp_sms_enabled", nullable = false)
     private boolean tripOtpSmsEnabled;
 
+    /** Default driver search ring step (km) for hire-a-driver. */
+    @Column(name = "search_ring_km", nullable = false, precision = 6, scale = 2)
+    private BigDecimal searchRingKm;
+
+    /** Default max cumulative search radius (km) from buyer anchor. */
+    @Column(name = "search_max_radius_km", nullable = false, precision = 6, scale = 2)
+    private BigDecimal searchMaxRadiusKm;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

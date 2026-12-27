@@ -219,7 +219,9 @@ public class TownConfigService {
         if (request.getDriverHireBookingFee() == null
                 && request.getDriverHireDriverBookingFee() == null
                 && request.getDriverHireMonthlySubscriptionAmount() == null
-                && request.getDriverHireYearlySubscriptionAmount() == null) {
+                && request.getDriverHireYearlySubscriptionAmount() == null
+                && request.getDriverHireSearchRingKm() == null
+                && request.getDriverHireSearchMaxRadiusKm() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No driver hire pricing fields to update");
         }
         ensureDefaultOperationalConfig(townId);
@@ -244,6 +246,12 @@ public class TownConfigService {
             value.put(
                     "driverHireYearlySubscriptionAmount",
                     normalizePlatformFee(request.getDriverHireYearlySubscriptionAmount()));
+        }
+        if (request.getDriverHireSearchRingKm() != null) {
+            value.put("driverHireSearchRingKm", normalizeSearchKm(request.getDriverHireSearchRingKm()));
+        }
+        if (request.getDriverHireSearchMaxRadiusKm() != null) {
+            value.put("driverHireSearchMaxRadiusKm", normalizeSearchKm(request.getDriverHireSearchMaxRadiusKm()));
         }
         config.setConfigValue(new LinkedHashMap<>(value));
         config.setUpdatedAt(Instant.now());
@@ -582,6 +590,17 @@ public class TownConfigService {
         return WINDOW_HHMM.matcher(raw).matches() ? raw : fallback;
     }
 
+    private DriverHireSearchRadius searchRadiusForOperational(TownConfig config) {
+        return resolveDriverHireSearchRadius(config.getTownId());
+    }
+
+    private BigDecimal normalizeSearchKm(BigDecimal value) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
     private TownOperationalConfigResponse toOperational(TownConfig config) {
         Map<String, Object> value = config.getConfigValue();
         Object minOrder = value != null ? value.get("minOrderValue") : null;
@@ -658,6 +677,8 @@ public class TownConfigService {
                 .driverHireDriverBookingFee(readDriverHireDriverBookingFee(value))
                 .driverHireMonthlySubscriptionAmount(readDriverHireMonthlySubscriptionAmount(value))
                 .driverHireYearlySubscriptionAmount(readDriverHireYearlySubscriptionAmount(value))
+                .driverHireSearchRingKm(searchRadiusForOperational(config).ringKm())
+                .driverHireSearchMaxRadiusKm(searchRadiusForOperational(config).maxRadiusKm())
                 .groceryEnabled(readGroceryEnabled(value))
                 .diagnosticsPlatformFeeFlat(readDiagnosticsPlatformFeeFlat(value))
                 .diagnosticsCodEnabled(readDiagnosticsCodEnabled(value))
@@ -705,6 +726,52 @@ public class TownConfigService {
 
     public record DriverHireSubscriptionPricing(BigDecimal monthly, BigDecimal yearly) {}
 
+  /** Resolved driver search ring step and max radius (km) for hire-a-driver. */
+    @Transactional(readOnly = true)
+    public DriverHireSearchRadius resolveDriverHireSearchRadius(UUID townId) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        TownConfig config = townConfigRepository
+                .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, OPERATIONAL_KEY)
+                .orElse(null);
+        Map<String, Object> value = config != null && config.getConfigValue() != null
+                ? config.getConfigValue()
+                : Map.of();
+        BigDecimal ring = readPositiveKmOverride(value, "driverHireSearchRingKm");
+        BigDecimal max = readPositiveKmOverride(value, "driverHireSearchMaxRadiusKm");
+        var platform = platformDriverHireSettingsService.get();
+        if (ring == null) {
+            ring = platform != null && platform.getSearchRingKm() != null
+                    ? platform.getSearchRingKm()
+                    : new BigDecimal("5");
+        }
+        if (max == null) {
+            max = platform != null && platform.getSearchMaxRadiusKm() != null
+                    ? platform.getSearchMaxRadiusKm()
+                    : new BigDecimal("50");
+        }
+        if (max.compareTo(ring) < 0) {
+            max = ring;
+        }
+        return new DriverHireSearchRadius(
+                ring.setScale(2, RoundingMode.HALF_UP),
+                max.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    public record DriverHireSearchRadius(BigDecimal ringKm, BigDecimal maxRadiusKm) {}
+
+    private BigDecimal readPositiveKmOverride(Map<String, Object> value, String key) {
+        if (value == null || value.get(key) == null) {
+            return null;
+        }
+        BigDecimal n = readMoney(value, key, null);
+        if (n == null || n.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        return n;
+    }
+
     /** Town per-trip driver fee, or platform default when town override is zero. */
     @Transactional(readOnly = true)
     public BigDecimal resolveDriverHirePerTripFee(UUID townId) {
@@ -734,6 +801,7 @@ public class TownConfigService {
         }
         TownOperationalConfigResponse cfg = getOperationalConfig(townId);
         DriverHireSubscriptionPricing driverSub = resolveDriverHireSubscriptionPricing(townId);
+        DriverHireSearchRadius searchRadius = resolveDriverHireSearchRadius(townId);
         TownOperationalConfigResponse.ScratchServiceRuleResponse beautyScratch = cfg.getScratchByService() == null
                 ? null
                 : cfg.getScratchByService().get("BEAUTY");
@@ -759,6 +827,8 @@ public class TownConfigService {
                 .driverHireDriverPerTripFee(resolveDriverHirePerTripFee(cfg))
                 .driverHireMonthlySubscriptionAmount(driverSub.monthly())
                 .driverHireYearlySubscriptionAmount(driverSub.yearly())
+                .driverHireSearchRingKm(searchRadius.ringKm())
+                .driverHireSearchMaxRadiusKm(searchRadius.maxRadiusKm())
                 .groceryEnabled(cfg.isGroceryEnabled())
                 .vendorAgentDeliveryEnabled(vendorAgentDeliveryEnabled)
                 .diagnosticsPlatformFeeFlat(cfg.getDiagnosticsPlatformFeeFlat())

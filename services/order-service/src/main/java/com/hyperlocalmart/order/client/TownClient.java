@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -420,6 +421,87 @@ public class TownClient {
         }
     }
 
+    public DriverHireSearchRadius driverHireSearchRadius(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<DriverHireSearchRadiusVm> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/driver-hire-search-radius", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<DriverHireSearchRadiusVm>>() {});
+            if (response != null && response.getData() != null) {
+                DriverHireSearchRadiusVm data = response.getData();
+                BigDecimal ring = data.ringKm();
+                BigDecimal max = data.maxRadiusKm();
+                return new DriverHireSearchRadius(
+                        ring == null ? new BigDecimal("5") : ring,
+                        max == null ? new BigDecimal("50") : max);
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/towns/{townId}/shop-settings", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response != null && response.getData() != null) {
+                Map<String, Object> data = response.getData();
+                BigDecimal ring = money(data.get("driverHireSearchRingKm"));
+                BigDecimal max = money(data.get("driverHireSearchMaxRadiusKm"));
+                return new DriverHireSearchRadius(
+                        ring == null ? new BigDecimal("5") : ring,
+                        max == null ? new BigDecimal("50") : max);
+            }
+        } catch (Exception ignored) {
+        }
+        return new DriverHireSearchRadius(new BigDecimal("5"), new BigDecimal("50"));
+    }
+
+    public TownGeoPoint townGeoPoint(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<TownGeoPointVm> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/geo-point", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<TownGeoPointVm>>() {});
+            if (response == null || response.getData() == null) {
+                return null;
+            }
+            TownGeoPointVm data = response.getData();
+            return new TownGeoPoint(data.displayName(), data.latitude(), data.longitude());
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    public List<TownDriverHireGeoRow> driverHireGeoIndex() {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<List<TownDriverHireGeoRowVm>> response = client.get()
+                    .uri("/api/v1/internal/towns/driver-hire-geo-index")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<List<TownDriverHireGeoRowVm>>>() {});
+            if (response == null || response.getData() == null) {
+                return List.of();
+            }
+            List<TownDriverHireGeoRow> rows = new ArrayList<>();
+            for (TownDriverHireGeoRowVm data : response.getData()) {
+                if (data.townId() == null) {
+                    continue;
+                }
+                rows.add(new TownDriverHireGeoRow(
+                        data.townId(),
+                        data.displayName(),
+                        data.latitude(),
+                        data.longitude(),
+                        data.driverHireEnabled()));
+            }
+            return rows;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
     public BigDecimal driverHirePerRidePlatformFee() {
         try {
             RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
@@ -650,4 +732,26 @@ public class TownClient {
                     2);
         }
     }
+
+    public record DriverHireSearchRadiusVm(BigDecimal ringKm, BigDecimal maxRadiusKm) {}
+
+    public record TownGeoPointVm(String displayName, BigDecimal latitude, BigDecimal longitude) {}
+
+    public record TownDriverHireGeoRowVm(
+            UUID townId,
+            String displayName,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            boolean driverHireEnabled) {}
+
+    public record DriverHireSearchRadius(BigDecimal ringKm, BigDecimal maxRadiusKm) {}
+
+    public record TownGeoPoint(String displayName, BigDecimal latitude, BigDecimal longitude) {}
+
+    public record TownDriverHireGeoRow(
+            UUID townId,
+            String displayName,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            boolean driverHireEnabled) {}
 }

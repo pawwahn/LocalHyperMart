@@ -31,6 +31,10 @@ export type PlatformDriverHireSettings = {
   perRidePlatformFee: number;
   /** Trip start/end OTP SMS (push + buyer booking page always on). */
   tripOtpSmsEnabled?: boolean;
+  /** Default driver search ring step (km). */
+  searchRingKm?: number;
+  /** Default max driver search radius (km). */
+  searchMaxRadiusKm?: number;
 };
 
 export type HireDriverTownRequest = {

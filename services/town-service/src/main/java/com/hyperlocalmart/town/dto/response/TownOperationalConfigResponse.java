@@ -107,6 +107,14 @@ public class TownOperationalConfigResponse {
     @Builder.Default
     private BigDecimal driverHireYearlySubscriptionAmount = BigDecimal.ZERO;
 
+    /** Resolved hire driver search ring step (km). */
+    @Builder.Default
+    private BigDecimal driverHireSearchRingKm = new BigDecimal("5");
+
+    /** Resolved max hire driver search radius (km). */
+    @Builder.Default
+    private BigDecimal driverHireSearchMaxRadiusKm = new BigDecimal("50");
+
     @Builder.Default
     private boolean groceryEnabled = true;
 

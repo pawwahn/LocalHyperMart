@@ -479,6 +479,7 @@ public class HireDriverService {
                 .experienceNotes(p.getExperienceNotes())
                 .online(p.isOnlineStatus())
                 .haltingAvailable(p.isHaltingAvailable())
+                .homeTownId(p.getTownId())
                 .build();
     }
 

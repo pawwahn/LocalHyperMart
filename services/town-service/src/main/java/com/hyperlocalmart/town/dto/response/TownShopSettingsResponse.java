@@ -71,6 +71,14 @@ public class TownShopSettingsResponse {
     @Builder.Default
     private BigDecimal driverHireYearlySubscriptionAmount = BigDecimal.ZERO;
 
+    /** Driver search ring step (km); town override or platform default. */
+    @Builder.Default
+    private BigDecimal driverHireSearchRingKm = new BigDecimal("5");
+
+    /** Max driver search radius (km) from buyer anchor. */
+    @Builder.Default
+    private BigDecimal driverHireSearchMaxRadiusKm = new BigDecimal("50");
+
     @Builder.Default
     private boolean groceryEnabled = true;
 

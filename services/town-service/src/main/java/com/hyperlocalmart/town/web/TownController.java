@@ -11,7 +11,10 @@ import com.hyperlocalmart.town.dto.request.UpdateTownStatusRequest;
 import com.hyperlocalmart.town.dto.response.MembershipConfigResponse;
 import com.hyperlocalmart.town.dto.response.ReferralConfigResponse;
 import com.hyperlocalmart.town.dto.response.MembershipPackRevisionResponse;
+import com.hyperlocalmart.town.dto.response.DriverHireSearchRadiusResponse;
 import com.hyperlocalmart.town.dto.response.TownDetailResponse;
+import com.hyperlocalmart.town.dto.response.TownDriverHireGeoRowResponse;
+import com.hyperlocalmart.town.dto.response.TownGeoPointResponse;
 import com.hyperlocalmart.town.dto.response.TownListResponse;
 import com.hyperlocalmart.town.dto.response.TownOperationalConfigResponse;
 import com.hyperlocalmart.town.dto.response.TownShopSettingsResponse;
@@ -21,6 +24,7 @@ import com.hyperlocalmart.town.service.PlatformDriverHireSettingsService;
 import com.hyperlocalmart.town.service.PlatformHomeServicesSettingsService;
 import com.hyperlocalmart.town.service.PlatformSettingsService;
 import com.hyperlocalmart.town.service.TownConfigService;
+import com.hyperlocalmart.town.service.TownDriverHireGeoService;
 import com.hyperlocalmart.town.service.TownService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -43,6 +47,7 @@ public class TownController {
     private final PlatformSettingsService platformSettingsService;
     private final PlatformDriverHireSettingsService platformDriverHireSettingsService;
     private final PlatformHomeServicesSettingsService platformHomeServicesSettingsService;
+    private final TownDriverHireGeoService townDriverHireGeoService;
 
     @GetMapping("/api/v1/towns")
     public ResponseEntity<ApiResponse<TownListResponse>> listTowns(
@@ -219,6 +224,30 @@ public class TownController {
                 "yearlySubscriptionAmount", pricing.yearly())));
     }
 
+    @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-search-radius")
+    public ResponseEntity<ApiResponse<DriverHireSearchRadiusResponse>> driverHireSearchRadius(
+            @PathVariable UUID townId,
+            HttpServletRequest httpRequest) {
+        var resolved = townConfigService.resolveDriverHireSearchRadius(townId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, DriverHireSearchRadiusResponse.builder()
+                .ringKm(resolved.ringKm())
+                .maxRadiusKm(resolved.maxRadiusKm())
+                .build()));
+    }
+
+    @GetMapping("/api/v1/internal/towns/{townId}/geo-point")
+    public ResponseEntity<ApiResponse<TownGeoPointResponse>> townGeoPoint(
+            @PathVariable UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, townDriverHireGeoService.geoPoint(townId)));
+    }
+
+    @GetMapping("/api/v1/internal/towns/driver-hire-geo-index")
+    public ResponseEntity<ApiResponse<List<TownDriverHireGeoRowResponse>>> driverHireGeoIndex(
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, townDriverHireGeoService.driverHireGeoIndex()));
+    }
+
     @GetMapping("/api/v1/internal/towns/{townId}/buyer-cancel-policy")
     public ResponseEntity<ApiResponse<Map<String, Object>>> buyerCancelPolicy(
             @PathVariable UUID townId,
@@ -284,13 +313,17 @@ public class TownController {
                     "monthlySubscriptionAmount", 0,
                     "yearlySubscriptionAmount", 0,
                     "perRidePlatformFee", 0,
-                    "tripOtpSmsEnabled", false)));
+                    "tripOtpSmsEnabled", false,
+                    "searchRingKm", 5,
+                    "searchMaxRadiusKm", 50)));
         }
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount(),
                 "yearlySubscriptionAmount", settings.getYearlySubscriptionAmount(),
                 "perRidePlatformFee", settings.getPerRidePlatformFee(),
-                "tripOtpSmsEnabled", settings.isTripOtpSmsEnabled())));
+                "tripOtpSmsEnabled", settings.isTripOtpSmsEnabled(),
+                "searchRingKm", settings.getSearchRingKm(),
+                "searchMaxRadiusKm", settings.getSearchMaxRadiusKm())));
     }
 
     @GetMapping("/api/v1/internal/platform/home-services")

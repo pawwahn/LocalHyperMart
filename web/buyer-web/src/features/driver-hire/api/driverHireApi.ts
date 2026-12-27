@@ -20,6 +20,19 @@ export type DriverCard = {
   phone?: string | null;
   aadhaarLast4?: string | null;
   drivingLicenseLast4?: string | null;
+  homeTownId?: string | null;
+  homeTownDisplayName?: string | null;
+  distanceKm?: number | null;
+};
+
+export type DriverHireDriversResult = {
+  drivers: DriverCard[];
+  searchRadiusKm: number;
+  ringStepKm: number;
+  maxSearchRadiusKm: number;
+  canExpandSearch: boolean;
+  anchorLatitude?: number | null;
+  anchorLongitude?: number | null;
 };
 
 export type DriverHireOrder = {
@@ -52,6 +65,11 @@ export type DriverHireOrder = {
   completedAt?: string | null;
   estimatedFareAmount?: number | null;
   invitedDriverUserIds: string[];
+  searchRadiusKm?: number | null;
+  driverHireSearchRingKm?: number | null;
+  driverHireSearchMaxRadiusKm?: number | null;
+  searchLatitude?: number | null;
+  searchLongitude?: number | null;
   payment?: {
     checkout?: {
       gatewayOrderId?: string | null;
@@ -64,16 +82,56 @@ export type DriverHireOrder = {
   } | null;
 };
 
+function normalizeDriversResult(raw: Record<string, unknown> | DriverHireDriversResult | DriverCard[]): DriverHireDriversResult {
+  if (Array.isArray(raw)) {
+    return {
+      drivers: raw.map((d) => normalizeDriverCard(d as DriverCard)),
+      searchRadiusKm: 5,
+      ringStepKm: 5,
+      maxSearchRadiusKm: 50,
+      canExpandSearch: false,
+    };
+  }
+  const bag = raw as Record<string, unknown>;
+  const driversRaw = (bag.drivers ?? bag.data) as DriverCard[] | undefined;
+  const drivers = (driversRaw ?? []).map((d) => normalizeDriverCard(d));
+  const num = (k: string, fallback: number) => {
+    const v = Number(bag[k]);
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  };
+  return {
+    drivers,
+    searchRadiusKm: num('searchRadiusKm', 5),
+    ringStepKm: num('ringStepKm', 5),
+    maxSearchRadiusKm: num('maxSearchRadiusKm', 50),
+    canExpandSearch: bag.canExpandSearch === true,
+    anchorLatitude: bag.anchorLatitude != null ? Number(bag.anchorLatitude) : null,
+    anchorLongitude: bag.anchorLongitude != null ? Number(bag.anchorLongitude) : null,
+  };
+}
+
 export async function fetchAvailableDrivers(
   token: string,
   townId: string,
   tripStartAt: string,
-  opts?: { haltingRequired?: boolean },
-) {
+  opts?: {
+    haltingRequired?: boolean;
+    latitude?: number | null;
+    longitude?: number | null;
+    searchRadiusKm?: number;
+  },
+): Promise<DriverHireDriversResult> {
   const q = new URLSearchParams({ townId, tripStartAt });
   if (opts?.haltingRequired) q.set('haltingRequired', 'true');
-  const list = await apiRequest<DriverCard[]>(`/api/v1/orders/driver-hire/drivers?${q}`, { token });
-  return (list ?? []).map(normalizeDriverCard);
+  if (opts?.latitude != null && opts?.longitude != null) {
+    q.set('latitude', String(opts.latitude));
+    q.set('longitude', String(opts.longitude));
+  }
+  if (opts?.searchRadiusKm != null && opts.searchRadiusKm > 0) {
+    q.set('searchRadiusKm', String(opts.searchRadiusKm));
+  }
+  const payload = await apiRequest<Record<string, unknown>>(`/api/v1/orders/driver-hire/drivers?${q}`, { token });
+  return normalizeDriversResult(payload ?? {});
 }
 
 export async function placeDriverHire(
@@ -88,6 +146,9 @@ export async function placeDriverHire(
     returnAt?: string;
     driverUserIds: string[];
     paymentGateway?: string;
+    searchRadiusKm?: number;
+    searchLatitude?: number | null;
+    searchLongitude?: number | null;
   },
 ) {
   return apiRequest<DriverHireOrder>('/api/v1/orders/driver-hire', {
@@ -106,11 +167,16 @@ export async function fetchDriverHireOrder(token: string, orderId: string) {
   return apiRequest<DriverHireOrder>(`/api/v1/orders/driver-hire/${orderId}`, { token });
 }
 
-export async function inviteMoreDrivers(token: string, orderId: string, driverUserIds: string[]) {
+export async function inviteMoreDrivers(
+  token: string,
+  orderId: string,
+  driverUserIds: string[],
+  opts?: { searchRadiusKm?: number },
+) {
   return apiRequest<DriverHireOrder>(`/api/v1/orders/driver-hire/${orderId}/invite-more`, {
     method: 'POST',
     token,
-    body: { driverUserIds },
+    body: { driverUserIds, searchRadiusKm: opts?.searchRadiusKm },
   });
 }
 

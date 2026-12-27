@@ -10,4 +10,7 @@ import java.util.UUID;
 public class DriverHireInviteMoreRequest {
     @NotEmpty
     private List<UUID> driverUserIds;
+
+    /** When greater than the order value, widens allowed driver pool for this invite round. */
+    private java.math.BigDecimal searchRadiusKm;
 }

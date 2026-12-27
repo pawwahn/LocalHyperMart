@@ -49,4 +49,9 @@ public class DriverHireOrderResponse {
     private Boolean driverPerRidePlatformFeeBilled;
     private List<UUID> invitedDriverUserIds;
     private PaymentInfoResponse payment;
+    private BigDecimal searchRadiusKm;
+    private BigDecimal driverHireSearchRingKm;
+    private BigDecimal driverHireSearchMaxRadiusKm;
+    private Double searchLatitude;
+    private Double searchLongitude;
 }

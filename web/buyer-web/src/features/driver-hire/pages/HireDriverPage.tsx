@@ -1520,13 +1520,24 @@ function formatExperienceYears(y: number): string {
   return `${label}y`;
 }
 
-function driverMetaParts(driver: DriverCard): string[] {
-  return [
+function driverMetaParts(driver: DriverCard, serviceTownId: string): string[] {
+  const parts = [
     `★${driver.displayRating.toFixed(1)}`,
     formatExperienceYears(driver.experienceYears) ?? '',
     driver.online ? 'On' : '',
     driver.haltingAvailable ? 'Halt' : '',
-  ].filter(Boolean);
+  ];
+  if (driver.distanceKm != null && driver.distanceKm > 0) {
+    const km =
+      driver.distanceKm < 1 ? 'under 1 km' : `${driver.distanceKm % 1 === 0 ? driver.distanceKm : driver.distanceKm.toFixed(1)} km`;
+    if (driver.homeTownId && driver.homeTownId !== serviceTownId && driver.homeTownDisplayName) {
+      const short = driver.homeTownDisplayName.split(',')[0]?.trim() || driver.homeTownDisplayName;
+      parts.push(`${short} · ${km}`);
+    } else {
+      parts.push(km);
+    }
+  }
+  return parts.filter(Boolean);
 }
 
 function DriverMobileList({
@@ -1536,6 +1547,7 @@ function DriverMobileList({
   tripStartIso,
   returnEndIso,
   fareEstimateOpts,
+  serviceTownId,
 }: {
   drivers: DriverCard[];
   selected: Set<string>;
@@ -1543,6 +1555,7 @@ function DriverMobileList({
   tripStartIso: string;
   returnEndIso: string;
   fareEstimateOpts: DriverHireFareEstimateOpts;
+  serviceTownId: string;
 }) {
   const showEst = Boolean(tripStartIso && returnEndIso);
   return (
@@ -1550,7 +1563,7 @@ function DriverMobileList({
       {drivers.map((driver) => {
         const on = selected.has(driver.userId);
         const slots = driverRateSlots(driver);
-        const meta = driverMetaParts(driver).join(' · ');
+        const meta = driverMetaParts(driver, serviceTownId).join(' · ');
         const est =
           showEst && tripStartIso && returnEndIso
             ? estimateDriverHireFare(driver, tripStartIso, returnEndIso, fareEstimateOpts)
@@ -1604,6 +1617,7 @@ function DriverTable({
   tripStartIso,
   returnEndIso,
   fareEstimateOpts,
+  serviceTownId,
 }: {
   drivers: DriverCard[];
   selected: Set<string>;
@@ -1611,6 +1625,7 @@ function DriverTable({
   tripStartIso: string;
   returnEndIso: string;
   fareEstimateOpts: DriverHireFareEstimateOpts;
+  serviceTownId: string;
 }) {
   const showEst = Boolean(tripStartIso && returnEndIso);
   const onRowKey = (userId: string) => (e: KeyboardEvent<HTMLTableRowElement>) => {
@@ -1629,6 +1644,7 @@ function DriverTable({
         tripStartIso={tripStartIso}
         returnEndIso={returnEndIso}
         fareEstimateOpts={fareEstimateOpts}
+        serviceTownId={serviceTownId}
       />
       <div className="hlm-dh-table-wrap hlm-dh-table-wrap--wide">
         <table className="hlm-dh-table">
@@ -1688,7 +1704,7 @@ function DriverTable({
                   <td className="hlm-dh-td-driver">
                     <span className="hlm-dh-driver-name">{driver.displayName}</span>
                     <p className="hlm-dh-driver-meta">
-                      <span className="hlm-dh-rating">{driverMetaParts(driver).join(' · ')}</span>
+                      <span className="hlm-dh-rating">{driverMetaParts(driver, serviceTownId).join(' · ')}</span>
                     </p>
                   </td>
                   {slots.map((row) => (
@@ -1729,7 +1745,15 @@ type DhSection = 'book' | 'today' | 'upcoming';
 export function HireDriverPage() {
   const { session } = useAuth();
   const navigate = useNavigate();
-  const { townId, hasTown, driverHireEnabled, driverHireBookingFee, driverHireReady } = useTown();
+  const {
+    townId,
+    hasTown,
+    driverHireEnabled,
+    driverHireBookingFee,
+    driverHireSearchRingKm,
+    driverHireSearchMaxRadiusKm,
+    driverHireReady,
+  } = useTown();
 
   const [section, setSection] = useState<DhSection>('book');
   const [myOrders, setMyOrders] = useState<DriverHireOrder[]>([]);
@@ -1746,6 +1770,10 @@ export function HireDriverPage() {
   const [drivers, setDrivers] = useState<DriverCard[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loadingDrivers, setLoadingDrivers] = useState(false);
+  const [searchRadiusKm, setSearchRadiusKm] = useState(5);
+  const [canExpandSearch, setCanExpandSearch] = useState(false);
+  const [searchAnchor, setSearchAnchor] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needHalting, setNeedHalting] = useState<'no' | 'yes'>('no');
@@ -1791,6 +1819,25 @@ export function HireDriverPage() {
   );
 
   const canSearchDrivers = Boolean(tripStartIso);
+
+  useEffect(() => {
+    if (!driverHireReady) return;
+    const ring = driverHireSearchRingKm > 0 ? driverHireSearchRingKm : 5;
+    setSearchRadiusKm(ring);
+  }, [townId, driverHireReady, driverHireSearchRingKm]);
+
+  useEffect(() => {
+    if (!hasTown || searchAnchor || !navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setSearchAnchor({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
+      },
+      () => setLocating(false),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 120_000 },
+    );
+  }, [hasTown, searchAnchor]);
 
   const onTripDate = useCallback((next: string) => {
     if (next && next < minTripDate) return;
@@ -1859,10 +1906,18 @@ export function HireDriverPage() {
     setLoadingDrivers(true);
     setError(null);
     try {
-      const list = await fetchAvailableDrivers(session.accessToken, townId, tripStartIso, {
+      const result = await fetchAvailableDrivers(session.accessToken, townId, tripStartIso, {
         haltingRequired: needHalting === 'yes',
+        latitude: searchAnchor?.lat,
+        longitude: searchAnchor?.lng,
+        searchRadiusKm,
       });
-      setDrivers(list);
+      setDrivers(result.drivers);
+      setCanExpandSearch(result.canExpandSearch);
+      setSearchRadiusKm(result.searchRadiusKm);
+      if (result.anchorLatitude != null && result.anchorLongitude != null && !searchAnchor) {
+        setSearchAnchor({ lat: result.anchorLatitude, lng: result.anchorLongitude });
+      }
       setSelected(new Set());
     } catch (e) {
       setDrivers([]);
@@ -1870,7 +1925,14 @@ export function HireDriverPage() {
     } finally {
       setLoadingDrivers(false);
     }
-  }, [session?.accessToken, townId, tripStartIso, needHalting]);
+  }, [
+    session?.accessToken,
+    townId,
+    tripStartIso,
+    needHalting,
+    searchAnchor,
+    searchRadiusKm,
+  ]);
 
   useEffect(() => {
     if (tripStartIso) {
@@ -1880,6 +1942,12 @@ export function HireDriverPage() {
     setDrivers([]);
     setSelected(new Set());
   }, [tripStartIso, loadDrivers, needHalting]);
+
+  const expandDriverSearch = () => {
+    const step = driverHireSearchRingKm > 0 ? driverHireSearchRingKm : 5;
+    const max = driverHireSearchMaxRadiusKm > 0 ? driverHireSearchMaxRadiusKm : 50;
+    setSearchRadiusKm((prev) => Math.min(max, prev + step));
+  };
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -1940,6 +2008,9 @@ export function HireDriverPage() {
         returnAt: tripType === 'ROUND_TRIP' && returnEndIso ? returnEndIso : undefined,
         driverUserIds: [...selected],
         paymentGateway: 'RAZORPAY',
+        searchRadiusKm,
+        searchLatitude: searchAnchor?.lat ?? null,
+        searchLongitude: searchAnchor?.lng ?? null,
       });
       placedId = placed.id;
       const checkout = placed.payment?.checkout;
@@ -2196,6 +2267,12 @@ export function HireDriverPage() {
                           : `${drivers.length} available${selected.size > 0 ? ` · ${selected.size} picked` : ''}`
                         : "Who's available?"}
                     </h2>
+                    {canSearchDrivers && !loadingDrivers ? (
+                      <p className="hlm-dh-map-kicker" style={{ color: 'var(--text-muted)', marginTop: 4 }}>
+                        Within {searchRadiusKm} km
+                        {locating ? ' · locating…' : searchAnchor ? ' · using your area' : ''}
+                      </p>
+                    ) : null}
                   </div>
                   {drivers.length > 1 ? (
                     <div className="hlm-dh-drivers-actions">
@@ -2224,17 +2301,45 @@ export function HireDriverPage() {
                     />
                   ) : drivers.length === 0 ? (
                     <div className="hlm-dh-empty">
-                      No drivers online for this slot. Try another time or invite more drivers after booking.
+                      No drivers online within {searchRadiusKm} km for this slot.
+                      {canExpandSearch ? (
+                        <>
+                          {' '}
+                          <button type="button" className="hlm-dh-text-btn" onClick={expandDriverSearch}>
+                            Search up to {Math.min(
+                              driverHireSearchMaxRadiusKm,
+                              searchRadiusKm + driverHireSearchRingKm,
+                            )}{' '}
+                            km
+                          </button>
+                        </>
+                      ) : (
+                        ' Try another time or invite more drivers after booking.'
+                      )}
                     </div>
                   ) : (
-                    <DriverTable
-                      drivers={drivers}
-                      selected={selected}
-                      onToggle={toggle}
-                      tripStartIso={tripStartIso}
-                      returnEndIso={returnEndIso}
-                      fareEstimateOpts={fareEstimateOpts}
-                    />
+                    <>
+                      <DriverTable
+                        drivers={drivers}
+                        selected={selected}
+                        onToggle={toggle}
+                        tripStartIso={tripStartIso}
+                        returnEndIso={returnEndIso}
+                        fareEstimateOpts={fareEstimateOpts}
+                        serviceTownId={townId}
+                      />
+                      {canExpandSearch ? (
+                        <button
+                          type="button"
+                          className="hlm-dh-text-btn"
+                          style={{ marginTop: '0.35rem' }}
+                          onClick={expandDriverSearch}
+                        >
+                          Include drivers up to{' '}
+                          {Math.min(driverHireSearchMaxRadiusKm, searchRadiusKm + driverHireSearchRingKm)} km
+                        </button>
+                      ) : null}
+                    </>
                   )}
                 </div>
 

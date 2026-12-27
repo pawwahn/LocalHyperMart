@@ -29,6 +29,8 @@ public class PlatformDriverHireSettingsService {
             BigDecimal yearly,
             BigDecimal perRide,
             boolean tripOtpSmsEnabled,
+            BigDecimal searchRingKm,
+            BigDecimal searchMaxRadiusKm,
             UUID actorId) {
         PlatformDriverHireSettings row = get();
         if (row == null) {
@@ -39,8 +41,17 @@ public class PlatformDriverHireSettingsService {
         row.setYearlySubscriptionAmount(yearly);
         row.setPerRidePlatformFee(perRide);
         row.setTripOtpSmsEnabled(tripOtpSmsEnabled);
+        row.setSearchRingKm(normalizeRadius(searchRingKm, new BigDecimal("5")));
+        row.setSearchMaxRadiusKm(normalizeRadius(searchMaxRadiusKm, new BigDecimal("50")));
         row.setUpdatedAt(Instant.now());
         row.setUpdatedBy(actorId);
         return repository.save(row);
+    }
+
+    private static BigDecimal normalizeRadius(BigDecimal value, BigDecimal fallback) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
+            return fallback;
+        }
+        return value.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

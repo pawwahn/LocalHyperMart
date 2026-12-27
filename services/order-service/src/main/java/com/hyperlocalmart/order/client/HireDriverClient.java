@@ -97,5 +97,8 @@ public class HireDriverClient {
             boolean haltingAvailable,
             String phone,
             String aadhaarLast4,
-            String drivingLicenseLast4) {}
+            String drivingLicenseLast4,
+            UUID homeTownId,
+            String homeTownDisplayName,
+            Double distanceKm) {}
 }

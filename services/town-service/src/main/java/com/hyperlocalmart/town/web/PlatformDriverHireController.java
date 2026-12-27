@@ -38,6 +38,8 @@ public class PlatformDriverHireController {
                         request.getYearlySubscriptionAmount(),
                         request.getPerRidePlatformFee(),
                         request.isTripOtpSmsEnabled(),
+                        request.getSearchRingKm(),
+                        request.getSearchMaxRadiusKm(),
                         actorId)));
     }
 
@@ -47,5 +49,9 @@ public class PlatformDriverHireController {
         private BigDecimal yearlySubscriptionAmount;
         private BigDecimal perRidePlatformFee;
         private boolean tripOtpSmsEnabled;
+        /** Default ring step (km). */
+        private BigDecimal searchRingKm;
+        /** Default max search distance (km). */
+        private BigDecimal searchMaxRadiusKm;
     }
 }

@@ -35,4 +35,11 @@ public class PlaceDriverHireOrderRequest {
     private List<UUID> driverUserIds;
 
     private String paymentGateway;
+
+    /** Cumulative search radius (km) used to validate invited drivers. */
+    private java.math.BigDecimal searchRadiusKm;
+
+    private Double searchLatitude;
+
+    private Double searchLongitude;
 }

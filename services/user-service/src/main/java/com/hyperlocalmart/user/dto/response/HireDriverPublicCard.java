@@ -24,4 +24,5 @@ public class HireDriverPublicCard {
     private String experienceNotes;
     private boolean online;
     private boolean haltingAvailable;
+    private UUID homeTownId;
 }

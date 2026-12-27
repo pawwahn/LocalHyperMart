@@ -14,6 +14,8 @@ export function DriverHirePlatformFeesPanel() {
   const [yearly, setYearly] = useState('2999');
   const [perRide, setPerRide] = useState('25');
   const [tripOtpSmsEnabled, setTripOtpSmsEnabled] = useState(false);
+  const [searchRingKm, setSearchRingKm] = useState('5');
+  const [searchMaxRadiusKm, setSearchMaxRadiusKm] = useState('50');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -29,6 +31,8 @@ export function DriverHirePlatformFeesPanel() {
         setYearly(String(s.yearlySubscriptionAmount ?? 2999));
         setPerRide(String(s.perRidePlatformFee ?? 25));
         setTripOtpSmsEnabled(s.tripOtpSmsEnabled === true);
+        setSearchRingKm(String(s.searchRingKm ?? 5));
+        setSearchMaxRadiusKm(String(s.searchMaxRadiusKm ?? 50));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'))
       .finally(() => setLoading(false));
@@ -45,6 +49,8 @@ export function DriverHirePlatformFeesPanel() {
         yearlySubscriptionAmount: Number(yearly),
         perRidePlatformFee: Number(perRide),
         tripOtpSmsEnabled,
+        searchRingKm: Number(searchRingKm),
+        searchMaxRadiusKm: Number(searchMaxRadiusKm),
       });
       setNotice('Saved — driver hire platform settings updated.');
     } catch (e) {
@@ -71,6 +77,21 @@ export function DriverHirePlatformFeesPanel() {
           Used when a town leaves driver subscription at ₹0. Set per-town amounts under Driver hire → Town setup.
         </p>
         <TextField label="Per completed ride — platform fee (₹)" value={perRide} onChange={(e) => setPerRide(e.target.value)} inputMode="decimal" />
+        <TextField
+          label="Driver search ring step (km)"
+          value={searchRingKm}
+          onChange={(e) => setSearchRingKm(e.target.value)}
+          inputMode="decimal"
+        />
+        <TextField
+          label="Max driver search radius (km)"
+          value={searchMaxRadiusKm}
+          onChange={(e) => setSearchMaxRadiusKm(e.target.value)}
+          inputMode="decimal"
+        />
+        <p style={panelStyles.muted}>
+          Buyers see drivers from nearby towns within these distances. Towns can override under Town setup.
+        </p>
         <label style={panelStyles.checkRow}>
           <input
             type="checkbox"

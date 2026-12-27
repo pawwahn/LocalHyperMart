@@ -83,8 +83,16 @@ export function HireDriverOrderPage() {
 
   const loadMoreDrivers = async () => {
     if (!session?.accessToken || !townId || !order?.tripStartAt) return;
-    const list = await fetchAvailableDrivers(session.accessToken, townId, order.tripStartAt);
-    setDrivers(list);
+    const ring = order.driverHireSearchRingKm ?? 5;
+    const max = order.driverHireSearchMaxRadiusKm ?? 50;
+    const current = order.searchRadiusKm ?? ring;
+    const widened = Math.min(max, current + ring);
+    const result = await fetchAvailableDrivers(session.accessToken, townId, order.tripStartAt, {
+      searchRadiusKm: widened,
+      latitude: order.searchLatitude ?? undefined,
+      longitude: order.searchLongitude ?? undefined,
+    });
+    setDrivers(result.drivers);
   };
 
   useEffect(() => {
@@ -95,7 +103,13 @@ export function HireDriverOrderPage() {
     if (!session?.accessToken || !orderId || picked.size === 0) return;
     setBusy(true);
     try {
-      const o = await inviteMoreDrivers(session.accessToken, orderId, [...picked]);
+      const ring = order?.driverHireSearchRingKm ?? 5;
+      const max = order?.driverHireSearchMaxRadiusKm ?? 50;
+      const current = order?.searchRadiusKm ?? ring;
+      const widened = Math.min(max, current + ring);
+      const o = await inviteMoreDrivers(session.accessToken, orderId, [...picked], {
+        searchRadiusKm: widened,
+      });
       setOrder(o);
       setInviteOpen(false);
       setPicked(new Set());

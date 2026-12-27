@@ -11,6 +11,7 @@ import {
   deriveBeautyPrepayFilter,
   getTownConfig,
   patchTownServiceFlags,
+  saveTownDriverHireSearchRadius,
   SCRATCH_SERVICE_KEYS,
   townConfigToUpdateInput,
   updateTownConfig,
@@ -224,6 +225,8 @@ export function TownSettingsDialog({
   const [driverHireEnabled, setDriverHireEnabled] = useState(false);
   const [driverHireBookingFee, setDriverHireBookingFee] = useState('0');
   const [driverHireDriverBookingFee, setDriverHireDriverBookingFee] = useState('0');
+  const [driverHireSearchRingKm, setDriverHireSearchRingKm] = useState('0');
+  const [driverHireSearchMaxRadiusKm, setDriverHireSearchMaxRadiusKm] = useState('0');
   const [buyerCancelOrderEnabled, setBuyerCancelOrderEnabled] = useState(true);
   const [buyerCancelItemsEnabled, setBuyerCancelItemsEnabled] = useState(true);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -263,6 +266,8 @@ export function TownSettingsDialog({
     setDriverHireEnabled(cfg.driverHireEnabled === true);
     setDriverHireBookingFee(String(cfg.driverHireBookingFee ?? 0));
     setDriverHireDriverBookingFee(String(cfg.driverHireDriverBookingFee ?? 0));
+    setDriverHireSearchRingKm(String(cfg.driverHireSearchRingKm ?? 0));
+    setDriverHireSearchMaxRadiusKm(String(cfg.driverHireSearchMaxRadiusKm ?? 0));
   }
 
   useEffect(() => {
@@ -401,6 +406,9 @@ export function TownSettingsDialog({
             driverHireBookingFee: fee,
             driverHireDriverBookingFee: driverFee,
           });
+          const ringKm = Math.max(0, Math.round(Number(driverHireSearchRingKm) * 100) / 100);
+          const maxKm = Math.max(0, Math.round(Number(driverHireSearchMaxRadiusKm) * 100) / 100);
+          await saveTownDriverHireSearchRadius(token, town.id, { ringKm, maxRadiusKm: maxKm });
         }
         applyServiceFlags(saved);
         setSavedNotice('Saved and logged.');
@@ -1104,6 +1112,34 @@ export function TownSettingsDialog({
                       step="1"
                       value={driverHireDriverBookingFee}
                       onChange={(e) => setDriverHireDriverBookingFee(e.target.value)}
+                      style={styles.hireFeeInput}
+                    />
+                  </label>
+                </div>
+              ) : null}
+              {driverHireEnabled ? (
+                <div style={styles.hireFeeRow}>
+                  <label style={styles.hireFeeField}>
+                    <strong>Search ring (km)</strong>
+                    <span style={styles.toggleHint}>0 = platform default</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={driverHireSearchRingKm}
+                      onChange={(e) => setDriverHireSearchRingKm(e.target.value)}
+                      style={styles.hireFeeInput}
+                    />
+                  </label>
+                  <label style={styles.hireFeeField}>
+                    <strong>Max search radius (km)</strong>
+                    <span style={styles.toggleHint}>0 = platform default</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={driverHireSearchMaxRadiusKm}
+                      onChange={(e) => setDriverHireSearchMaxRadiusKm(e.target.value)}
                       style={styles.hireFeeInput}
                     />
                   </label>

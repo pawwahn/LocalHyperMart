@@ -95,4 +95,13 @@ public class DriverHireOrder extends BaseAuditEntity {
 
     @Column(name = "completed_at")
     private Instant completedAt;
+
+    @Column(name = "search_latitude", precision = 9, scale = 6)
+    private BigDecimal searchLatitude;
+
+    @Column(name = "search_longitude", precision = 9, scale = 6)
+    private BigDecimal searchLongitude;
+
+    @Column(name = "search_radius_km", precision = 6, scale = 2)
+    private BigDecimal searchRadiusKm;
 }

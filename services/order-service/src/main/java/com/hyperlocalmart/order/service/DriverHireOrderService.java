@@ -9,6 +9,8 @@ import com.hyperlocalmart.order.client.PaymentClient;
 import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.driverhire.DriverHireInviteStatus;
 import com.hyperlocalmart.order.driverhire.DriverHireOrderStatus;
+import com.hyperlocalmart.order.driverhire.DriverHireSearchContext;
+import com.hyperlocalmart.order.dto.driverhire.DriverHireAvailableDriversResponse;
 import com.hyperlocalmart.order.driverhire.DriverHireFareEstimator;
 import com.hyperlocalmart.order.driverhire.DriverHireOtpPurpose;
 import com.hyperlocalmart.order.driverhire.DriverHireOtpService;
@@ -53,18 +55,18 @@ public class DriverHireOrderService {
     private final PaymentClient paymentClient;
     private final NotificationClient notificationClient;
     private final DriverHireOtpService otpService;
+    private final DriverHireDriverSearchService driverSearchService;
 
     @Transactional(readOnly = true)
-    public List<HireDriverCard> availableDrivers(UUID townId, Instant tripStartAt, Boolean haltingRequired) {
-        if (!townClient.isDriverHireEnabled(townId)) {
-            return List.of();
-        }
-        LocalDate day = LocalDate.ofInstant(tripStartAt, IST);
-        List<HireDriverCard> drivers = hireDriverClient.bookable(townId, day);
-        if (!Boolean.TRUE.equals(haltingRequired)) {
-            return drivers;
-        }
-        return drivers.stream().filter(HireDriverCard::haltingAvailable).toList();
+    public DriverHireAvailableDriversResponse availableDrivers(
+            UUID townId,
+            Instant tripStartAt,
+            Boolean haltingRequired,
+            Double latitude,
+            Double longitude,
+            BigDecimal searchRadiusKm) {
+        return driverSearchService.findAvailable(
+                townId, tripStartAt, haltingRequired, latitude, longitude, searchRadiusKm);
     }
 
     @Transactional
@@ -76,7 +78,12 @@ public class DriverHireOrderService {
         if (fee.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Town booking fee is not configured");
         }
-        validateDrivers(request.getTownId(), request.getTripStartAt(), request.getDriverUserIds());
+        DriverHireSearchContext searchCtx = driverSearchService.resolveContextForBooking(
+                request.getTownId(),
+                request.getSearchLatitude(),
+                request.getSearchLongitude(),
+                request.getSearchRadiusKm());
+        validateDrivers(request.getTownId(), request.getTripStartAt(), request.getDriverUserIds(), searchCtx);
 
         DriverHireTripType tripType =
                 request.getTripType() == null ? DriverHireTripType.ROUND_TRIP : request.getTripType();
@@ -100,7 +107,12 @@ public class DriverHireOrderService {
                 .tripEndAt(request.getTripEndAt())
                 .returnAt(returnAt)
                 .placedAt(Instant.now())
+                .searchRadiusKm(searchCtx.searchRadiusKm())
                 .build();
+        if (driverSearchService.hasGeoAnchor(searchCtx)) {
+            order.setSearchLatitude(BigDecimal.valueOf(searchCtx.anchorLatitude()).setScale(6, RoundingMode.HALF_UP));
+            order.setSearchLongitude(BigDecimal.valueOf(searchCtx.anchorLongitude()).setScale(6, RoundingMode.HALF_UP));
+        }
         order.setCreatedBy(buyerId);
         order.setUpdatedBy(buyerId);
         orderRepository.save(order);
@@ -212,7 +224,10 @@ public class DriverHireOrderService {
         if (order.getAcceptanceDeadlineAt() != null && order.getAcceptanceDeadlineAt().isAfter(now)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Wait for the current round to finish");
         }
-        validateDrivers(order.getTownId(), order.getTripStartAt(), request.getDriverUserIds());
+        DriverHireSearchContext searchCtx = searchContextForOrder(order, request.getSearchRadiusKm());
+        validateDrivers(order.getTownId(), order.getTripStartAt(), request.getDriverUserIds(), searchCtx);
+        order.setSearchRadiusKm(searchCtx.searchRadiusKm());
+        orderRepository.save(order);
         int nextRound = order.getAcceptanceRound() + 1;
         createInvites(order.getId(), nextRound, request.getDriverUserIds());
         order.setAcceptanceRound(nextRound);
@@ -466,15 +481,23 @@ public class DriverHireOrderService {
                 .orElse(1);
     }
 
-    private void validateDrivers(UUID townId, Instant tripStart, List<UUID> driverUserIds) {
-        Set<UUID> allowed = availableDrivers(townId, tripStart, null).stream()
-                .map(HireDriverCard::userId)
-                .collect(Collectors.toSet());
+    private void validateDrivers(
+            UUID townId, Instant tripStart, List<UUID> driverUserIds, DriverHireSearchContext searchCtx) {
+        Set<UUID> allowed = driverSearchService.allowedDriverIds(townId, tripStart, searchCtx);
         for (UUID id : driverUserIds) {
             if (!allowed.contains(id)) {
                 throw new BusinessException(ErrorCode.VALIDATION_ERROR, "One or more drivers are not available");
             }
         }
+    }
+
+    private DriverHireSearchContext searchContextForOrder(DriverHireOrder order, BigDecimal requestedRadiusKm) {
+        Double lat = order.getSearchLatitude() != null ? order.getSearchLatitude().doubleValue() : null;
+        Double lng = order.getSearchLongitude() != null ? order.getSearchLongitude().doubleValue() : null;
+        BigDecimal radius = requestedRadiusKm != null && requestedRadiusKm.compareTo(BigDecimal.ZERO) > 0
+                ? requestedRadiusKm
+                : order.getSearchRadiusKm();
+        return driverSearchService.resolveContextForBooking(order.getTownId(), lat, lng, radius);
     }
 
     private void createInvites(UUID orderId, int roundNo, List<UUID> driverUserIds) {
@@ -552,6 +575,10 @@ public class DriverHireOrderService {
         String routeDisplay = DriverHireRouteUtil.formatRoute(order.getPickupText(), order.getDropText(), tripType);
         BigDecimal estimatedFare = assigned != null ? DriverHireFareEstimator.estimate(assigned, order) : null;
 
+        var searchConfig = townClient.driverHireSearchRadius(order.getTownId());
+        Double searchLat = order.getSearchLatitude() != null ? order.getSearchLatitude().doubleValue() : null;
+        Double searchLng = order.getSearchLongitude() != null ? order.getSearchLongitude().doubleValue() : null;
+
         DriverHireOrderResponse.DriverHireOrderResponseBuilder builder = DriverHireOrderResponse.builder()
                 .id(order.getId())
                 .orderNumber(order.getOrderNumber())
@@ -581,7 +608,12 @@ public class DriverHireOrderService {
                 .tripStartedAt(order.getTripStartedAt())
                 .completedAt(order.getCompletedAt())
                 .estimatedFareAmount(estimatedFare)
-                .invitedDriverUserIds(invited);
+                .invitedDriverUserIds(invited)
+                .searchRadiusKm(order.getSearchRadiusKm())
+                .searchLatitude(searchLat)
+                .searchLongitude(searchLng)
+                .driverHireSearchRingKm(searchConfig.ringKm())
+                .driverHireSearchMaxRadiusKm(searchConfig.maxRadiusKm());
 
         if (order.getStatus() == DriverHireOrderStatus.TRIP_IN_PROGRESS
                 || order.getStatus() == DriverHireOrderStatus.COMPLETED) {

@@ -309,6 +309,8 @@ export type TownConfigVm = {
   driverHireDriverBookingFee: number;
   driverHireMonthlySubscriptionAmount: number;
   driverHireYearlySubscriptionAmount: number;
+  driverHireSearchRingKm: number;
+  driverHireSearchMaxRadiusKm: number;
   groceryEnabled: boolean;
   diagnosticsPlatformFeeFlat: number;
   diagnosticsCodEnabled: boolean;
@@ -448,6 +450,8 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     driverHireDriverBookingFee: Math.max(0, asNum(data?.driverHireDriverBookingFee, 0)),
     driverHireMonthlySubscriptionAmount: Math.max(0, asNum(data?.driverHireMonthlySubscriptionAmount, 0)),
     driverHireYearlySubscriptionAmount: Math.max(0, asNum(data?.driverHireYearlySubscriptionAmount, 0)),
+    driverHireSearchRingKm: Math.max(0, asNum(data?.driverHireSearchRingKm, 5)),
+    driverHireSearchMaxRadiusKm: Math.max(0, asNum(data?.driverHireSearchMaxRadiusKm, 50)),
     groceryEnabled: data?.groceryEnabled !== false,
     diagnosticsPlatformFeeFlat: Math.max(0, asNum(data?.diagnosticsPlatformFeeFlat, 0)),
     diagnosticsCodEnabled: data?.diagnosticsCodEnabled !== false,
@@ -640,6 +644,22 @@ export async function saveTownDriverHireBookingFee(
     body: {
       driverHireBookingFee: Math.max(0, fees.buyer),
       driverHireDriverBookingFee: Math.max(0, fees.driver),
+    },
+  });
+  return parseTownConfigVm(data);
+}
+
+export async function saveTownDriverHireSearchRadius(
+  token: string,
+  townId: string,
+  radii: { ringKm: number; maxRadiusKm: number },
+): Promise<TownConfigVm> {
+  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config/driver-hire`, {
+    method: 'PATCH',
+    token,
+    body: {
+      driverHireSearchRingKm: Math.max(0, radii.ringKm),
+      driverHireSearchMaxRadiusKm: Math.max(0, radii.maxRadiusKm),
     },
   });
   return parseTownConfigVm(data);
