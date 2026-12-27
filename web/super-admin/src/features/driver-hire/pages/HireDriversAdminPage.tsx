@@ -677,18 +677,7 @@ export function HireDriversAdminPage() {
         </>
       ) : null}
 
-      {tab === 'platform' ? (
-        <section style={styles.card}>
-          <div style={styles.cardHead}>
-            <span style={styles.stepNum}>1</span>
-            <div>
-              <h3 style={styles.cardTitle}>Platform fees</h3>
-              <p style={styles.cardSub}>Default driver subscription (when town is ₹0) and per-ride platform cut.</p>
-            </div>
-          </div>
-          <DriverHirePlatformFeesPanel />
-        </section>
-      ) : null}
+      {tab === 'platform' ? <DriverHirePlatformFeesPanel embedded /> : null}
     </PortalShell>
   );
 }
