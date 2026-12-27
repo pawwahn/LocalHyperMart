@@ -831,4 +831,24 @@ public class TownClient {
             BigDecimal latitude,
             BigDecimal longitude,
             boolean driverHireEnabled) {}
+
+    public boolean isHubTechnicianRosterEnabled(UUID townId) {
+        if (townId == null) {
+            return false;
+        }
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/operational-config", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return false;
+            }
+            Object raw = response.getData().get("hubTechnicianRosterEnabled");
+            return Boolean.TRUE.equals(raw) || "true".equalsIgnoreCase(String.valueOf(raw));
+        } catch (Exception ex) {
+            return false;
+        }
+    }
 }

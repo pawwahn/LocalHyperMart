@@ -127,6 +127,8 @@ public class UpdateTownConfigRequest {
 
     private Boolean homeServicesFemaleHelperEnabled;
 
+    private Boolean hubTechnicianRosterEnabled;
+
     /** InstaAssist booker commission % for this town (null = inherit app). */
     @DecimalMin("0.0")
     private BigDecimal instaAssistBuyerCommissionPercent;

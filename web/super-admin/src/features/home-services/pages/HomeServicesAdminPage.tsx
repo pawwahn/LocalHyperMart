@@ -4,6 +4,7 @@ import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner, Button } from '@/shared/ui';
 import { TechnicianAdminPanel } from '../components/TechnicianAdminPanel';
+import { TechnicianRosterPanel } from '../components/TechnicianRosterPanel';
 import { CatalogAdminPanel } from '../components/CatalogAdminPanel';
 import { HomeServicesHistoryPanel } from '../components/HomeServicesHistoryPanel';
 import {
@@ -12,7 +13,7 @@ import {
 } from '../api/homeServicesApi';
 import './HomeServicesAdminPage.css';
 
-type Tab = 'settings' | 'catalog' | 'technicians' | 'history';
+type Tab = 'settings' | 'catalog' | 'technicians' | 'roster' | 'history';
 
 const TOGGLES = [
   { key: 'master', title: 'Master enabled', hint: 'Towns can still turn services off' },
@@ -30,7 +31,9 @@ export function HomeServicesAdminPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const tab: Tab =
-    tabParam === 'technicians' || tabParam === 'catalog' || tabParam === 'history' ? tabParam : 'settings';
+    tabParam === 'technicians' || tabParam === 'catalog' || tabParam === 'roster' || tabParam === 'history'
+      ? tabParam
+      : 'settings';
   const catalogTownId = searchParams.get('townId') ?? '';
   const historyStarter = searchParams.get('scope') === 'starter';
   const setCatalogTownId = useCallback(
@@ -148,6 +151,8 @@ export function HomeServicesAdminPage() {
       subtitle={
         tab === 'technicians'
           ? 'Self-register queue — approve or reject. Hub can act when the settings toggle is on'
+          : tab === 'roster'
+            ? 'Town workforce — mobile, desk status, and completed jobs for technicians and InstaAssist helpers'
           : tab === 'catalog'
             ? 'Starter prices add services. Each town then sets its own rates'
             : tab === 'history'
@@ -186,7 +191,20 @@ export function HomeServicesAdminPage() {
           aria-selected={tab === 'technicians'}
           onClick={() => setSearchParams({ tab: 'technicians' }, { replace: true })}
         >
-          Technicians
+          Approvals
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="hs-admin-tab"
+          aria-selected={tab === 'roster'}
+          onClick={() => {
+            const next: Record<string, string> = { tab: 'roster' };
+            if (catalogTownId) next.townId = catalogTownId;
+            setSearchParams(next, { replace: true });
+          }}
+        >
+          Workforce
         </button>
         <button
           type="button"
@@ -208,6 +226,9 @@ export function HomeServicesAdminPage() {
         </button>
       </div>
       {tab === 'technicians' ? <TechnicianAdminPanel token={token} /> : null}
+      {tab === 'roster' ? (
+        <TechnicianRosterPanel token={token} initialTownId={catalogTownId || undefined} />
+      ) : null}
       {tab === 'catalog' ? (
         <CatalogAdminPanel token={token} townId={catalogTownId} onTownIdChange={setCatalogTownId} />
       ) : null}

@@ -42,6 +42,8 @@ public class PatchTownFeatureFlagsRequest {
 
     private Boolean homeServicesFemaleHelperEnabled;
 
+    private Boolean hubTechnicianRosterEnabled;
+
     private BigDecimal instaAssistBuyerCommissionPercent;
 
     private BigDecimal instaAssistLabourCommissionPercent;

@@ -325,6 +325,7 @@ export type TownConfigVm = {
   servicesFreeCancelBeforeTravel?: boolean | null;
   homeServicesHubWalkInEnabled?: boolean | null;
   homeServicesFemaleHelperEnabled?: boolean | null;
+  hubTechnicianRosterEnabled?: boolean | null;
   instaAssistBuyerCommissionPercent?: number | null;
   instaAssistLabourCommissionPercent?: number | null;
 };
@@ -374,6 +375,7 @@ export type UpdateTownConfigInput = {
   servicesFreeCancelBeforeTravel?: boolean | null;
   homeServicesHubWalkInEnabled?: boolean | null;
   homeServicesFemaleHelperEnabled?: boolean | null;
+  hubTechnicianRosterEnabled?: boolean | null;
   instaAssistBuyerCommissionPercent?: number | null;
   instaAssistLabourCommissionPercent?: number | null;
 };
@@ -468,6 +470,7 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     servicesFreeCancelBeforeTravel: parseNullableBool(data?.servicesFreeCancelBeforeTravel),
     homeServicesHubWalkInEnabled: parseNullableBool(data?.homeServicesHubWalkInEnabled),
     homeServicesFemaleHelperEnabled: parseNullableBool(data?.homeServicesFemaleHelperEnabled),
+    hubTechnicianRosterEnabled: parseNullableBool(data?.hubTechnicianRosterEnabled),
     instaAssistBuyerCommissionPercent: parseNullableMoney(data?.instaAssistBuyerCommissionPercent),
     instaAssistLabourCommissionPercent: parseNullableMoney(data?.instaAssistLabourCommissionPercent),
   };
@@ -563,6 +566,7 @@ export function townConfigToUpdateInput(cfg: TownConfigVm): UpdateTownConfigInpu
     servicesFreeCancelBeforeTravel: cfg.servicesFreeCancelBeforeTravel ?? null,
     homeServicesHubWalkInEnabled: cfg.homeServicesHubWalkInEnabled ?? null,
     homeServicesFemaleHelperEnabled: cfg.homeServicesFemaleHelperEnabled ?? null,
+    hubTechnicianRosterEnabled: cfg.hubTechnicianRosterEnabled ?? null,
     instaAssistBuyerCommissionPercent: cfg.instaAssistBuyerCommissionPercent ?? null,
     instaAssistLabourCommissionPercent: cfg.instaAssistLabourCommissionPercent ?? null,
   };

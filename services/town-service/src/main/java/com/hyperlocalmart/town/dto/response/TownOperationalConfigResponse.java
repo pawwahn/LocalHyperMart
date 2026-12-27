@@ -144,6 +144,9 @@ public class TownOperationalConfigResponse {
 
     private Boolean homeServicesFemaleHelperEnabled;
 
+    /** When true, hub admins in this town can open the home-services workforce roster (phone + metrics). */
+    private Boolean hubTechnicianRosterEnabled;
+
     /** Town override. Null = inherit app InstaAssist booker commission %. */
     private BigDecimal instaAssistBuyerCommissionPercent;
 

@@ -226,6 +226,38 @@ export async function listServiceTechnicians(token: string, townId?: string) {
   return apiRequest<ServiceTechnicianProfile[]>(`/api/v1/admin/service-technicians${q}`, { token });
 }
 
+export type HomeServiceWorkforceMetrics = {
+  from: string;
+  to: string;
+  summary: {
+    completedInRange: number;
+    instaAssistCompletedInRange: number;
+    applianceCompletedInRange: number;
+  };
+  rows: Array<{
+    technicianUserId: string;
+    completedInRange: number;
+    instaAssistCompletedInRange: number;
+    applianceCompletedInRange: number;
+    lifetimeCompleted: number;
+  }>;
+};
+
+export async function fetchHomeServiceWorkforceMetrics(
+  token: string,
+  query: { townId: string; from: string; to: string },
+) {
+  const q = new URLSearchParams({
+    townId: query.townId,
+    from: query.from,
+    to: query.to,
+  });
+  return apiRequest<HomeServiceWorkforceMetrics>(
+    `/api/v1/orders/admin/home-services/workforce-metrics?${q}`,
+    { token },
+  );
+}
+
 export async function createServiceTechnician(token: string, body: CreateServiceTechnicianInput) {
   return apiRequest<ServiceTechnicianProfile>('/api/v1/admin/service-technicians', {
     method: 'POST',

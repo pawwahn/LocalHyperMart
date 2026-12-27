@@ -78,4 +78,19 @@ public interface HomeServiceOrderRepository extends JpaRepository<HomeServiceOrd
             @Param("technicianUserId") UUID technicianUserId,
             @Param("start") Instant start,
             @Param("end") Instant end);
+
+    @Query("""
+            select o.technicianUserId, o.skillCode, count(o)
+            from HomeServiceOrder o
+            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+              and o.technicianUserId is not null
+              and (:townId is null or o.townId = :townId)
+              and coalesce(o.completedAt, o.placedAt) >= :from
+              and coalesce(o.completedAt, o.placedAt) < :to
+            group by o.technicianUserId, o.skillCode
+            """)
+    List<Object[]> countCompletedGroupedByTechnicianAndSkill(
+            @Param("townId") UUID townId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 }

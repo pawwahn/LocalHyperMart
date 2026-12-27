@@ -1,0 +1,122 @@
+.dh-fulfill {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.dh-fulfill-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.dh-fulfill-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: 0.35rem;
+}
+
+.dh-fulfill-kpis > div {
+  display: grid;
+  gap: 0.08rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.dh-fulfill-kpis strong {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.dh-fulfill-toolbar {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) 1fr auto;
+  gap: 0.35rem;
+  align-items: end;
+}
+
+.dh-fulfill-toolbar label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.dh-fulfill-toolbar select,
+.dh-fulfill-toolbar input {
+  min-height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+
+.dh-fulfill-toolbar .grow {
+  min-width: 0;
+}
+
+.dh-fulfill-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.dh-fulfill-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.dh-fulfill-table th,
+.dh-fulfill-table td {
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.dh-fulfill-table th {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.dh-fulfill-phone {
+  color: var(--accent-hover);
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.dh-fulfill-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.dh-fulfill-table .num.muted {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.dh-fulfill-table .pill {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+}
+
+.dh-fulfill-table .pill.on {
+  background: color-mix(in srgb, var(--success) 18%, var(--bg));
+  color: var(--success);
+}
+
+.dh-fulfill-table .pill.off {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+}

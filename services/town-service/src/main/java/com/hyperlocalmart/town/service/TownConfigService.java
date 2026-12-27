@@ -324,7 +324,8 @@ public class TownConfigService {
                 && request.getHomeServicesCodSurchargeAmount() == null
                 && request.getServicesFreeCancelBeforeTravel() == null
                 && request.getHomeServicesHubWalkInEnabled() == null
-                && request.getHomeServicesFemaleHelperEnabled() == null) {
+                && request.getHomeServicesFemaleHelperEnabled() == null
+                && request.getHubTechnicianRosterEnabled() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No feature flags to update");
         }
         ensureDefaultOperationalConfig(townId);
@@ -721,6 +722,7 @@ public class TownConfigService {
                 .servicesFreeCancelBeforeTravel(readNullableBoolean(value, "servicesFreeCancelBeforeTravel"))
                 .homeServicesHubWalkInEnabled(readNullableBoolean(value, "homeServicesHubWalkInEnabled"))
                 .homeServicesFemaleHelperEnabled(readNullableBoolean(value, "homeServicesFemaleHelperEnabled"))
+                .hubTechnicianRosterEnabled(readNullableBoolean(value, "hubTechnicianRosterEnabled"))
                 .instaAssistBuyerCommissionPercent(readNullablePercent(value, "instaAssistBuyerCommissionPercent"))
                 .instaAssistLabourCommissionPercent(readNullablePercent(value, "instaAssistLabourCommissionPercent"))
                 .beautyMinPrepayAmount(readBeautyMinPrepayAmount(value))
@@ -997,6 +999,7 @@ public class TownConfigService {
                 .instaAssistBuyerCommissionPercent(homeServices.instaAssistBuyerCommissionPercent())
                 .instaAssistLabourCommissionPercent(homeServices.instaAssistLabourCommissionPercent())
                 .hubTechnicianApprovalEnabled(homeServices.hubTechnicianApprovalEnabled())
+                .hubTechnicianRosterEnabled(resolveHubTechnicianRosterEnabled(cfg))
                 .inviteRingMinutes(homeServices.inviteRingMinutes())
                 .beautyMinPrepayAmount(cfg.getBeautyMinPrepayAmount())
                 .beautyParlourPaymentFee(cfg.getBeautyParlourPaymentFee())
@@ -1172,6 +1175,7 @@ public class TownConfigService {
         mapped.setServicesFreeCancelBeforeTravel(request.getServicesFreeCancelBeforeTravel());
         mapped.setHomeServicesHubWalkInEnabled(request.getHomeServicesHubWalkInEnabled());
         mapped.setHomeServicesFemaleHelperEnabled(request.getHomeServicesFemaleHelperEnabled());
+        mapped.setHubTechnicianRosterEnabled(request.getHubTechnicianRosterEnabled());
         mapped.setInstaAssistBuyerCommissionPercent(request.getInstaAssistBuyerCommissionPercent());
         mapped.setInstaAssistLabourCommissionPercent(request.getInstaAssistLabourCommissionPercent());
         return mapped;
@@ -1275,6 +1279,10 @@ public class TownConfigService {
                 ringMinutes);
     }
 
+    private static boolean resolveHubTechnicianRosterEnabled(TownOperationalConfigResponse cfg) {
+        return cfg.getHubTechnicianRosterEnabled() != null && cfg.getHubTechnicianRosterEnabled();
+    }
+
     private static Boolean readNullableBoolean(Map<String, Object> value, String key) {
         if (value == null || !value.containsKey(key)) {
             return null;
@@ -1335,6 +1343,9 @@ public class TownConfigService {
         }
         if (request.getHomeServicesFemaleHelperEnabled() != null) {
             value.put("homeServicesFemaleHelperEnabled", request.getHomeServicesFemaleHelperEnabled());
+        }
+        if (request.getHubTechnicianRosterEnabled() != null) {
+            value.put("hubTechnicianRosterEnabled", request.getHubTechnicianRosterEnabled());
         }
         if (request.getInstaAssistBuyerCommissionPercent() != null) {
             value.put(

@@ -63,6 +63,35 @@ export async function listDriverTownRequests(token: string, status?: string) {
   return apiRequest<HireDriverTownRequest[]>(`/api/v1/admin/hire-drivers/town-requests${q}`, { token });
 }
 
+export type DriverHireFulfillmentMetrics = {
+  from: string;
+  to: string;
+  summary: {
+    completedInRange: number;
+    driversWithTripsInRange: number;
+  };
+  rows: Array<{
+    driverUserId: string;
+    completedInRange: number;
+    lifetimeCompleted: number;
+  }>;
+};
+
+export async function fetchDriverHireFulfillmentMetrics(
+  token: string,
+  query: { townId: string; from: string; to: string },
+) {
+  const q = new URLSearchParams({
+    townId: query.townId,
+    from: query.from,
+    to: query.to,
+  });
+  return apiRequest<DriverHireFulfillmentMetrics>(
+    `/api/v1/orders/admin/driver-hire/fulfillment-metrics?${q}`,
+    { token },
+  );
+}
+
 export async function listHireDrivers(token: string, townId?: string, approvalStatus?: string) {
   const q = new URLSearchParams();
   if (townId) q.set('townId', townId);

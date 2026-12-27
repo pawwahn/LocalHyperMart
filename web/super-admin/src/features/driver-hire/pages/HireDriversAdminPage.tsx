@@ -22,10 +22,11 @@ import {
 } from '../api/hireDriversApi';
 import { openKycMedia } from '../lib/viewKycMedia';
 import { DriverHirePlatformFeesPanel } from './DriverHirePlatformPage';
+import { DriverFulfillmentPanel } from '../components/DriverFulfillmentPanel';
 
 type ApprovalFilter = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
 type DriverBrowseFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ONLINE' | 'UNPAID';
-type ServiceTab = 'setup' | 'drivers' | 'kyc' | 'town-requests' | 'platform';
+type ServiceTab = 'setup' | 'drivers' | 'fulfillment' | 'kyc' | 'town-requests' | 'platform';
 
 const DRIVER_BROWSE_FILTERS: { id: DriverBrowseFilter; label: string }[] = [
   { id: 'ALL', label: 'All' },
@@ -39,6 +40,7 @@ const DRIVER_BROWSE_FILTERS: { id: DriverBrowseFilter; label: string }[] = [
 const SERVICE_TABS: { id: ServiceTab; label: string }[] = [
   { id: 'setup', label: 'Town setup' },
   { id: 'drivers', label: 'Drivers' },
+  { id: 'fulfillment', label: 'Trip metrics' },
   { id: 'kyc', label: 'KYC queue' },
   { id: 'town-requests', label: 'New towns' },
   { id: 'platform', label: 'Platform fees' },
@@ -676,6 +678,8 @@ export function HireDriversAdminPage() {
           )}
         </>
       ) : null}
+
+      {tab === 'fulfillment' ? <DriverFulfillmentPanel token={token} /> : null}
 
       {tab === 'platform' ? <DriverHirePlatformFeesPanel embedded /> : null}
     </PortalShell>

@@ -1,0 +1,88 @@
+.hs-roster {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hs-roster-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.35rem;
+}
+
+.hs-roster-kpi {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.hs-roster-kpi strong {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.hs-roster-kpi.accent strong {
+  color: var(--accent-hover);
+}
+
+.hs-roster-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.35rem;
+  align-items: end;
+}
+
+.hs-roster-filters .grow {
+  grid-column: span 2;
+}
+
+@media (max-width: 720px) {
+  .hs-roster-filters .grow {
+    grid-column: span 1;
+  }
+}
+
+.hs-roster-table-card h2 {
+  margin: 0 0 0.35rem;
+}
+
+.hs-roster-table th,
+.hs-roster-table td {
+  font-size: 0.76rem;
+}
+
+.hs-roster-name {
+  font-weight: 800;
+}
+
+.hs-roster-phone {
+  font-weight: 750;
+  color: var(--accent-hover);
+  text-decoration: none;
+}
+
+.hs-roster-phone:hover {
+  text-decoration: underline;
+}
+
+.hs-roster-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  text-align: right;
+}
+
+.hs-roster-num.muted {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.hs-roster-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}

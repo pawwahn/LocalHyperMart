@@ -59,4 +59,19 @@ public interface DriverHireOrderRepository extends JpaRepository<DriverHireOrder
             @Param("orderId") UUID orderId,
             @Param("driverUserId") UUID driverUserId,
             @Param("markedAt") Instant markedAt);
+
+    @Query("""
+            select o.assignedDriverUserId, count(o)
+            from DriverHireOrder o
+            where o.status = com.hyperlocalmart.order.driverhire.DriverHireOrderStatus.COMPLETED
+              and o.assignedDriverUserId is not null
+              and (:townId is null or o.townId = :townId)
+              and coalesce(o.completedAt, o.placedAt) >= :from
+              and coalesce(o.completedAt, o.placedAt) < :to
+            group by o.assignedDriverUserId
+            """)
+    List<Object[]> countCompletedGroupedByDriver(
+            @Param("townId") UUID townId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 }

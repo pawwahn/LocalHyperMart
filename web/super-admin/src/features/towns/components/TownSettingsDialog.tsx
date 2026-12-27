@@ -221,6 +221,7 @@ export function TownSettingsDialog({
   const [beautyEnabled, setBeautyEnabled] = useState(false);
   const [diagnosticsEnabled, setDiagnosticsEnabled] = useState(false);
   const [homeServicesEnabled, setHomeServicesEnabled] = useState(false);
+  const [hubTechnicianRosterEnabled, setHubTechnicianRosterEnabled] = useState(false);
   const [foodDeliveryEnabled, setFoodDeliveryEnabled] = useState(false);
   const [driverHireEnabled, setDriverHireEnabled] = useState(false);
   const [driverHireBookingFee, setDriverHireBookingFee] = useState('0');
@@ -262,6 +263,7 @@ export function TownSettingsDialog({
     setBeautyEnabled(cfg.beautyEnabled === true);
     setDiagnosticsEnabled(cfg.diagnosticsEnabled === true);
     setHomeServicesEnabled(cfg.homeServicesEnabled === true);
+    setHubTechnicianRosterEnabled(cfg.hubTechnicianRosterEnabled === true);
     setFoodDeliveryEnabled(cfg.foodDeliveryEnabled === true);
     setDriverHireEnabled(cfg.driverHireEnabled === true);
     setDriverHireBookingFee(String(cfg.driverHireBookingFee ?? 0));
@@ -392,6 +394,10 @@ export function TownSettingsDialog({
           foodDeliveryEnabled,
           homeServicesEnabled,
           driverHireEnabled,
+        });
+        await updateTownConfig(token, town.id, {
+          ...townConfigToUpdateInput(saved),
+          hubTechnicianRosterEnabled,
         });
         if (driverHireEnabled) {
           const fee = Math.round(Number(driverHireBookingFee) * 100) / 100;
@@ -1039,6 +1045,10 @@ export function TownSettingsDialog({
                   <Link to={`/home-services?tab=catalog&townId=${encodeURIComponent(town.id)}`} style={styles.inlineLink}>
                     town rates
                   </Link>
+                  {' · '}
+                  <Link to={`/home-services?tab=roster&townId=${encodeURIComponent(town.id)}`} style={styles.inlineLink}>
+                    workforce roster
+                  </Link>
                 </span>
               </span>
               <button
@@ -1049,6 +1059,25 @@ export function TownSettingsDialog({
                 onClick={() => setHomeServicesEnabled((v) => !v)}
               >
                 <span style={homeServicesEnabled ? styles.knobOn : styles.knobOff} />
+              </button>
+            </div>
+            <div style={styles.toggleRow}>
+              <span>
+                <strong style={styles.toggleTitle}>Hub can view home workforce roster</strong>
+                <span style={styles.toggleHint}>
+                  Town hub admin sees technician and InstaAssist helper mobile numbers, desk status, and completed job
+                  counts (save under Services)
+                </span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hubTechnicianRosterEnabled}
+                style={hubTechnicianRosterEnabled ? styles.switchOn : styles.switchOff}
+                onClick={() => setHubTechnicianRosterEnabled((v) => !v)}
+                disabled={!homeServicesEnabled}
+              >
+                <span style={hubTechnicianRosterEnabled ? styles.knobOn : styles.knobOff} />
               </button>
             </div>
             <div style={styles.toggleRow}>

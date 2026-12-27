@@ -144,6 +144,9 @@ public class TownShopSettingsResponse {
     private boolean hubTechnicianApprovalEnabled = false;
 
     @Builder.Default
+    private boolean hubTechnicianRosterEnabled = false;
+
+    @Builder.Default
     private int inviteRingMinutes = 2;
 
     @Builder.Default

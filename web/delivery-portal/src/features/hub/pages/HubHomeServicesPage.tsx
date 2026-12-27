@@ -16,8 +16,9 @@ import {
   type HomeServiceJob,
   type TechnicianProfile,
 } from '@/features/home-services/api/technicianApi';
+import { HubWorkforceRoster } from '@/features/home-services/components/HubWorkforceRoster';
 
-type Tab = 'apps' | 'jobs';
+type Tab = 'apps' | 'jobs' | 'roster';
 
 function formatAadhaar(raw?: string | null) {
   const digits = (raw || '').replace(/\D/g, '');
@@ -34,6 +35,8 @@ export function HubHomeServicesPage() {
   const [tab, setTab] = useState<Tab>('apps');
   const [hubName, setHubName] = useState('');
   const [hubCanApprove, setHubCanApprove] = useState(false);
+  const [hubRosterEnabled, setHubRosterEnabled] = useState(false);
+  const [hubTownId, setHubTownId] = useState('');
   const [rows, setRows] = useState<TechnicianProfile[]>([]);
   const [jobs, setJobs] = useState<HomeServiceJob[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -52,16 +55,18 @@ export function HubHomeServicesPage() {
     try {
       const me = await fetchMyHub(token);
       setHubName(me.hubName);
+      setHubTownId(me.townId);
       const [techs, searching, shop] = await Promise.all([
         listTownTechnicians(token, me.townId),
         fetchHubSearchingJobs(token, me.townId).catch(() => [] as HomeServiceJob[]),
-        apiRequest<{ hubTechnicianApprovalEnabled?: boolean }>(
+        apiRequest<{ hubTechnicianApprovalEnabled?: boolean; hubTechnicianRosterEnabled?: boolean }>(
           `/api/v1/towns/${me.townId}/shop-settings`,
-        ).catch(() => ({ hubTechnicianApprovalEnabled: false })),
+        ).catch(() => ({ hubTechnicianApprovalEnabled: false, hubTechnicianRosterEnabled: false })),
       ]);
       setRows(techs);
       setJobs(searching);
       setHubCanApprove(shop.hubTechnicianApprovalEnabled === true);
+      setHubRosterEnabled(shop.hubTechnicianRosterEnabled === true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load home services');
     }
@@ -142,14 +147,29 @@ export function HubHomeServicesPage() {
         <span>{hubCanApprove ? 'You can approve applications' : 'App admin reviews applications'}</span>
       </div>
 
-      <div style={styles.tabs} role="tablist">
+      <div
+        style={{
+          ...styles.tabs,
+          gridTemplateColumns: hubRosterEnabled ? '1fr 1fr 1fr' : '1fr 1fr',
+        }}
+        role="tablist"
+      >
         <button type="button" style={tab === 'apps' ? styles.tabOn : styles.tab} onClick={() => setTab('apps')}>
           Applications
         </button>
+        {hubRosterEnabled ? (
+          <button type="button" style={tab === 'roster' ? styles.tabOn : styles.tab} onClick={() => setTab('roster')}>
+            Workforce
+          </button>
+        ) : null}
         <button type="button" style={tab === 'jobs' ? styles.tabOn : styles.tab} onClick={() => setTab('jobs')}>
           Open jobs
         </button>
       </div>
+
+      {tab === 'roster' && hubRosterEnabled && hubTownId ? (
+        <HubWorkforceRoster token={token} townId={hubTownId} />
+      ) : null}
 
       {tab === 'apps' ? (
         <>
