@@ -1,43 +1,31 @@
 .hs-roster {
   display: grid;
-  gap: 0.45rem;
-}
-
-.hs-roster-kpis {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.35rem;
 }
 
-@media (max-width: 900px) {
-  .hs-roster-kpis {
-    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-  }
-}
-
-.hs-roster-kpi {
+.hs-roster-toolbar {
   display: grid;
-  gap: 0.08rem;
-  padding: 0.35rem 0.45rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: linear-gradient(180deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--bg-elevated) 92%, var(--bg)) 100%);
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  gap: 0.3rem;
+}
+
+.hs-roster-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.hs-roster-dates-label {
+  font-size: 0.68rem;
+  font-weight: 800;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
-.hs-roster-kpi strong {
-  font-size: 0.95rem;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--text);
-}
-
-.hs-roster-kpi.accent strong {
-  color: var(--accent-hover);
+.hs-roster-dates > div:last-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .hs-roster-filters {
@@ -55,11 +43,6 @@
   .hs-roster-filters .grow {
     grid-column: span 1;
   }
-}
-
-.hs-roster-table-card h2 {
-  margin: 0 0 0.35rem;
-  font-size: 0.92rem;
 }
 
 .hs-roster-table {

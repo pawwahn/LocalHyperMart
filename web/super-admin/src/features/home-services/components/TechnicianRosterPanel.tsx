@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Banner, Button } from '@/shared/ui';
 import { TechnicianProfileEditDialog } from './TechnicianProfileEditDialog';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
-  DEFAULT_REPORT_DATE_PRESET,
   applyReportDatePreset,
   rangeForReportPreset,
   type ReportDatePreset,
@@ -30,6 +28,16 @@ type Props = {
 type KindFilter = 'ALL' | 'INSTA_ASSIST' | 'APPLIANCE';
 type DeskFilter = 'ALL' | 'ACCEPTING' | 'UNAVAILABLE';
 type AccountFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED';
+
+const ROSTER_DATE_PRESET = 'days30' as const satisfies ReportDatePreset;
+
+const ROSTER_DATE_OPTIONS: { id: ReportDatePreset; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: '7d' },
+  { id: 'days30', label: '30d' },
+  { id: 'month', label: 'Month' },
+  { id: 'custom', label: 'Custom' },
+];
 
 const SKILL_LABEL: Record<string, string> = Object.fromEntries(
   HOME_SERVICE_SKILLS.map((s) => [s.code, s.label]),
@@ -88,8 +96,8 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
   const [townId, setTownId] = useState(hubTownId ?? '');
   const [rows, setRows] = useState<ServiceTechnicianProfile[]>([]);
   const [metrics, setMetrics] = useState<HomeServiceWorkforceMetrics | null>(null);
-  const initialRange = rangeForReportPreset(DEFAULT_REPORT_DATE_PRESET);
-  const [preset, setPreset] = useState<ReportDatePreset>(DEFAULT_REPORT_DATE_PRESET);
+  const initialRange = rangeForReportPreset(ROSTER_DATE_PRESET);
+  const [preset, setPreset] = useState<ReportDatePreset>(ROSTER_DATE_PRESET);
   const [fromYmd, setFromYmd] = useState(initialRange.from);
   const [toYmd, setToYmd] = useState(initialRange.to);
   const [kind, setKind] = useState<KindFilter>('ALL');
@@ -161,18 +169,6 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
     void load();
   }, [load]);
 
-  const kpis = useMemo(() => {
-    const scoped = rows.filter((r) => r.townId === townId || !townId);
-    return {
-      registered: scoped.length,
-      approved: scoped.filter((r) => r.approvalStatus === 'APPROVED').length,
-      accepting: scoped.filter((r) => r.approvalStatus === 'APPROVED' && r.onlineStatus).length,
-      completed: metrics?.summary.completedInRange ?? 0,
-      insta: metrics?.summary.instaAssistCompletedInRange ?? 0,
-      appliance: metrics?.summary.applianceCompletedInRange ?? 0,
-    };
-  }, [rows, townId, metrics]);
-
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((row) => {
@@ -193,58 +189,8 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
 
-      <p className="hs-tech-roster-copy">
-        Approved helpers turn <strong>Accepting jobs</strong> on from their technician desk when they can take visits;
-        they switch off when unavailable that day. Job counts use completed home-service orders in the selected date
-        range.
-        {!hubMode ? (
-          <>
-            {' '}
-            Let hub admins see this roster per town under{' '}
-            <Link to="/towns">Towns → Settings → Services</Link>.
-          </>
-        ) : null}
-      </p>
-
-      <div className="hs-roster-kpis">
-        <div className="hs-roster-kpi">
-          <span>Registered</span>
-          <strong>{kpis.registered}</strong>
-        </div>
-        <div className="hs-roster-kpi">
-          <span>Approved</span>
-          <strong>{kpis.approved}</strong>
-        </div>
-        <div className="hs-roster-kpi accent">
-          <span>Accepting now</span>
-          <strong>{kpis.accepting}</strong>
-        </div>
-        <div className="hs-roster-kpi">
-          <span>Jobs done (range)</span>
-          <strong>{kpis.completed}</strong>
-        </div>
-        <div className="hs-roster-kpi">
-          <span>InstaAssist</span>
-          <strong>{kpis.insta}</strong>
-        </div>
-        <div className="hs-roster-kpi">
-          <span>Appliance</span>
-          <strong>{kpis.appliance}</strong>
-        </div>
-      </div>
-
-      <DateRangePresetBar
-        preset={preset}
-        from={fromYmd}
-        to={toYmd}
-        onPresetChange={(next: ReportDatePreset) => applyReportDatePreset(next, setPreset, setFromYmd, setToYmd)}
-        onFromChange={setFromYmd}
-        onToChange={setToYmd}
-        ariaLabel="Completed jobs date range"
-        dense
-      />
-
-      <div className="hs-roster-filters" role="group" aria-label="Roster filters">
+      <div className="hs-roster-toolbar">
+        <div className="hs-roster-filters" role="group" aria-label="Roster filters">
         <label className="hs-tech-field">
           Type
           <select value={kind} onChange={(e) => setKind(e.target.value as KindFilter)}>
@@ -289,10 +235,24 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
         <Button type="button" size="sm" variant="secondary" onClick={() => void load()} style={{ minHeight: 36 }}>
           Refresh
         </Button>
+        </div>
+        <div className="hs-roster-dates">
+          <span className="hs-roster-dates-label">Job counts</span>
+          <DateRangePresetBar
+            preset={preset}
+            from={fromYmd}
+            to={toYmd}
+            options={ROSTER_DATE_OPTIONS}
+            onPresetChange={(next: ReportDatePreset) => applyReportDatePreset(next, setPreset, setFromYmd, setToYmd)}
+            onFromChange={setFromYmd}
+            onToChange={setToYmd}
+            ariaLabel="Completed jobs date range"
+            dense
+          />
+        </div>
       </div>
 
       <section className="hs-tech-card hs-roster-table-card">
-        <h2>Workforce roster</h2>
         {loading ? <p className="hs-tech-empty">Loading roster…</p> : null}
         {!loading && visible.length === 0 ? <p className="hs-tech-empty">No people match these filters.</p> : null}
         {!loading && visible.length > 0 ? (
