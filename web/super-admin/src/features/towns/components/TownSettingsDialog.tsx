@@ -386,7 +386,7 @@ export function TownSettingsDialog({
       setError(null);
       setToast(null);
       try {
-        const saved = await patchTownServiceFlags(token, town.id, {
+        let cfg = await patchTownServiceFlags(token, town.id, {
           groceryEnabled,
           laundryEnabled,
           beautyEnabled,
@@ -395,8 +395,8 @@ export function TownSettingsDialog({
           homeServicesEnabled,
           driverHireEnabled,
         });
-        await updateTownConfig(token, town.id, {
-          ...townConfigToUpdateInput(saved),
+        cfg = await updateTownConfig(token, town.id, {
+          ...townConfigToUpdateInput(cfg),
           hubTechnicianRosterEnabled,
         });
         if (driverHireEnabled) {
@@ -407,8 +407,8 @@ export function TownSettingsDialog({
             setBusy(false);
             return;
           }
-          await updateTownConfig(token, town.id, {
-            ...townConfigToUpdateInput(saved),
+          cfg = await updateTownConfig(token, town.id, {
+            ...townConfigToUpdateInput(cfg),
             driverHireBookingFee: fee,
             driverHireDriverBookingFee: driverFee,
           });
@@ -416,7 +416,7 @@ export function TownSettingsDialog({
           const maxKm = Math.max(0, Math.round(Number(driverHireSearchMaxRadiusKm) * 100) / 100);
           await saveTownDriverHireSearchRadius(token, town.id, { ringKm, maxRadiusKm: maxKm });
         }
-        applyServiceFlags(saved);
+        applyServiceFlags(cfg);
         setSavedNotice('Saved and logged.');
         setToast({ message: 'Saved successfully', tone: 'success' });
         setHistoryTick((n) => n + 1);
@@ -1065,8 +1065,8 @@ export function TownSettingsDialog({
               <span>
                 <strong style={styles.toggleTitle}>Hub can view home workforce roster</strong>
                 <span style={styles.toggleHint}>
-                  Town hub admin sees technician and InstaAssist helper mobile numbers, desk status, and completed job
-                  counts (save under Services)
+                  Hub portal workforce tab: helper mobile, desk status, job counts. Independent of whether buyers see
+                  home services above — click Save on this screen after toggling.
                 </span>
               </span>
               <button
@@ -1075,7 +1075,6 @@ export function TownSettingsDialog({
                 aria-checked={hubTechnicianRosterEnabled}
                 style={hubTechnicianRosterEnabled ? styles.switchOn : styles.switchOff}
                 onClick={() => setHubTechnicianRosterEnabled((v) => !v)}
-                disabled={!homeServicesEnabled}
               >
                 <span style={hubTechnicianRosterEnabled ? styles.knobOn : styles.knobOff} />
               </button>
