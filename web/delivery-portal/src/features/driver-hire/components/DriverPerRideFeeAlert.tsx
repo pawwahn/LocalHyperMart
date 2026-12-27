@@ -5,11 +5,22 @@ type Props = {
   open: boolean;
   perTripFee: number;
   planLabel: string;
+  securityDepositRequired: number;
+  securityDepositTopUp: number;
+  noShowPenalty: number;
   onOk: () => void | Promise<void>;
 };
 
 /** Driver must acknowledge per-ride town fee before subscription checkout. */
-export function DriverPerRideFeeAlert({ open, perTripFee, planLabel, onOk }: Props) {
+export function DriverPerRideFeeAlert({
+  open,
+  perTripFee,
+  planLabel,
+  securityDepositRequired,
+  securityDepositTopUp,
+  noShowPenalty,
+  onOk,
+}: Props) {
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -44,6 +55,22 @@ export function DriverPerRideFeeAlert({ open, perTripFee, planLabel, onOk }: Pro
         ) : (
           <p style={styles.note}>This amount is set by your town admin.</p>
         )}
+        {securityDepositRequired > 0 ? (
+          <div style={styles.feeBox}>
+            <span style={styles.feeLabel}>Refundable security</span>
+            <span style={styles.feeAmount}>
+              {securityDepositTopUp > 0
+                ? `+₹${securityDepositTopUp.toLocaleString('en-IN')} now`
+                : `₹${securityDepositRequired.toLocaleString('en-IN')} held`}
+            </span>
+          </div>
+        ) : null}
+        {noShowPenalty > 0 ? (
+          <p style={styles.note}>
+            If you accept a trip but do not show up for duty, up to{' '}
+            <strong>₹{noShowPenalty.toLocaleString('en-IN')}</strong> is deducted from this security deposit.
+          </p>
+        ) : null}
         <p style={styles.disclaimer}>
           KoyaKart is not responsible for assured rides. This is only a platform to connect car owners and drivers.
         </p>
