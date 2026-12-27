@@ -39,6 +39,14 @@ import {
 } from '@/features/driver-hire/lib/driverHireTripType';
 import { RouteGeoInput } from '@/features/driver-hire/components/RouteGeoInput';
 import { evaluateScheduleRisk } from '@/features/driver-hire/lib/driverHireScheduleRisk';
+import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
+import {
+  isHmBefore,
+  isTripStartInPast,
+  minTripStartTimeHm,
+  minutesToTimeHm,
+  timeHmToMinutes,
+} from '@/features/driver-hire/lib/driverHireScheduleTimes';
 
 const DISCLAIMER_KEY = 'hlm.driver-hire.disclaimer.ok';
 
@@ -1692,7 +1700,7 @@ function DriverMobileList({
           >
             <div className="hlm-dh-m-head">
               <span className="hlm-dh-driver-id">
-                <span className="hlm-dh-driver-name">{driver.displayName}</span>
+                <span className="hlm-dh-driver-name">{maskBuyerDriverName(driver.displayName)}</span>
                 <p className="hlm-dh-driver-meta">
                   <span className="hlm-dh-rating">{meta}</span>
                   {est != null ? (
@@ -1704,7 +1712,7 @@ function DriverMobileList({
                 {on ? '✓' : ''}
               </span>
             </div>
-            <div className="hlm-dh-m-rates" aria-label={`Rates for ${driver.displayName}`}>
+            <div className="hlm-dh-m-rates" aria-label={`Rates for ${maskBuyerDriverName(driver.displayName)}`}>
               {slots.map((row) => (
                 <div key={row.key} className="hlm-dh-m-rate" title={row.label}>
                   <span className="hlm-dh-m-rate-label">{row.shortLabel}</span>
@@ -1795,9 +1803,10 @@ function DriverTable({
             {drivers.map((driver) => {
               const on = selected.has(driver.userId);
               const slots = driverRateSlots(driver);
+              const maskedName = maskBuyerDriverName(driver.displayName);
               const title = driver.experienceNotes
-                ? `${driver.displayName} — ${driver.experienceNotes}`
-                : driver.displayName;
+                ? `${maskedName} — ${driver.experienceNotes}`
+                : maskedName;
               const est =
                 showEst && tripStartIso && returnEndIso
                   ? estimateDriverHireFare(driver, tripStartIso, returnEndIso, fareEstimateOpts)
@@ -1815,7 +1824,7 @@ function DriverTable({
                   title={title}
                 >
                   <td className="hlm-dh-td-driver">
-                    <span className="hlm-dh-driver-name">{driver.displayName}</span>
+                    <span className="hlm-dh-driver-name">{maskBuyerDriverName(driver.displayName)}</span>
                     <p className="hlm-dh-driver-meta">
                       <span className="hlm-dh-rating">{driverMetaParts(driver, serviceTownId).join(' · ')}</span>
                     </p>
@@ -1938,7 +1947,48 @@ export function HireDriverPage() {
     [needHalting, overnightNights],
   );
 
-  const canSearchDrivers = Boolean(tripStartIso);
+  const minStartTimeHm = useMemo(() => minTripStartTimeHm(tripDate), [tripDate]);
+
+  const minReturnTimeHm = useMemo(() => {
+    if (tripType !== 'ROUND_TRIP' || returnDate !== tripDate || !tripTime) return '';
+    const startM = timeHmToMinutes(tripTime);
+    if (startM == null) return '';
+    return minutesToTimeHm(Math.min(startM + 1, 23 * 60 + 59));
+  }, [tripType, returnDate, tripDate, tripTime]);
+
+  const tripStartInPast = Boolean(tripStartIso && isTripStartInPast(tripStartIso));
+
+  const clampStartTime = useCallback(
+    (next: string) => {
+      if (!next) {
+        setTripTime('');
+        return;
+      }
+      if (minStartTimeHm && isHmBefore(next, minStartTimeHm)) {
+        setTripTime(minStartTimeHm);
+        return;
+      }
+      setTripTime(next);
+    },
+    [minStartTimeHm],
+  );
+
+  const clampReturnTime = useCallback(
+    (next: string) => {
+      if (!next) {
+        setReturnTime('');
+        return;
+      }
+      if (minReturnTimeHm && isHmBefore(next, minReturnTimeHm)) {
+        setReturnTime(minReturnTimeHm);
+        return;
+      }
+      setReturnTime(next);
+    },
+    [minReturnTimeHm],
+  );
+
+  const canSearchDrivers = Boolean(tripStartIso && !tripStartInPast);
 
   useEffect(() => {
     if (!driverHireReady) return;
@@ -2169,11 +2219,13 @@ export function HireDriverPage() {
     pickup.trim().length > 0 &&
     drop.trim().length > 0 &&
     (!needsScheduleAck || scheduleRiskAck) &&
-    (tripType !== 'ROUND_TRIP' || returnEndIso.length > 0);
+    (tripType !== 'ROUND_TRIP' || returnEndIso.length > 0) &&
+    !tripStartInPast;
 
   const bookBlocker = useMemo(() => {
     if (selected.size === 0) return 'Select at least one driver';
     if (!tripStartIso) return 'Set trip date & start time';
+    if (tripStartInPast) return 'Trip start must be at least 15 minutes from now';
     if (!pickup.trim()) return 'Enter pickup location';
     if (!drop.trim()) return 'Enter drop location';
     if (!pickupPinned || !dropPinned) return 'Pick pickup & drop from suggestions';
@@ -2191,6 +2243,7 @@ export function HireDriverPage() {
     returnEndIso,
     needsScheduleAck,
     scheduleRiskAck,
+    tripStartInPast,
   ]);
 
   const onBook = async () => {
@@ -2524,10 +2577,13 @@ export function HireDriverPage() {
                   impliesHalting={impliesHalting}
                   overnightNights={overnightNights}
                   hireDurationLabel={hireDurationLabel}
+                  minStartTimeHm={minStartTimeHm}
+                  minReturnTimeHm={minReturnTimeHm}
+                  startInPast={tripStartInPast}
                   onDate={onTripDate}
-                  onStart={setTripTime}
+                  onStart={clampStartTime}
                   onReturnDate={setReturnDate}
-                  onReturnTime={setReturnTime}
+                  onReturnTime={clampReturnTime}
                   onNeedHalting={onNeedHalting}
                 />
               </article>
@@ -2765,6 +2821,9 @@ function TripScheduleSection({
   impliesHalting,
   overnightNights,
   hireDurationLabel,
+  minStartTimeHm,
+  minReturnTimeHm,
+  startInPast,
   onDate,
   onStart,
   onReturnDate,
@@ -2781,6 +2840,9 @@ function TripScheduleSection({
   impliesHalting: boolean;
   overnightNights: number;
   hireDurationLabel: string;
+  minStartTimeHm: string;
+  minReturnTimeHm: string;
+  startInPast: boolean;
   onDate: (v: string) => void;
   onStart: (v: string) => void;
   onReturnDate: (v: string) => void;
@@ -2810,10 +2872,16 @@ function TripScheduleSection({
             aria-label="Trip start time"
             allowTyping
             value={tripTime}
+            min={minStartTimeHm || undefined}
             style={PICKER_FIELD_STYLE}
             onChange={onStart}
           />
         </label>
+        {startInPast ? (
+          <p className="hlm-dh-geo-hint" style={{ gridColumn: '1 / -1', color: 'var(--danger, #c62828)' }}>
+            Start time is in the past. Pick a time at least 15 minutes from now.
+          </p>
+        ) : null}
         {tripType === 'ROUND_TRIP' ? (
           <>
             <label className="hlm-dh-field">
@@ -2836,6 +2904,7 @@ function TripScheduleSection({
                 aria-label="Return time"
                 allowTyping
                 value={returnTime}
+                min={minReturnTimeHm || undefined}
                 style={PICKER_FIELD_STYLE}
                 onChange={onReturnTime}
               />

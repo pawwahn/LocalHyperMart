@@ -452,6 +452,22 @@ function OrderStatusCard({
         </p>
       ) : null}
 
+      {order.status === 'DRIVER_NO_SHOW' ? (
+        <article
+          style={{
+            padding: '0.55rem 0.6rem',
+            borderRadius: 14,
+            background: 'color-mix(in srgb, #ffebee 55%, var(--bg-elevated))',
+            border: '1px solid color-mix(in srgb, #e57373 40%, var(--border))',
+          }}
+        >
+          <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: 800, lineHeight: 1.45 }}>
+            The assigned driver did not arrive or start the trip. Town support will follow up — your booking fee is
+            unchanged on the app; contact hub if you need a refund or another driver.
+          </p>
+        </article>
+      ) : null}
+
       {order.status === 'DRIVER_ASSIGNED' ? (
         <article
           style={{

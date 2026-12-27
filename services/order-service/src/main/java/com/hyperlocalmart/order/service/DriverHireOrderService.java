@@ -91,6 +91,7 @@ public class DriverHireOrderService {
                 request.getSearchRadiusKm());
         validateDrivers(request.getTownId(), request.getTripStartAt(), request.getDriverUserIds(), searchCtx);
         validateRouteCoordinates(request);
+        validateTripStartInFuture(request.getTripStartAt());
 
         DriverHireTripType tripType =
                 request.getTripType() == null ? DriverHireTripType.ROUND_TRIP : request.getTripType();
@@ -618,6 +619,20 @@ public class DriverHireOrderService {
             return "Schedule warning: " + order.getScheduleRiskMessage();
         }
         return "Schedule warning: hire window may not match driving time. Fare follows actual trip end.";
+    }
+
+    private static final int TRIP_START_LEAD_MINUTES = 15;
+
+    private void validateTripStartInFuture(Instant tripStartAt) {
+        if (tripStartAt == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Set trip date and start time");
+        }
+        Instant earliest = Instant.now().plus(TRIP_START_LEAD_MINUTES, ChronoUnit.MINUTES);
+        if (!tripStartAt.isAfter(earliest)) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Trip start must be at least " + TRIP_START_LEAD_MINUTES + " minutes from now");
+        }
     }
 
     private void validateRouteCoordinates(PlaceDriverHireOrderRequest request) {
