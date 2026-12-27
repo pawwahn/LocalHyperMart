@@ -34,6 +34,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -308,34 +309,35 @@ public class TownController {
     @GetMapping("/api/v1/internal/platform/driver-hire")
     public ResponseEntity<ApiResponse<Map<String, Object>>> driverHirePlatform(HttpServletRequest httpRequest) {
         var settings = platformDriverHireSettingsService.get();
+        Map<String, Object> body = new LinkedHashMap<>();
         if (settings == null) {
-            return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
-                    "monthlySubscriptionAmount", 0,
-                    "yearlySubscriptionAmount", 0,
-                    "perRidePlatformFee", 0,
-                    "tripOtpSmsEnabled", false,
-                    "searchRingKm", 5,
-                    "searchMaxRadiusKm", 50,
-                    "securityDepositAmount", 1000,
-                    "noShowPenaltyAmount", 500,
-                    "noShowGraceMinutes", 90,
-                    "dutyReminderMinutesBefore", 60,
-                    "routeAvgSpeedKmh", 65,
-                    "routeFeasibilityBufferHours", 3)));
+            body.put("monthlySubscriptionAmount", 0);
+            body.put("yearlySubscriptionAmount", 0);
+            body.put("perRidePlatformFee", 0);
+            body.put("tripOtpSmsEnabled", false);
+            body.put("searchRingKm", 5);
+            body.put("searchMaxRadiusKm", 50);
+            body.put("securityDepositAmount", 1000);
+            body.put("noShowPenaltyAmount", 500);
+            body.put("noShowGraceMinutes", 90);
+            body.put("dutyReminderMinutesBefore", 60);
+            body.put("routeAvgSpeedKmh", 65);
+            body.put("routeFeasibilityBufferHours", 3);
+        } else {
+            body.put("monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount());
+            body.put("yearlySubscriptionAmount", settings.getYearlySubscriptionAmount());
+            body.put("perRidePlatformFee", settings.getPerRidePlatformFee());
+            body.put("tripOtpSmsEnabled", settings.isTripOtpSmsEnabled());
+            body.put("searchRingKm", settings.getSearchRingKm());
+            body.put("searchMaxRadiusKm", settings.getSearchMaxRadiusKm());
+            body.put("securityDepositAmount", settings.getSecurityDepositAmount());
+            body.put("noShowPenaltyAmount", settings.getNoShowPenaltyAmount());
+            body.put("noShowGraceMinutes", settings.getNoShowGraceMinutes());
+            body.put("dutyReminderMinutesBefore", settings.getDutyReminderMinutesBefore());
+            body.put("routeAvgSpeedKmh", settings.getRouteAvgSpeedKmh());
+            body.put("routeFeasibilityBufferHours", settings.getRouteFeasibilityBufferHours());
         }
-        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
-                "monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount(),
-                "yearlySubscriptionAmount", settings.getYearlySubscriptionAmount(),
-                "perRidePlatformFee", settings.getPerRidePlatformFee(),
-                "tripOtpSmsEnabled", settings.isTripOtpSmsEnabled(),
-                "searchRingKm", settings.getSearchRingKm(),
-                "searchMaxRadiusKm", settings.getSearchMaxRadiusKm(),
-                "securityDepositAmount", settings.getSecurityDepositAmount(),
-                "noShowPenaltyAmount", settings.getNoShowPenaltyAmount(),
-                "noShowGraceMinutes", settings.getNoShowGraceMinutes(),
-                "dutyReminderMinutesBefore", settings.getDutyReminderMinutesBefore(),
-                "routeAvgSpeedKmh", settings.getRouteAvgSpeedKmh(),
-                "routeFeasibilityBufferHours", settings.getRouteFeasibilityBufferHours())));
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, body));
     }
 
     @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-route-policy")
