@@ -361,6 +361,20 @@
   color: var(--text-muted);
 }
 
+.hs-tech-edit-locked {
+  cursor: pointer;
+  background: color-mix(in srgb, var(--bg) 55%, var(--bg-elevated));
+  color: var(--text-muted);
+  font-weight: 750;
+}
+
+.hs-tech-edit-hint {
+  font-size: 0.65rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
 .hs-tech-edit-payout {
   display: grid;
   gap: 0.35rem;

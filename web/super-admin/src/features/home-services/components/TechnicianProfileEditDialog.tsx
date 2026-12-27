@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ConfirmDialog } from '@/shared/ui';
 import type { TownVm } from '@/features/towns/api/townsApi';
@@ -39,6 +39,9 @@ export function TechnicianProfileEditDialog({
 }: Props) {
   const [displayName, setDisplayName] = useState('');
   const [loginPhone, setLoginPhone] = useState('');
+  const [originalLoginPhone, setOriginalLoginPhone] = useState('');
+  const [loginPhoneEditable, setLoginPhoneEditable] = useState(false);
+  const loginPhoneClicks = useRef({ count: 0, timer: ReturnType<typeof setTimeout> | null>(null });
   const [townId, setTownId] = useState('');
   const [addressText, setAddressText] = useState('');
   const [skills, setSkills] = useState<HomeServiceSkillCode[]>([]);
@@ -51,7 +54,11 @@ export function TechnicianProfileEditDialog({
   useEffect(() => {
     if (!row) return;
     setDisplayName(row.displayName);
-    setLoginPhone((row.phone ?? '').replace(/\D/g, '').slice(-10));
+    const phoneDigits = (row.phone ?? '').replace(/\D/g, '').slice(-10);
+    setLoginPhone(phoneDigits);
+    setOriginalLoginPhone(phoneDigits);
+    setLoginPhoneEditable(false);
+    loginPhoneClicks.current = { count: 0, timer: null };
     setTownId(row.townId);
     setAddressText(row.addressText ?? '');
     setSkills(
@@ -68,6 +75,24 @@ export function TechnicianProfileEditDialog({
 
   const showTownPicker = Boolean(towns?.length);
 
+  function tryUnlockLoginPhone() {
+    if (loginPhoneEditable) return;
+    loginPhoneClicks.current.count += 1;
+    if (loginPhoneClicks.current.timer) clearTimeout(loginPhoneClicks.current.timer);
+    if (loginPhoneClicks.current.count >= 3) {
+      loginPhoneClicks.current.count = 0;
+      const ok = window.confirm(
+        'Change login mobile?\n\nThis updates their delivery-portal sign-in number. Only continue if the current number is wrong.',
+      );
+      if (ok) setLoginPhoneEditable(true);
+      return;
+    }
+    loginPhoneClicks.current.timer = setTimeout(() => {
+      loginPhoneClicks.current.count = 0;
+      loginPhoneClicks.current.timer = null;
+    }, 450);
+  }
+
   const formBody: ReactNode = row ? (
     <div className="hs-tech-edit">
       <p className="hs-tech-edit-meta">
@@ -78,15 +103,28 @@ export function TechnicianProfileEditDialog({
         Login mobile
         <input
           inputMode="numeric"
+          className={loginPhoneEditable ? undefined : 'hs-tech-edit-locked'}
           value={loginPhone}
+          readOnly={!loginPhoneEditable}
           onChange={(e) => setLoginPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+          onClick={() => tryUnlockLoginPhone()}
+          onKeyDown={(e) => {
+            if (!loginPhoneEditable) e.preventDefault();
+          }}
           placeholder="10-digit mobile for sign-in"
-          autoFocus
+          title={
+            loginPhoneEditable
+              ? 'Sign-in mobile for technician desk'
+              : 'Read-only — triple-click to change login mobile'
+          }
         />
+        {!loginPhoneEditable ? (
+          <span className="hs-tech-edit-hint">Read-only. Triple-click, then confirm, to edit.</span>
+        ) : null}
       </label>
       <label className="hs-tech-field">
         Display name
-        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoFocus={!loginPhoneEditable} />
       </label>
       {showTownPicker ? (
         <label className="hs-tech-field">
@@ -187,7 +225,6 @@ export function TechnicianProfileEditDialog({
         onError(null);
         const body: Parameters<typeof updateServiceTechnician>[2] = {
           displayName: displayName.trim(),
-          phone: loginPhone,
           skills,
           addressText: addressText.trim(),
           bankAccount: bankAccount.trim(),
@@ -196,6 +233,7 @@ export function TechnicianProfileEditDialog({
           upiApps,
         };
         if (showTownPicker && townId) body.townId = townId;
+        if (loginPhone !== originalLoginPhone) body.phone = loginPhone;
         if (aadhaarNumber.length === 12) body.aadhaarNumber = aadhaarNumber;
         void updateServiceTechnician(token, row.id, body)
           .then(() => {
