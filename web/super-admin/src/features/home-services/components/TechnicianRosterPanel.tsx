@@ -35,6 +35,25 @@ const SKILL_LABEL: Record<string, string> = Object.fromEntries(
   HOME_SERVICE_SKILLS.map((s) => [s.code, s.label]),
 );
 
+/** Roster table: short labels keep role cells on one line. */
+const SKILL_ROSTER_SHORT: Record<string, string> = {
+  INSTA_ASSIST: 'Insta',
+  WASHING_MACHINE: 'WM',
+};
+
+function skillRosterLabel(code: string) {
+  const key = code.toUpperCase();
+  return SKILL_ROSTER_SHORT[key] ?? SKILL_LABEL[key] ?? code;
+}
+
+function rolesSummary(skills: string[]) {
+  return (skills ?? []).map(skillRosterLabel).join(' · ');
+}
+
+function rolesTitle(skills: string[]) {
+  return (skills ?? []).map((s) => SKILL_LABEL[s.toUpperCase()] ?? s).join(', ');
+}
+
 function shortTown(name: string) {
   return name.replace(/\s*\(.*\)\s*$/, '').replace(/,\s*Andhra Pradesh$/i, '').trim() || name;
 }
@@ -55,7 +74,12 @@ function matchesKind(row: ServiceTechnicianProfile, kind: KindFilter) {
 
 function deskLabel(row: ServiceTechnicianProfile) {
   if (row.approvalStatus !== 'APPROVED') return '—';
-  return row.onlineStatus ? 'Accepting jobs' : 'Unavailable today';
+  return row.onlineStatus ? 'On desk' : 'Off desk';
+}
+
+function deskTitle(row: ServiceTechnicianProfile) {
+  if (row.approvalStatus !== 'APPROVED') return undefined;
+  return row.onlineStatus ? 'Accepting jobs on technician desk' : 'Unavailable today';
 }
 
 export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props) {
@@ -274,18 +298,39 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
         {!loading && visible.length > 0 ? (
           <div className="hs-tech-table-wrap">
             <table className="hs-tech-table hs-roster-table">
+              <colgroup>
+                <col className="hs-roster-col-name" />
+                {!hubMode ? <col className="hs-roster-col-town" /> : null}
+                <col className="hs-roster-col-phone" />
+                <col className="hs-roster-col-roles" />
+                <col className="hs-roster-col-status" />
+                <col className="hs-roster-col-status" />
+                <col className="hs-roster-col-metric" />
+                <col className="hs-roster-col-metric" />
+                <col className="hs-roster-col-metric" />
+                <col className="hs-roster-col-metric" />
+                {!hubMode ? <col className="hs-roster-col-action" /> : null}
+              </colgroup>
               <thead>
                 <tr>
                   <th>Name</th>
                   {!hubMode ? <th>Town</th> : null}
                   <th>Mobile</th>
                   <th>Roles</th>
-                  <th>Account</th>
+                  <th>Acct</th>
                   <th>Desk</th>
-                  <th>Jobs (range)</th>
-                  <th>InstaAssist</th>
-                  <th>Appliance</th>
-                  <th>All time</th>
+                  <th className="hs-roster-th-metric" title="Completed jobs in selected date range">
+                    Jobs
+                  </th>
+                  <th className="hs-roster-th-metric" title="InstaAssist jobs in range">
+                    Insta
+                  </th>
+                  <th className="hs-roster-th-metric" title="Appliance jobs in range">
+                    Appl
+                  </th>
+                  <th className="hs-roster-th-metric" title="Lifetime completed">
+                    Total
+                  </th>
                   {!hubMode ? <th aria-label="Actions" /> : null}
                 </tr>
               </thead>
@@ -295,9 +340,15 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
                   const accountOk = row.approvalStatus === 'APPROVED';
                   const accepting = accountOk && row.onlineStatus;
                   return (
-                    <tr key={row.id}>
-                      <td className="hs-roster-name">{row.displayName}</td>
-                      {!hubMode ? <td>{townName(row.townId)}</td> : null}
+                    <tr key={row.id} className="hs-roster-row">
+                      <td className="hs-roster-name" title={row.displayName}>
+                        {row.displayName}
+                      </td>
+                      {!hubMode ? (
+                        <td className="hs-roster-town" title={townName(row.townId)}>
+                          {townName(row.townId)}
+                        </td>
+                      ) : null}
                       <td>
                         {row.phone ? (
                           <a className="hs-roster-phone" href={`tel:${row.phone}`}>
@@ -307,14 +358,8 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
                           '—'
                         )}
                       </td>
-                      <td>
-                        <div className="hs-roster-skills">
-                          {(row.skills ?? []).map((skill) => (
-                            <span key={skill} className="hs-tech-skill-mini">
-                              {SKILL_LABEL[skill] ?? skill}
-                            </span>
-                          ))}
-                        </div>
+                      <td className="hs-roster-roles" title={rolesTitle(row.skills ?? [])}>
+                        <span className="hs-roster-roles-text">{rolesSummary(row.skills ?? []) || '—'}</span>
                       </td>
                       <td>
                         <span
@@ -331,7 +376,12 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
                       </td>
                       <td>
                         {accountOk ? (
-                          <span className={`hs-tech-chip ${accepting ? 'on' : 'off'}`}>{deskLabel(row)}</span>
+                          <span
+                            className={`hs-tech-chip hs-roster-desk-chip ${accepting ? 'on' : 'off'}`}
+                            title={deskTitle(row)}
+                          >
+                            {deskLabel(row)}
+                          </span>
                         ) : (
                           '—'
                         )}
@@ -341,7 +391,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
                       <td className="hs-roster-num">{stats?.applianceCompletedInRange ?? 0}</td>
                       <td className="hs-roster-num muted">{stats?.lifetimeCompleted ?? 0}</td>
                       {!hubMode ? (
-                        <td>
+                        <td className="hs-roster-action">
                           <Button
                             type="button"
                             size="sm"

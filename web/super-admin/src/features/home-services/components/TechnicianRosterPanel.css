@@ -5,24 +5,34 @@
 
 .hs-roster-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.35rem;
+}
+
+@media (max-width: 900px) {
+  .hs-roster-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  }
 }
 
 .hs-roster-kpi {
   display: grid;
-  gap: 0.1rem;
-  padding: 0.4rem 0.5rem;
+  gap: 0.08rem;
+  padding: 0.35rem 0.45rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg-elevated);
-  font-size: 0.68rem;
+  background: linear-gradient(180deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--bg-elevated) 92%, var(--bg)) 100%);
+  font-size: 0.65rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .hs-roster-kpi strong {
-  font-size: 1rem;
+  font-size: 0.95rem;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--text);
 }
 
@@ -32,7 +42,7 @@
 
 .hs-roster-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: 0.35rem;
   align-items: end;
 }
@@ -49,11 +59,77 @@
 
 .hs-roster-table-card h2 {
   margin: 0 0 0.35rem;
+  font-size: 0.92rem;
+}
+
+.hs-roster-table {
+  table-layout: fixed;
 }
 
 .hs-roster-table th,
 .hs-roster-table td {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
+}
+
+.hs-roster-table td {
+  padding: 0.3rem 0.4rem;
+  vertical-align: middle;
+}
+
+.hs-roster-table th {
+  padding: 0.32rem 0.4rem;
+  font-size: 0.64rem;
+}
+
+.hs-roster-th-metric,
+.hs-roster-num {
+  text-align: right;
+}
+
+.hs-roster-col-name {
+  width: 17%;
+  min-width: 6.5rem;
+}
+
+.hs-roster-col-town {
+  width: 9%;
+  min-width: 4.5rem;
+}
+
+.hs-roster-col-phone {
+  width: 11%;
+  min-width: 5.5rem;
+}
+
+.hs-roster-col-roles {
+  width: 16%;
+  min-width: 6.5rem;
+}
+
+.hs-roster-col-status {
+  width: 7%;
+  min-width: 4.25rem;
+}
+
+.hs-roster-col-metric {
+  width: 5.5%;
+  min-width: 2.6rem;
+}
+
+.hs-roster-col-action {
+  width: 4.5rem;
+}
+
+.hs-roster-row:hover td {
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg-elevated));
+}
+
+.hs-roster-name,
+.hs-roster-town {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 0;
 }
 
 .hs-roster-name {
@@ -64,10 +140,29 @@
   font-weight: 750;
   color: var(--accent-hover);
   text-decoration: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .hs-roster-phone:hover {
   text-decoration: underline;
+}
+
+.hs-roster-roles-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 750;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--text) 88%, var(--text-muted));
+  letter-spacing: 0.01em;
+}
+
+.hs-roster-desk-chip {
+  padding: 0.1rem 0.35rem;
+  font-size: 0.64rem;
 }
 
 .hs-roster-num {
@@ -81,6 +176,18 @@
   font-weight: 700;
 }
 
+.hs-roster-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hs-roster-action button {
+  min-height: 30px;
+  padding-inline: 0.55rem;
+  font-size: 0.72rem;
+}
+
+/* Legacy — approvals panel still uses chips */
 .hs-roster-skills {
   display: flex;
   flex-wrap: wrap;
