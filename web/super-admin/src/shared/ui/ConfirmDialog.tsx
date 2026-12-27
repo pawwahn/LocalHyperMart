@@ -21,6 +21,8 @@ type Props = {
   onExtra?: () => void;
   onConfirm: () => void;
   onClose: () => void;
+  /** Raise when stacking above another dialog (default 1300). */
+  zIndex?: number;
 };
 
 export function ConfirmDialog({
@@ -39,6 +41,7 @@ export function ConfirmDialog({
   onExtra,
   onConfirm,
   onClose,
+  zIndex = 1300,
 }: Props) {
   const titleId = useId();
 
@@ -55,7 +58,7 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
-      style={styles.overlay}
+      style={{ ...styles.overlay, zIndex }}
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();

@@ -41,6 +41,7 @@ export function TechnicianProfileEditDialog({
   const [loginPhone, setLoginPhone] = useState('');
   const [originalLoginPhone, setOriginalLoginPhone] = useState('');
   const [loginPhoneEditable, setLoginPhoneEditable] = useState(false);
+  const [unlockPhoneConfirmOpen, setUnlockPhoneConfirmOpen] = useState(false);
   const loginPhoneClicks = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({
     count: 0,
     timer: null,
@@ -61,6 +62,7 @@ export function TechnicianProfileEditDialog({
     setLoginPhone(phoneDigits);
     setOriginalLoginPhone(phoneDigits);
     setLoginPhoneEditable(false);
+    setUnlockPhoneConfirmOpen(false);
     loginPhoneClicks.current = { count: 0, timer: null };
     setTownId(row.townId);
     setAddressText(row.addressText ?? '');
@@ -84,10 +86,7 @@ export function TechnicianProfileEditDialog({
     if (loginPhoneClicks.current.timer) clearTimeout(loginPhoneClicks.current.timer);
     if (loginPhoneClicks.current.count >= 3) {
       loginPhoneClicks.current.count = 0;
-      const ok = window.confirm(
-        'Change login mobile?\n\nThis updates their delivery-portal sign-in number. Only continue if the current number is wrong.',
-      );
-      if (ok) setLoginPhoneEditable(true);
+      setUnlockPhoneConfirmOpen(true);
       return;
     }
     loginPhoneClicks.current.timer = setTimeout(() => {
@@ -214,39 +213,55 @@ export function TechnicianProfileEditDialog({
   ) : null;
 
   return (
-    <ConfirmDialog
-      open={open}
-      title={row ? `Edit · ${row.displayName}` : 'Edit helper'}
-      description={formBody}
-      confirmLabel="Save"
-      danger={false}
-      busy={busy}
-      confirmDisabled={!displayName.trim() || loginPhone.length !== 10 || skills.length === 0}
-      onConfirm={() => {
-        if (!token || !row || !displayName.trim() || loginPhone.length !== 10 || skills.length === 0) return;
-        setBusy(row.id);
-        onError(null);
-        const body: Parameters<typeof updateServiceTechnician>[2] = {
-          displayName: displayName.trim(),
-          skills,
-          addressText: addressText.trim(),
-          bankAccount: bankAccount.trim(),
-          ifsc: ifsc.trim(),
-          upiPhone: upiPhone.trim(),
-          upiApps,
-        };
-        if (showTownPicker && townId) body.townId = townId;
-        if (loginPhone !== originalLoginPhone) body.phone = loginPhone;
-        if (aadhaarNumber.length === 12) body.aadhaarNumber = aadhaarNumber;
-        void updateServiceTechnician(token, row.id, body)
-          .then(() => {
-            onSaved(`${displayName.trim()} updated.`);
-            onClose();
-          })
-          .catch((err) => onError(err instanceof Error ? err.message : 'Could not save'))
-          .finally(() => setBusy(null));
-      }}
-      onClose={onClose}
-    />
+    <>
+      <ConfirmDialog
+        open={open}
+        title={row ? `Edit · ${row.displayName}` : 'Edit helper'}
+        description={formBody}
+        confirmLabel="Save"
+        danger={false}
+        busy={busy}
+        confirmDisabled={!displayName.trim() || loginPhone.length !== 10 || skills.length === 0}
+        onConfirm={() => {
+          if (!token || !row || !displayName.trim() || loginPhone.length !== 10 || skills.length === 0) return;
+          setBusy(row.id);
+          onError(null);
+          const body: Parameters<typeof updateServiceTechnician>[2] = {
+            displayName: displayName.trim(),
+            skills,
+            addressText: addressText.trim(),
+            bankAccount: bankAccount.trim(),
+            ifsc: ifsc.trim(),
+            upiPhone: upiPhone.trim(),
+            upiApps,
+          };
+          if (showTownPicker && townId) body.townId = townId;
+          if (loginPhone !== originalLoginPhone) body.phone = loginPhone;
+          if (aadhaarNumber.length === 12) body.aadhaarNumber = aadhaarNumber;
+          void updateServiceTechnician(token, row.id, body)
+            .then(() => {
+              onSaved(`${displayName.trim()} updated.`);
+              onClose();
+            })
+            .catch((err) => onError(err instanceof Error ? err.message : 'Could not save'))
+            .finally(() => setBusy(null));
+        }}
+        onClose={onClose}
+      />
+      <ConfirmDialog
+        open={unlockPhoneConfirmOpen}
+        zIndex={1400}
+        title="Change login mobile?"
+        description="This updates their delivery-portal sign-in number. Only continue if the current number is wrong."
+        confirmLabel="Enable editing"
+        cancelLabel="Cancel"
+        danger={false}
+        onConfirm={() => {
+          setUnlockPhoneConfirmOpen(false);
+          setLoginPhoneEditable(true);
+        }}
+        onClose={() => setUnlockPhoneConfirmOpen(false)}
+      />
+    </>
   );
 }
