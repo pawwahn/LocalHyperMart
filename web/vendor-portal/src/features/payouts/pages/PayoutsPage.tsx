@@ -80,7 +80,6 @@ import {
 } from '@/shared/table';
 import { ClaimDeductionsDialog } from '@/features/payouts/components/ClaimDeductionsDialog';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
-import { VendorEmpty, VendorTableSkeleton } from '@/shared/VendorCommerceUx';
 import {
   DEFAULT_REPORT_DATE_PRESET,
   isoIstDate,
@@ -1372,7 +1371,6 @@ export function PayoutsPage() {
 
   return (
     <div
-        className="vp-page"
         style={{
           ...styles.pageStack,
           ['--metric-paid' as string]: 'var(--success, #15803d)',
@@ -1384,7 +1382,7 @@ export function PayoutsPage() {
       >
         {error ? <Banner tone="danger">{error}</Banner> : null}
 
-        <div className="vp-metric-board" style={styles.summary}>
+        <div style={styles.summary}>
           <button
             type="button"
             style={{
@@ -1394,7 +1392,7 @@ export function PayoutsPage() {
             onClick={() => setPane('orders')}
           >
             <span style={styles.metricLabel}>Total sales</span>
-            <strong className="hlm-price" style={{ ...styles.metricValue, color: 'var(--text)' }}>
+            <strong style={{ ...styles.metricValue, color: 'var(--text)' }}>
               {formatMoney(ordersTotals.paidGross + ordersTotals.unpaidGross)}
             </strong>
             <span style={styles.metricHint}>
@@ -1818,7 +1816,7 @@ export function PayoutsPage() {
           }}
         />
 
-        <Card padding="sm" className="vp-toolbar" style={styles.settlementsCard}>
+        <Card padding="sm" style={styles.settlementsCard}>
           <div style={styles.sectionHead}>
             <div style={styles.paneTabs} role="tablist" aria-label="Payout view">
               {(
@@ -1893,21 +1891,18 @@ export function PayoutsPage() {
             </div>
           </div>
           {!subscriptionPane ? (
-            <div className="vp-period-bar">
-              <DateRangePresetBar
-                dense
-                twoRows
-                alwaysShowDateInputs
-                preset={datePreset}
-                from={periodFrom}
-                to={periodTo}
-                onPresetChange={setDatePreset}
-                onFromChange={setPeriodFrom}
-                onToChange={setPeriodTo}
-                options={PAYOUT_DATE_OPTIONS}
-                ariaLabel="Period"
-              />
-            </div>
+            <DateRangePresetBar
+              dense
+              alwaysShowDateInputs
+              preset={datePreset}
+              from={periodFrom}
+              to={periodTo}
+              onPresetChange={setDatePreset}
+              onFromChange={setPeriodFrom}
+              onToChange={setPeriodTo}
+              options={PAYOUT_DATE_OPTIONS}
+              ariaLabel="Period"
+            />
           ) : null}
           <p style={styles.formulaHint}>
             {activePane === 'subscription'
@@ -1926,15 +1921,12 @@ export function PayoutsPage() {
 
           {activePane === 'orders' ? (
             loading && deliveredRows.length === 0 ? (
-              <VendorTableSkeleton tall />
+              <p style={styles.muted}>Loading…</p>
             ) : visibleOrders.length === 0 ? (
-              <VendorEmpty
-                title="No delivered bags in this period"
-                hint="Try All time or a wider custom range. Only delivered orders appear here."
-              />
+              <p style={styles.empty}>No delivered orders in this period.</p>
             ) : (
               <>
-                <div className="vp-table-shell" style={styles.tableWrap}>
+                <div style={styles.tableWrap}>
                   <table style={styles.table}>
                     <thead>
                       <tr>
@@ -2150,15 +2142,12 @@ export function PayoutsPage() {
             )
           ) : activePane === 'awaiting' ? (
             loading && awaitingRows.length === 0 ? (
-              <VendorTableSkeleton tall />
+              <p style={styles.muted}>Loading…</p>
             ) : awaitingPaged.total === 0 ? (
-              <VendorEmpty
-                title="Nothing awaiting payout"
-                hint="Unpaid online and hub-COD bags show here until KoyaKart pays you or sends a shop bill."
-              />
+              <p style={styles.empty}>No unpaid delivered orders in this period.</p>
             ) : (
               <>
-                <div className="vp-table-shell" style={styles.tableWrapFit}>
+                <div style={styles.tableWrapFit}>
                   <style>{`
                     .payouts-awaiting-table th button {
                       padding: 0.28rem 0.32rem !important;
@@ -2494,36 +2483,26 @@ export function PayoutsPage() {
             </div>
             )
           ) : loading && settlements.length === 0 ? (
-            <VendorTableSkeleton tall />
+            <p style={styles.muted}>Loading…</p>
           ) : settlements.length === 0 ? (
-            <VendorEmpty
-              title="No payout batches yet"
-              hint="When KoyaKart marks a settlement paid, it appears here. Check Unpaid for bags still in the pipeline."
-              action={
-                <button type="button" style={styles.linkBtn} onClick={() => setPane('awaiting')}>
-                  View unpaid bags
-                </button>
-              }
-            />
+            <p style={styles.empty}>
+              No payout batches yet. Tap Awaiting payout to see unpaid shop sales.
+            </p>
           ) : total === 0 ? (
-            <VendorEmpty
-              title="No settlements in this filter"
-              hint={
-                statusFilter !== 'all'
-                  ? `No ${statusFilter} settlements in the selected period. Try All status or All time.`
-                  : 'Widen the period or tap All time above.'
-              }
-              action={
-                visibleOrders.length > 0 ? (
-                  <button type="button" style={styles.linkBtn} onClick={() => setPane('orders')}>
-                    View {visibleOrders.length} order{visibleOrders.length === 1 ? '' : 's'} in this period
-                  </button>
-                ) : undefined
-              }
-            />
+            <p style={styles.empty}>
+              No settlements in this date range
+              {statusFilter !== 'all' ? ` · status ${statusFilter}` : ''}.{' '}
+              {visibleOrders.length > 0 ? (
+                <button type="button" style={styles.linkBtn} onClick={() => setPane('orders')}>
+                  View {visibleOrders.length} order{visibleOrders.length === 1 ? '' : 's'} in this period
+                </button>
+              ) : (
+                'Try All time.'
+              )}
+            </p>
           ) : (
             <>
-              <div className="vp-table-shell" style={styles.tableWrap}>
+              <div style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>

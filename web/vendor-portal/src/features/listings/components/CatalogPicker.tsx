@@ -356,7 +356,7 @@ export function CatalogPicker({
           hint="Try another category, clear search, or switch image filter to see more admin products."
         />
       ) : (
-        <TableScrollShell label="Admin catalog table" maxHeight="min(68vh, 720px)">
+        <TableScrollShell label="Admin catalog table">
           <table style={styles.table}>
             <thead>
               <tr>

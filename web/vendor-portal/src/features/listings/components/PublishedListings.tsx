@@ -519,7 +519,7 @@ export function PublishedListings({
           }
         />
       ) : (
-        <TableScrollShell label="My listings table" maxHeight="min(68vh, 720px)">
+        <TableScrollShell label="My listings table">
           <table style={styles.table}>
             <thead>
               <tr>

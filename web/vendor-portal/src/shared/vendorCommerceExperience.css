@@ -85,6 +85,16 @@
   box-shadow: 0 6px 16px -12px color-mix(in srgb, var(--accent) 40%, #000);
 }
 
+/* Listings: one vertical scroll (page); table region scrolls horizontally only */
+.vp-table-scroll-x {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, #1c1917 18%);
+  background: var(--bg-elevated);
+  overflow-x: auto;
+  overflow-y: visible;
+  max-height: none;
+}
+
 .vp-table-shell {
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--border) 82%, #1c1917 18%);
@@ -92,6 +102,10 @@
   box-shadow: 0 12px 28px -24px color-mix(in srgb, #0f172a 32%, transparent);
   overflow: auto;
   max-height: min(58vh, 620px);
+}
+
+.vp-table-scroll-x tbody tr:hover td {
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg-elevated));
 }
 
 .vp-table-shell thead th {
