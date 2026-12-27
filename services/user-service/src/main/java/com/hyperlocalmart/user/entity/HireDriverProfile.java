@@ -136,4 +136,8 @@ public class HireDriverProfile extends BaseAuditEntity {
     @Column(name = "halting_available", nullable = false)
     @Builder.Default
     private boolean haltingAvailable = false;
+
+    @Column(name = "security_deposit_balance", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal securityDepositBalance = BigDecimal.ZERO;
 }

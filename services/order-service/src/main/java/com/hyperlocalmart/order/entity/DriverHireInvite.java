@@ -37,6 +37,9 @@ public class DriverHireInvite {
     @Column(name = "responded_at")
     private Instant respondedAt;
 
+    @Column(name = "no_show_terms_acknowledged_at")
+    private Instant noShowTermsAcknowledgedAt;
+
     @Column(name = "created_at", nullable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();

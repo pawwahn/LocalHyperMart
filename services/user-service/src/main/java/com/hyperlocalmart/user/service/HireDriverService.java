@@ -516,6 +516,7 @@ public class HireDriverService {
                         .build())
                 .toList();
         TownPlatformClient.DriverHirePlatformConfig sub = townPlatformClient.resolveDriverSubscription(profile.getTownId());
+        TownPlatformClient.DriverHireDutyPolicy duty = townPlatformClient.resolveDriverHireDutyPolicy(profile.getTownId());
         return HireDriverProfileResponse.builder()
                 .id(profile.getId())
                 .userId(profile.getUserId())
@@ -553,7 +554,27 @@ public class HireDriverService {
                 .blockedDates(blocked)
                 .blockedDateDetails(blockedDetails)
                 .haltingAvailable(profile.isHaltingAvailable())
+                .securityDepositBalance(
+                        profile.getSecurityDepositBalance() == null
+                                ? BigDecimal.ZERO
+                                : profile.getSecurityDepositBalance())
+                .securityDepositRequired(duty.getSecurityDepositAmount())
+                .noShowPenaltyAmount(duty.getNoShowPenaltyAmount())
+                .noShowGraceMinutes(duty.getNoShowGraceMinutes())
+                .dutyReminderMinutesBefore(duty.getDutyReminderMinutesBefore())
                 .build();
+    }
+
+    @Transactional
+    public void releaseBookingBlocks(UUID userId, UUID bookingOrderId) {
+        if (userId == null || bookingOrderId == null) {
+            return;
+        }
+        HireDriverProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        if (profile == null) {
+            return;
+        }
+        blockedDateRepository.deleteByProfileIdAndBookingOrderId(profile.getId(), bookingOrderId);
     }
 
     void expireSubscriptionIfNeeded(HireDriverProfile profile) {

@@ -196,4 +196,58 @@ public class TownPlatformClient {
                 .perRidePlatformFee(platform.getPerRidePlatformFee())
                 .build();
     }
+
+    @Value
+    @Builder
+    public static class DriverHireDutyPolicy {
+        BigDecimal securityDepositAmount;
+        BigDecimal noShowPenaltyAmount;
+        int noShowGraceMinutes;
+        int dutyReminderMinutesBefore;
+    }
+
+    public DriverHireDutyPolicy resolveDriverHireDutyPolicy(UUID townId) {
+        if (townId == null) {
+            return defaultDutyPolicy();
+        }
+        try {
+            RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/driver-hire-duty-policy", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return defaultDutyPolicy();
+            }
+            Map<String, Object> data = response.getData();
+            return DriverHireDutyPolicy.builder()
+                    .securityDepositAmount(money(data.get("securityDepositAmount")))
+                    .noShowPenaltyAmount(money(data.get("noShowPenaltyAmount")))
+                    .noShowGraceMinutes(intVal(data.get("noShowGraceMinutes"), 90))
+                    .dutyReminderMinutesBefore(intVal(data.get("dutyReminderMinutesBefore"), 60))
+                    .build();
+        } catch (Exception ex) {
+            return defaultDutyPolicy();
+        }
+    }
+
+    private static DriverHireDutyPolicy defaultDutyPolicy() {
+        return DriverHireDutyPolicy.builder()
+                .securityDepositAmount(new BigDecimal("1000"))
+                .noShowPenaltyAmount(new BigDecimal("500"))
+                .noShowGraceMinutes(90)
+                .dutyReminderMinutesBefore(60)
+                .build();
+    }
+
+    private static int intVal(Object raw, int fallback) {
+        if (raw instanceof Number n) {
+            return n.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(raw).trim());
+        } catch (Exception ex) {
+            return fallback;
+        }
+    }
 }

@@ -7,7 +7,8 @@ public enum DriverHireOrderStatus {
     TRIP_IN_PROGRESS,
     COMPLETED,
     CANCELLED,
-    REFUNDED;
+    REFUNDED,
+    DRIVER_NO_SHOW;
 
     public String buyerLabel() {
         return switch (this) {
@@ -18,6 +19,7 @@ public enum DriverHireOrderStatus {
             case COMPLETED -> "Completed";
             case CANCELLED -> "Cancelled";
             case REFUNDED -> "Refunded to wallet";
+            case DRIVER_NO_SHOW -> "Driver did not arrive";
         };
     }
 }

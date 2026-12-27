@@ -52,4 +52,10 @@ public class HireDriverProfileResponse {
     private List<LocalDate> blockedDates;
     private List<HireDriverBlockedDateView> blockedDateDetails;
     private boolean haltingAvailable;
+
+    private BigDecimal securityDepositBalance;
+    private BigDecimal securityDepositRequired;
+    private BigDecimal noShowPenaltyAmount;
+    private int noShowGraceMinutes;
+    private int dutyReminderMinutesBefore;
 }

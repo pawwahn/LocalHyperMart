@@ -10,6 +10,7 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -101,4 +102,93 @@ public class HireDriverClient {
             UUID homeTownId,
             String homeTownDisplayName,
             Double distanceKm) {}
+
+    public void releaseBookingBlocks(UUID driverUserId, UUID bookingOrderId) {
+        if (driverUserId == null || bookingOrderId == null) {
+            return;
+        }
+        RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+        client.delete()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/v1/internal/hire-drivers/{userId}/booking-blocks")
+                        .queryParam("bookingOrderId", bookingOrderId)
+                        .build(driverUserId))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    public record AcceptDutyEligibility(
+            boolean eligible,
+            String message,
+            BigDecimal securityDepositBalance,
+            BigDecimal noShowPenaltyAmount) {}
+
+    public record NoShowPenaltyResult(
+            BigDecimal penaltyRequested, BigDecimal penaltyDeducted, BigDecimal depositBalance) {}
+
+    public AcceptDutyEligibility acceptDutyEligibility(UUID driverUserId, UUID townId) {
+        if (driverUserId == null || townId == null) {
+            return new AcceptDutyEligibility(false, "Invalid driver", BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+        RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+        try {
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/internal/hire-drivers/{userId}/accept-duty-eligibility")
+                            .queryParam("townId", townId)
+                            .build(driverUserId))
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            if (response == null || response.getData() == null) {
+                return new AcceptDutyEligibility(false, "Could not verify security deposit", BigDecimal.ZERO, BigDecimal.ZERO);
+            }
+            Map<String, Object> data = response.getData();
+            boolean eligible = Boolean.TRUE.equals(data.get("eligible"));
+            String message = data.get("message") == null ? "" : String.valueOf(data.get("message"));
+            return new AcceptDutyEligibility(
+                    eligible,
+                    message,
+                    money(data.get("securityDepositBalance")),
+                    money(data.get("noShowPenaltyAmount")));
+        } catch (RuntimeException ex) {
+            return new AcceptDutyEligibility(false, "Could not verify security deposit", BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
+
+    public NoShowPenaltyResult applyNoShowPenalty(
+            UUID driverUserId, UUID townId, UUID orderId, BigDecimal penaltyAmount, String orderNumber) {
+        if (driverUserId == null || townId == null || orderId == null) {
+            return new NoShowPenaltyResult(penaltyAmount, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+        RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+        Map<String, Object> body = new HashMap<>();
+        body.put("userId", driverUserId);
+        body.put("townId", townId);
+        body.put("orderId", orderId);
+        body.put("penaltyAmount", penaltyAmount);
+        body.put("orderNumber", orderNumber);
+        ApiResponse<Map<String, Object>> response = client.post()
+                .uri("/api/v1/internal/hire-drivers/no-show-penalty")
+                .body(body)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        if (response == null || response.getData() == null) {
+            return new NoShowPenaltyResult(penaltyAmount, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+        Map<String, Object> data = response.getData();
+        return new NoShowPenaltyResult(
+                money(data.get("penaltyRequested")),
+                money(data.get("penaltyDeducted")),
+                money(data.get("securityDepositBalance")));
+    }
+
+    private static BigDecimal money(Object raw) {
+        if (raw instanceof Number n) {
+            return BigDecimal.valueOf(n.doubleValue());
+        }
+        if (raw instanceof String s && !s.isBlank()) {
+            return new BigDecimal(s.trim());
+        }
+        return BigDecimal.ZERO;
+    }
 }

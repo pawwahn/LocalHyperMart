@@ -157,10 +157,12 @@ public class DriverHireOrderController {
     public ResponseEntity<ApiResponse<DriverHireOrderResponse>> accept(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID orderId,
+            @Valid @RequestBody(required = false) DriverHireAcceptRequest request,
             HttpServletRequest httpRequest) {
         DriverHireAccess.requireHireDriver(principal);
+        boolean ack = request != null && request.isNoShowPenaltyAcknowledged();
         return ResponseEntity.ok(ApiResponses.ok(
-                httpRequest, driverHireOrderService.accept(principal.getUserId(), orderId)));
+                httpRequest, driverHireOrderService.accept(principal.getUserId(), orderId, ack)));
     }
 
     @PostMapping("/{orderId}/reject")

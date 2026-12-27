@@ -20,4 +20,6 @@ public interface HireDriverBlockedDateRepository extends JpaRepository<HireDrive
     List<HireDriverBlockedDate> findByProfileIdInAndBlockDate(Collection<UUID> profileIds, LocalDate blockDate);
 
     void deleteByProfileIdAndBlockDate(UUID profileId, LocalDate blockDate);
+
+    void deleteByProfileIdAndBookingOrderId(UUID profileId, UUID bookingOrderId);
 }

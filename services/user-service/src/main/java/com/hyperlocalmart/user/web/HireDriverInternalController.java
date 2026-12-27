@@ -1,10 +1,14 @@
 package com.hyperlocalmart.user.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
+import com.hyperlocalmart.user.dto.request.HireDriverNoShowPenaltyRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPaidRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverAcceptDutyEligibilityResponse;
+import com.hyperlocalmart.user.dto.response.HireDriverNoShowPenaltyResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
 import com.hyperlocalmart.user.dto.response.HireDriverPublicCard;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionLedgerRow;
+import com.hyperlocalmart.user.service.HireDriverSecurityService;
 import com.hyperlocalmart.user.service.HireDriverService;
 import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
 import jakarta.validation.Valid;
@@ -27,6 +31,7 @@ public class HireDriverInternalController {
 
     private final HireDriverService hireDriverService;
     private final HireDriverSubscriptionService subscriptionService;
+    private final HireDriverSecurityService securityService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<HireDriverPublicCard>>> bookable(
@@ -85,5 +90,30 @@ public class HireDriverInternalController {
             HttpServletRequest httpRequest) {
         hireDriverService.blockBookingDates(userId, bookingOrderId, dates);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @DeleteMapping("/{userId}/booking-blocks")
+    public ResponseEntity<ApiResponse<Void>> releaseBookingBlocks(
+            @PathVariable UUID userId,
+            @RequestParam UUID bookingOrderId,
+            HttpServletRequest httpRequest) {
+        hireDriverService.releaseBookingBlocks(userId, bookingOrderId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @GetMapping("/{userId}/accept-duty-eligibility")
+    public ResponseEntity<ApiResponse<HireDriverAcceptDutyEligibilityResponse>> acceptDutyEligibility(
+            @PathVariable UUID userId,
+            @RequestParam UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(
+                ApiResponses.ok(httpRequest, securityService.resolveAcceptDutyEligibility(userId, townId)));
+    }
+
+    @PostMapping("/no-show-penalty")
+    public ResponseEntity<ApiResponse<HireDriverNoShowPenaltyResponse>> noShowPenalty(
+            @Valid @RequestBody HireDriverNoShowPenaltyRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, securityService.applyNoShowPenalty(request)));
     }
 }

@@ -15,6 +15,8 @@ public class HireDriverSubscriptionPurchaseResponse {
     UUID purchaseId;
     String plan;
     BigDecimal amount;
+    BigDecimal subscriptionAmount;
+    BigDecimal securityDepositAmount;
     String status;
     Instant createdAt;
     PaymentInitiateClient.InitiateResult payment;

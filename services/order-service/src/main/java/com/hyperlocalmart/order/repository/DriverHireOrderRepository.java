@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,4 +36,27 @@ public interface DriverHireOrderRepository extends JpaRepository<DriverHireOrder
               and o.assignedDriverUserId is null
             """)
     int claimForDriver(@Param("orderId") UUID orderId, @Param("driverUserId") UUID driverUserId);
+
+    @Query("""
+            select o from DriverHireOrder o
+            where o.status = com.hyperlocalmart.order.driverhire.DriverHireOrderStatus.DRIVER_ASSIGNED
+              and o.tripStartedAt is null
+              and o.driverNoShowAt is null
+            """)
+    List<DriverHireOrder> findOpenAssignedDuty();
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update DriverHireOrder o
+            set o.status = com.hyperlocalmart.order.driverhire.DriverHireOrderStatus.DRIVER_NO_SHOW,
+                o.driverNoShowAt = :markedAt,
+                o.updatedBy = :driverUserId
+            where o.id = :orderId
+              and o.driverNoShowAt is null
+              and o.status = com.hyperlocalmart.order.driverhire.DriverHireOrderStatus.DRIVER_ASSIGNED
+            """)
+    int markNoShowIfAbsent(
+            @Param("orderId") UUID orderId,
+            @Param("driverUserId") UUID driverUserId,
+            @Param("markedAt") Instant markedAt);
 }

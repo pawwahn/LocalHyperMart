@@ -35,6 +35,13 @@ public class HireDriverSubscriptionPurchase {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
+    @Column(name = "subscription_amount", precision = 12, scale = 2)
+    private BigDecimal subscriptionAmount;
+
+    @Column(name = "security_deposit_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal securityDepositAmount = BigDecimal.ZERO;
+
     @Column(nullable = false, length = 24)
     private String status;
 

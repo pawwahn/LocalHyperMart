@@ -40,6 +40,7 @@ public class HireDriverSubscriptionService {
     private final PaymentInitiateClient paymentInitiateClient;
     private final NotificationClient notificationClient;
     private final HireDriverService hireDriverService;
+    private final HireDriverSecurityService securityService;
 
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter VALID_UNTIL_SMS =
@@ -55,10 +56,12 @@ public class HireDriverSubscriptionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
         String plan = normalizePlan(request.getPlan());
         requireRecentPerRideAck(profile, plan);
-        BigDecimal amount = subscriptionAmount(plan, profile.getTownId());
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+        BigDecimal subscriptionPortion = subscriptionAmount(plan, profile.getTownId());
+        if (subscriptionPortion.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Subscription amount is not configured");
         }
+        BigDecimal depositDue = securityService.depositTopUpDue(profile, profile.getTownId());
+        BigDecimal amount = subscriptionPortion.add(depositDue).setScale(2, RoundingMode.HALF_UP);
 
         HireDriverSubscriptionPurchase purchase = HireDriverSubscriptionPurchase.builder()
                 .userId(userId)
@@ -66,6 +69,8 @@ public class HireDriverSubscriptionService {
                 .townId(profile.getTownId())
                 .plan(plan)
                 .amount(amount)
+                .subscriptionAmount(subscriptionPortion)
+                .securityDepositAmount(depositDue)
                 .status("PENDING_PAYMENT")
                 .createdAt(Instant.now())
                 .perRideFeeAcknowledgedAt(profile.getPerRideFeeAcknowledgedAt())
@@ -96,6 +101,8 @@ public class HireDriverSubscriptionService {
                 .purchaseId(purchase.getId())
                 .plan(plan)
                 .amount(amount)
+                .subscriptionAmount(subscriptionPortion)
+                .securityDepositAmount(depositDue)
                 .status(purchase.getStatus())
                 .createdAt(purchase.getCreatedAt())
                 .payment(payment)
@@ -188,6 +195,11 @@ public class HireDriverSubscriptionService {
         profile.setSubscriptionValidUntil(validUntil);
         profile.setUpdatedBy(purchase.getUserId());
         profileRepository.save(profile);
+
+        BigDecimal depositCollected = purchase.getSecurityDepositAmount() == null
+                ? BigDecimal.ZERO
+                : purchase.getSecurityDepositAmount();
+        securityService.creditDepositFromSubscription(profile, depositCollected, purchase.getId());
 
         User user = userRepository.findById(purchase.getUserId()).orElse(null);
         if (user != null) {

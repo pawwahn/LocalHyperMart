@@ -15,6 +15,8 @@ import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPurchaseRequest
 import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionHistoryItem;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
+import com.hyperlocalmart.user.dto.response.HireDriverSecurityLedgerItem;
+import com.hyperlocalmart.user.service.HireDriverSecurityService;
 import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
 import com.hyperlocalmart.user.security.AuthUserPrincipal;
 import com.hyperlocalmart.user.security.HireDriverRoleAuth;
@@ -39,6 +41,7 @@ public class HireDriverController {
     private final HireDriverService hireDriverService;
     private final HireDriverSubscriptionService subscriptionService;
     private final HireDriverTownRequestService townRequestService;
+    private final HireDriverSecurityService securityService;
 
     @PostMapping("/api/v1/hire-drivers/town-requests")
     public ResponseEntity<ApiResponse<HireDriverTownRequestResponse>> townRequest(
@@ -168,5 +171,15 @@ public class HireDriverController {
         HireDriverRoleAuth.requireHireDriver(principal);
         return ResponseEntity.ok(ApiResponses.ok(
                 httpRequest, subscriptionService.listHistory(principal.getUserId(), limit)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me/security-deposit/ledger")
+    public ResponseEntity<ApiResponse<List<HireDriverSecurityLedgerItem>>> securityDepositLedger(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam(defaultValue = "30") int limit,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, securityService.listSecurityLedger(principal.getUserId(), limit)));
     }
 }

@@ -22,7 +22,10 @@ public final class PushAppTypeResolver {
             return "DELIVERY";
         }
         if (eventCode.startsWith("DRIVER_HIRE_REQUEST")
-                || eventCode.startsWith("DRIVER_HIRE_ACCEPTED_OTHER")) {
+                || eventCode.startsWith("DRIVER_HIRE_ACCEPTED_OTHER")
+                || eventCode.startsWith("DRIVER_HIRE_DUTY")
+                || "DRIVER_HIRE_NO_SHOW_WARNING".equals(eventCode)
+                || "DRIVER_HIRE_DRIVER_NO_SHOW".equals(eventCode)) {
             return "DELIVERY";
         }
         if (eventCode.startsWith("AGENT_") || eventCode.startsWith("DELIVERY_")) {
