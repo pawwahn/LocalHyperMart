@@ -57,5 +57,6 @@ public class LaundryProfile extends BaseAuditEntity {
     private LocalDate blockedPickupDate;
 
     @Column(name = "blocked_pickup_slots", nullable = false, length = 40)
+    @Builder.Default
     private String blockedPickupSlots = "";
 }

@@ -143,6 +143,7 @@ public class LaundryVendorService {
                 .enabled(false)
                 .priceEditAllowed(false)
                 .closedWeekdays("")
+                .blockedPickupSlots("")
                 .build());
         if (profile.getCreatedBy() == null) {
             profile.setCreatedBy(actorId);
