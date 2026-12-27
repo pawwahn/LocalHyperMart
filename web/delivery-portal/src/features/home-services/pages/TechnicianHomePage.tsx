@@ -275,20 +275,27 @@ function JobActionPanel({
   if (status === 'EN_ROUTE') {
     return (
       <div style={styles.otpBox}>
-        <p style={styles.otpHint}>Ask the customer to tap &quot;Ask for start code&quot;. Your 4-digit code:</p>
-        {job.helperStartOtp ? (
-          <p style={styles.otpCode}>{job.helperStartOtp}</p>
+        <p style={styles.otpHint}>
+          At the door, ask the customer to tap <strong>Ask for code</strong> on their booking, then type the 4-digit code
+          they read aloud.
+        </p>
+        {job.startOtpRequested ? (
+          <p style={styles.otpReady}>Customer requested a start code — ask them to read it from their booking.</p>
         ) : (
-          <p style={styles.otpWait}>Waiting for customer request…</p>
+          <p style={styles.otpWait}>Waiting for customer to request a code…</p>
         )}
-        <input
-          style={styles.otpInput}
-          inputMode="numeric"
-          maxLength={4}
-          placeholder="Enter code to start"
-          value={startOtp}
-          onChange={(e) => setStartOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
-        />
+        <label style={styles.otpField}>
+          <span style={styles.otpFieldLabel}>Customer start code</span>
+          <input
+            style={styles.otpInput}
+            inputMode="numeric"
+            maxLength={4}
+            autoComplete="one-time-code"
+            placeholder="····"
+            value={startOtp}
+            onChange={(e) => setStartOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          />
+        </label>
         <Button type="button" size="sm" disabled={busy || startOtp.length < 4} onClick={() => void onAction('start', { otp: startOtp })}>
           Start visit
         </Button>
@@ -298,20 +305,27 @@ function JobActionPanel({
   if (status === 'IN_PROGRESS' || status === 'STARTED') {
     return (
       <div style={styles.otpBox}>
-        <p style={styles.otpHint}>Customer asks for end code when work is done. Your 4-digit code:</p>
-        {job.helperCompleteOtp ? (
-          <p style={styles.otpCode}>{job.helperCompleteOtp}</p>
+        <p style={styles.otpHint}>
+          When work is done, the customer taps <strong>Ask for code</strong> on their booking and reads the end code
+          aloud. Type what they say to close the job.
+        </p>
+        {job.completeOtpRequested ? (
+          <p style={styles.otpReady}>Customer requested an end code — ask them to read it from their booking.</p>
         ) : (
-          <p style={styles.otpWait}>Waiting for customer request…</p>
+          <p style={styles.otpWait}>Waiting for customer to request end code…</p>
         )}
-        <input
-          style={styles.otpInput}
-          inputMode="numeric"
-          maxLength={4}
-          placeholder="Enter code to close job"
-          value={endOtp}
-          onChange={(e) => setEndOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
-        />
+        <label style={styles.otpField}>
+          <span style={styles.otpFieldLabel}>Customer end code</span>
+          <input
+            style={styles.otpInput}
+            inputMode="numeric"
+            maxLength={4}
+            autoComplete="one-time-code"
+            placeholder="····"
+            value={endOtp}
+            onChange={(e) => setEndOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          />
+        </label>
         <Button type="button" size="sm" disabled={busy || endOtp.length < 4} onClick={() => void onAction('complete', { otp: endOtp })}>
           Complete job
         </Button>
@@ -364,15 +378,17 @@ const styles: Record<string, CSSProperties> = {
   busyNote: { margin: '0.15rem 0 0', fontSize: '0.78rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
   otpBox: { display: 'grid', gap: '0.35rem', marginTop: '0.15rem' },
   otpHint: { margin: 0, fontSize: '0.76rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
-  otpCode: {
+  otpReady: {
     margin: 0,
-    fontSize: '1.25rem',
-    fontWeight: 900,
-    letterSpacing: '0.2em',
+    fontSize: '0.78rem',
+    fontWeight: 800,
+    lineHeight: 1.35,
     textAlign: 'center',
-    fontVariantNumeric: 'tabular-nums',
+    color: 'var(--accent-hover)',
   },
   otpWait: { margin: 0, fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center' },
+  otpField: { display: 'grid', gap: '0.2rem' },
+  otpFieldLabel: { fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' },
   otpInput: {
     minHeight: 40,
     borderRadius: 10,

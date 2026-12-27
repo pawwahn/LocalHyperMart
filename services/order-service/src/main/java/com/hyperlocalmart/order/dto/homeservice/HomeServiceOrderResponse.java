@@ -66,9 +66,6 @@ public class HomeServiceOrderResponse {
     private boolean completeOtpRequested;
     private Instant startOtpRequestedAt;
     private Instant completeOtpRequestedAt;
-    /** Present only on the assigned helper view. */
-    private String helperStartOtp;
-    private String helperCompleteOtp;
     private List<TimelineItem> timeline;
     private PaymentInfoResponse payment;
 

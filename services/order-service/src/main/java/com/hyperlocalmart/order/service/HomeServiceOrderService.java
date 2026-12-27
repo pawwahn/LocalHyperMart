@@ -170,12 +170,12 @@ public class HomeServiceOrderService {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not save booking");
         }
 
-        HomeServiceOrderResponse response = toResponse(order, false);
+        HomeServiceOrderResponse response = toResponse(order);
         if (paymentMethod == HomeServicePaymentMethod.COD) {
             assignVisitService.startSearch(order.getId());
             HomeServiceOrder latest = orderRepository.findById(order.getId()).orElse(order);
             notifyBuyer(latest);
-            return toResponse(latest, false);
+            return toResponse(latest);
         }
 
         String payPhone = IndianMobilePhones.firstTenDigit(contactPhone, buyerPhone);
@@ -283,7 +283,7 @@ public class HomeServiceOrderService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
         if (order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT
                 && order.getStatus() != HomeServiceOrderStatus.BALANCE_DUE) {
-            return toResponse(order, false);
+            return toResponse(order);
         }
         paymentClient.reconcileOrderFromGateway(buyerId, orderId);
         BigDecimal captured = paymentClient.sumSuccessfulPaymentsForOrder(orderId);
@@ -294,13 +294,13 @@ public class HomeServiceOrderService {
                     "Payment not completed yet. Pay the booking amount, or try again in a moment if you just paid.");
         }
         markOnlinePaid(orderId, buyerId, captured);
-        return toResponse(orderRepository.findByIdAndBuyerId(orderId, buyerId).orElseThrow(), false);
+        return toResponse(orderRepository.findByIdAndBuyerId(orderId, buyerId).orElseThrow());
     }
 
     @Transactional(readOnly = true)
     public List<HomeServiceOrderResponse> buyerOrders(UUID buyerId, UUID townId) {
         return orderRepository.findByBuyerIdAndTownIdOrderByPlacedAtDesc(buyerId, townId).stream()
-                .map(order -> enrichBuyerRealert(toResponse(order, false), order))
+                .map(order -> enrichBuyerRealert(toResponse(order), order))
                 .toList();
     }
 
@@ -308,7 +308,7 @@ public class HomeServiceOrderService {
     public HomeServiceOrderResponse buyerOrder(UUID buyerId, UUID orderId) {
         HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
-        return enrichBuyerRealert(toResponse(order, false), order);
+        return enrichBuyerRealert(toResponse(order), order);
     }
 
     @Transactional
@@ -319,7 +319,7 @@ public class HomeServiceOrderService {
     @Transactional(readOnly = true)
     public HomeServiceOrderResponse orderView(UUID orderId) {
         return toResponse(orderRepository.findById(orderId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found")), true);
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found")));
     }
 
     /** Invite card: work, slot, area, and net pay. Full address and phone stay hidden until accept. */
@@ -501,7 +501,7 @@ public class HomeServiceOrderService {
         }
     }
 
-    private HomeServiceOrderResponse toResponse(HomeServiceOrder order, boolean technicianView) {
+    private HomeServiceOrderResponse toResponse(HomeServiceOrder order) {
         HomeServiceOtp startOtp = homeServiceOtpService.openOtp(order.getId(), HomeServiceOtpPurpose.START);
         HomeServiceOtp completeOtp = homeServiceOtpService.openOtp(order.getId(), HomeServiceOtpPurpose.COMPLETE);
         return HomeServiceOrderResponse.builder()
@@ -553,8 +553,6 @@ public class HomeServiceOrderService {
                 .completeOtpRequested(completeOtp != null)
                 .startOtpRequestedAt(startOtp == null ? null : startOtp.getCreatedAt())
                 .completeOtpRequestedAt(completeOtp == null ? null : completeOtp.getCreatedAt())
-                .helperStartOtp(technicianView && startOtp != null ? startOtp.getOtpCode() : null)
-                .helperCompleteOtp(technicianView && completeOtp != null ? completeOtp.getOtpCode() : null)
                 .timeline(buildTimeline(order))
                 .build();
     }

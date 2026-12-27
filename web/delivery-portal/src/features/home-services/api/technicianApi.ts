@@ -70,8 +70,6 @@ export type HomeServiceJob = {
   enRouteAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
-  helperStartOtp?: string | null;
-  helperCompleteOtp?: string | null;
   startOtpRequested?: boolean;
   completeOtpRequested?: boolean;
 };

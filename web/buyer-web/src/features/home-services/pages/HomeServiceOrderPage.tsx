@@ -282,7 +282,7 @@ export function HomeServiceOrderPage() {
             {(status === 'ASSIGNED' || status === 'EN_ROUTE') && (
               <VisitOtpPanel
                 title="Start visit code"
-                hint="Tap when your helper is at the door. Your 4-digit code also appears on their phone — read it aloud so they can type it in the helper app."
+                hint="Tap when your helper is at the door. Only you see the 4-digit code — read it aloud so they can type it in the helper app."
                 otp={startOtp}
                 busy={busy}
                 onRequest={() => void askStartOtp()}
@@ -292,7 +292,7 @@ export function HomeServiceOrderPage() {
             {(status === 'IN_PROGRESS' || status === 'STARTED') && (
               <VisitOtpPanel
                 title="End visit code"
-                hint="Tap when work is finished. Read the 4-digit code aloud — your helper types it in the helper app to close the job."
+                hint="Tap when work is finished. Only you see the code — read it aloud so your helper can close the job in their app."
                 otp={endOtp}
                 busy={busy}
                 onRequest={() => void askEndOtp()}
