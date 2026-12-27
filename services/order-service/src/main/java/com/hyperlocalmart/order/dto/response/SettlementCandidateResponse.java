@@ -59,5 +59,7 @@ public class SettlementCandidateResponse {
         BigDecimal shopRiderPayAmount;
         /** Buyer delivery fee allocated to this bag (vendor-agent margin vs rider pay). */
         BigDecimal buyerDeliveryFee;
+        /** InstaAssist / home-service: buyer payable at checkout (UPI total). */
+        BigDecimal buyerPayableTotal;
     }
 }

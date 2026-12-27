@@ -2,10 +2,11 @@
 
 export const SHOP_HOME_EXPERIENCE_CSS = `
   .hlm-shop-home-shell {
-    --hlm-shop-home-bg: #eef0f5;
+    --hlm-shop-home-bg: #e9ecf3;
     background:
-      radial-gradient(110% 42% at 50% -6%, color-mix(in srgb, var(--accent) 12%, #fff) 0%, transparent 55%),
-      linear-gradient(180deg, #fff 0%, var(--hlm-shop-home-bg) 38%, var(--hlm-shop-home-bg) 100%);
+      radial-gradient(95% 50% at 12% -8%, color-mix(in srgb, var(--highlight, #f59e0b) 14%, #fff) 0%, transparent 48%),
+      radial-gradient(85% 45% at 88% -4%, color-mix(in srgb, var(--accent) 16%, #fff) 0%, transparent 52%),
+      linear-gradient(180deg, #fff 0%, var(--hlm-shop-home-bg) 32%, color-mix(in srgb, var(--hlm-shop-home-bg) 92%, #dfe4ee) 100%);
   }
 
   .hlm-shop-home-shell .hlm-shop-chrome-card {
@@ -45,13 +46,23 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
   }
 
   .hlm-shop-home-search-shell {
-    border: 1px solid rgba(15, 23, 42, 0.06) !important;
-    border-radius: 16px !important;
-    min-height: 50px !important;
-    background: #fff !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 8%, rgba(15, 23, 42, 0.06)) !important;
+    border-radius: 18px !important;
+    min-height: 52px !important;
+    background: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--accent-soft) 18%, #fff) 100%) !important;
     box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.95) inset,
       0 2px 4px rgba(15, 23, 42, 0.04),
-      0 14px 32px rgba(15, 23, 42, 0.07) !important;
+      0 16px 36px color-mix(in srgb, var(--accent) 12%, rgba(15, 23, 42, 0.08)) !important;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .hlm-shop-home-search-shell:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent) !important;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.95) inset,
+      0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent),
+      0 18px 40px color-mix(in srgb, var(--accent) 16%, rgba(15, 23, 42, 0.1)) !important;
   }
 
   .hlm-shop-home-feed {
@@ -118,6 +129,7 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
     color: #14121a;
     min-width: 0;
     position: relative;
+    text-wrap: balance;
   }
 
   .hlm-product-rail-title::before {

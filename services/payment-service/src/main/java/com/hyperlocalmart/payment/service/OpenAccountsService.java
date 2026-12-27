@@ -1388,11 +1388,15 @@ public class OpenAccountsService {
     }
 
     private static BigDecimal buyerUpiTotal(SettlementCandidateView.Item item) {
-        if (homeServiceBooking(item) && item.getOnlineRemittanceAmount() != null
-                && item.getOnlineRemittanceAmount().signum() > 0) {
-            return money(item.getOnlineRemittanceAmount())
-                    .add(money(item.getPlatformFee()))
-                    .add(money(item.getCodFee()));
+        if (homeServiceBooking(item)) {
+            if (item.getBuyerPayableTotal() != null && item.getBuyerPayableTotal().signum() > 0) {
+                return money(item.getBuyerPayableTotal());
+            }
+            if (item.getOnlineRemittanceAmount() != null && item.getOnlineRemittanceAmount().signum() > 0) {
+                return money(item.getOnlineRemittanceAmount())
+                        .add(money(item.getPlatformFee()))
+                        .add(money(item.getCodFee()));
+            }
         }
         if (item.getOnlineRemittanceAmount() != null && item.getOnlineRemittanceAmount().signum() > 0) {
             return money(item.getOnlineRemittanceAmount());

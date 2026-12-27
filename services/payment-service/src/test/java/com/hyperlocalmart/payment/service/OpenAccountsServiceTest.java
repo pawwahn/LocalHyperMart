@@ -3,6 +3,7 @@ package com.hyperlocalmart.payment.service;
 import com.hyperlocalmart.payment.client.DeliveryClient;
 import com.hyperlocalmart.payment.client.OrderClient;
 import com.hyperlocalmart.payment.client.TownClient;
+import com.hyperlocalmart.payment.client.UserClient;
 import com.hyperlocalmart.payment.client.VendorClient;
 import com.hyperlocalmart.payment.dto.response.SettlementCandidateView;
 import com.hyperlocalmart.payment.repository.CodCloseDayLineItemRepository;
@@ -46,6 +47,8 @@ class OpenAccountsServiceTest {
     @Mock private CodCloseDayLineItemRepository closeLineRepository;
     @Mock private HubCodCustodyService hubCodCustodyService;
     @Mock private com.hyperlocalmart.payment.repository.VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
+    @Mock private UserClient userClient;
+    @Mock private DriverHireTripFeeBillService driverHireTripFeeBillService;
 
     @InjectMocks
     private OpenAccountsService openAccountsService;
@@ -557,6 +560,50 @@ class OpenAccountsServiceTest {
                 .orElseThrow();
         assertThat(pay.upiAppReceived()).isEqualByComparingTo("481.00");
         assertThat(pay.amount()).isEqualByComparingTo("468.00");
+    }
+
+    @Test
+    void homeServiceUpiBooking_showsPayHelperOnAccountsTab() {
+        UUID helperUserId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        when(orderClient.deliveredVendorTowns(any(), any())).thenReturn(List.of(
+                new OrderClient.VendorTown(helperUserId, townId)));
+        when(orderClient.settlementBagKeys(any(), any())).thenReturn(
+                List.of(new OrderClient.BagKey(helperUserId, townId, orderId)));
+        when(userClient.getById(helperUserId)).thenReturn(new UserClient.UserProfileInternal(
+                helperUserId, "9884445938", "Kumar", "InstaAssist", null, List.of(), null, "ACTIVE"));
+        when(settlementService.listCandidates(eq(townId), eq(helperUserId), any(), any())).thenReturn(
+                SettlementCandidateView.builder()
+                        .vendorId(helperUserId)
+                        .townId(townId)
+                        .pendingClaimChargebacks(BigDecimal.ZERO)
+                        .items(List.of(
+                                SettlementCandidateView.Item.builder()
+                                        .subOrderId(orderId)
+                                        .orderId(orderId)
+                                        .orderNumber("HS2712260001")
+                                        .paymentMethod("ONLINE")
+                                        .paymentStatus("PAID")
+                                        .vendorAgentDelivery(false)
+                                        .subtotal(new BigDecimal("532.53"))
+                                        .onlineRemittanceAmount(new BigDecimal("532.53"))
+                                        .platformFee(new BigDecimal("27.00"))
+                                        .buyerPayableTotal(new BigDecimal("576.00"))
+                                        .placedAt(Instant.parse("2026-12-27T15:18:00Z"))
+                                        .deliveredAt(Instant.parse("2026-12-27T17:53:00Z"))
+                                        .alreadySettled(false)
+                                        .build()))
+                        .build());
+
+        List<OpenAccountsService.Line> lines = openAccountsService.scan(null, null);
+
+        OpenAccountsService.Line pay = lines.stream()
+                .filter(l -> "PAY".equals(l.action()) && helperUserId.equals(l.partyId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(pay.what()).contains("InstaAssist");
+        assertThat(pay.amount()).isEqualByComparingTo("532.53");
+        assertThat(pay.upiAppReceived()).isEqualByComparingTo("576.00");
     }
 
     @Test

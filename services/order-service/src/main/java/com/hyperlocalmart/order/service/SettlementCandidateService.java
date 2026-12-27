@@ -471,6 +471,7 @@ public class SettlementCandidateService {
                 .membershipFee(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .parlourPaymentFee(null)
                 .onlineRemittanceAmount(heldCash ? null : remittance)
+                .buyerPayableTotal(order.buyerPayableSnapshot())
                 .build();
     }
 

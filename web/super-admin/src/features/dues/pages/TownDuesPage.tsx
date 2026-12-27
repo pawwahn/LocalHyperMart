@@ -953,7 +953,7 @@ export function TownDuesPage() {
           >
             <span className="dues-tab-kicker">What I have to pay</span>
             <strong>{figure(ready, headline.pay)}</strong>
-            <em>To shops, hubs, and agents</em>
+            <em>To shops, hubs, agents, and InstaAssist helpers</em>
           </button>
         </div>
         {tab === 'dues' ? (

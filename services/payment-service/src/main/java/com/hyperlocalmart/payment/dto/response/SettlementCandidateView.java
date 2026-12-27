@@ -83,5 +83,7 @@ public class SettlementCandidateView {
         boolean riderPassThroughSettled;
         /** Buyer delivery fee on vendor-agent bags (shop margin vs rider). */
         BigDecimal buyerDeliveryFee;
+        /** InstaAssist / home-service buyer checkout total (UPI). */
+        BigDecimal buyerPayableTotal;
     }
 }

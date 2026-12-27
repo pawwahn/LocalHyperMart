@@ -40,6 +40,7 @@ import { BuyAgainBar } from '../components/BuyAgainBar';
 import { ShopHomeJumpCarousel } from '../components/ShopHomeJumpCarousel';
 import { buildShopHomeJumpCards, HOME_RAIL_SECTION_IDS } from '../config/shopHomeJumpCards';
 import { IconMic, IconMicActive, IconSearch } from '@/shared/ui/ChromeIcons';
+import { ShopHomeSkeleton } from '../components/ShopHomeSkeleton';
 
 const SEARCH_HINTS = ['Egg', 'Bread', 'Milk', 'Rice', 'Maggi', 'Tomato'];
 const BROWSE_HINT_TINTS: Record<string, string> = {
@@ -166,6 +167,7 @@ export function ShopPage({ browseOnly = false }: Props) {
   const [storeRails, setStoreRails] = useState<
     Array<{ id: string; title: string; items: CatalogItemView[]; categoryId: string | null }>
   >([]);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingMoreRef = useRef(false);
   const fetchGenRef = useRef(0);
@@ -208,6 +210,17 @@ export function ShopPage({ browseOnly = false }: Props) {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [query]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (debouncedQuery.length < 2) return;
@@ -685,6 +698,7 @@ export function ShopPage({ browseOnly = false }: Props) {
             <IconSearch />
           </span>
           <input
+            ref={searchInputRef}
             className="hlm-search-input"
             aria-label={inCategory ? `Search in ${selected?.name}` : 'Search products'}
             placeholder={
@@ -704,6 +718,10 @@ export function ShopPage({ browseOnly = false }: Props) {
             <button type="button" style={styles.clearSearch} onClick={clearSearch} aria-label="Clear search">
               ×
             </button>
+          ) : !browseOnly ? (
+            <span className="hlm-kbd-hint" aria-hidden>
+              ⌘K
+            </span>
           ) : null}
           {supported ? (
             <button
@@ -784,6 +802,7 @@ export function ShopPage({ browseOnly = false }: Props) {
                 ) : null}
               </div>
               <div className="hlm-shop-home-rail-stack">
+                {railSource === 'pending' ? <ShopHomeSkeleton /> : null}
                 {buyAgainItems.length > 0 ? (
                   <div className="hlm-shop-home-rail-card">
                     <ProductRail
@@ -1052,7 +1071,11 @@ export function ShopPage({ browseOnly = false }: Props) {
           ) : null}
 
           {catalogLoading && products.length === 0 ? (
-            <LoadingBlock label="Loading items…" />
+            browseOnly || inCategory ? (
+              <ShopHomeSkeleton />
+            ) : (
+              <LoadingBlock label="Loading items…" />
+            )
           ) : visibleProducts.length === 0 ? (
             <>
               <EmptyState

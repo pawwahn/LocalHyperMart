@@ -363,7 +363,8 @@ public class OrderClient {
             BigDecimal onlineRemittanceAmount,
             BigDecimal storeCreditApplied,
             BigDecimal shopRiderPayAmount,
-            BigDecimal buyerDeliveryFee
+            BigDecimal buyerDeliveryFee,
+            BigDecimal buyerPayableTotal
     ) {
     }
 

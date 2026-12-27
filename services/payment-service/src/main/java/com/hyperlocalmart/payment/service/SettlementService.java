@@ -164,6 +164,7 @@ public class SettlementService {
                             .storeCreditApplied(item.storeCreditApplied())
                             .shopRiderPayAmount(item.shopRiderPayAmount())
                             .buyerDeliveryFee(item.buyerDeliveryFee())
+                            .buyerPayableTotal(item.buyerPayableTotal())
                             .alreadySettled(settled.contains(item.subOrderId()))
                             .riderPassThroughSettled(riderSettled.contains(item.subOrderId()))
                             .build();
@@ -1753,6 +1754,7 @@ public class SettlementService {
                         ctx.paymentMethod(),
                         ctx.vendorAgentDelivery(),
                         BigDecimal.ZERO,
+                        null,
                         null,
                         null,
                         null,

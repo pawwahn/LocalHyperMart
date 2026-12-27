@@ -106,6 +106,10 @@ export function ProductCard({
             <img
               src={imageUrl}
               alt=""
+              loading="lazy"
+              decoding="async"
+              className="hlm-img-fade"
+              onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
               style={{ ...styles.photoStore, ...(outOfStock ? styles.photoDimmed : {}) }}
             />
           ) : (
@@ -125,7 +129,9 @@ export function ProductCard({
               {offerLine || '0% OFF'}
             </p>
             <div style={styles.priceRowStore}>
-              <span style={styles.priceStore}>{priceLabel}</span>
+              <span className="hlm-price" style={styles.priceStore}>
+                {priceLabel}
+              </span>
               <span style={{ ...styles.mrpStore, visibility: mrpLabel ? 'visible' : 'hidden' }} aria-hidden={!mrpLabel}>
                 {mrpLabel || '₹0'}
               </span>
@@ -153,6 +159,10 @@ export function ProductCard({
           <img
             src={imageUrl}
             alt=""
+            loading="lazy"
+            decoding="async"
+            className="hlm-img-fade"
+            onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
             style={{
               ...(dense ? styles.photoDense : styles.photoContain),
               ...(outOfStock ? styles.photoDimmed : {}),
