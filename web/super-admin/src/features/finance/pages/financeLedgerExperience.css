@@ -1,0 +1,188 @@
+/* Finance ledger — premium admin surfaces (dense, readable, sticky tables) */
+
+.fl-page {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.fl-toolbar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--border, #e7e5e4) 70%, #d4a853 30%) !important;
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--bg-elevated, #fff) 94%, #faf6ef) 0%,
+      color-mix(in srgb, var(--bg-muted, #f8fafc) 88%, #f5efe3) 100%
+    ) !important;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 80%, transparent) inset,
+    0 12px 32px -24px color-mix(in srgb, #1c1917 22%, transparent),
+    0 0 0 1px color-mix(in srgb, #d4a853 8%, transparent);
+  padding: 0.85rem 1rem !important;
+}
+
+.fl-toolbar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 42%;
+  height: 100%;
+  pointer-events: none;
+  background: radial-gradient(ellipse 80% 120% at 100% 0%, color-mix(in srgb, #d4a853 14%, transparent), transparent 70%);
+  opacity: 0.85;
+}
+
+.fl-toolbar > * {
+  position: relative;
+  z-index: 1;
+}
+
+.fl-scope-pill {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--text-muted) 90%, #78716c);
+  letter-spacing: 0.02em;
+}
+
+.fl-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (max-width: 720px) {
+  .fl-kpi-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fl-kpi {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, #d4a853 25%);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--bg-elevated) 96%, #fff) 0%,
+    color-mix(in srgb, var(--bg-muted) 70%, #faf6ef) 100%
+  );
+  box-shadow: 0 8px 24px -20px color-mix(in srgb, #1c1917 35%, transparent);
+}
+
+.fl-kpi-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.fl-kpi-value {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.4vw, 1.45rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.fl-kpi--in .fl-kpi-value {
+  color: #15803d;
+}
+
+.fl-kpi--out .fl-kpi-value {
+  color: #b91c1c;
+}
+
+.fl-kpi--net .fl-kpi-value {
+  color: color-mix(in srgb, var(--text) 92%, #0f172a);
+}
+
+.fl-main-tabs {
+  margin-bottom: 0.15rem;
+}
+
+.fl-main-tabs .hlm-pill-segment-track {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fl-sub-tabs {
+  margin-bottom: 0.35rem;
+}
+
+.fl-table-shell {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, #1c1917 18%);
+  background: color-mix(in srgb, var(--bg-elevated) 98%, #fff);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 70%, transparent) inset,
+    0 16px 40px -32px color-mix(in srgb, #0f172a 28%, transparent);
+  max-height: min(72vh, 680px);
+  overflow: auto;
+}
+
+.fl-table-shell thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--bg-elevated) 78%, #f8fafc);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.fl-table-shell tbody tr.fl-row {
+  transition: background 0.12s ease;
+}
+
+.fl-table-shell tbody tr.fl-row:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg-muted, #f8fafc) 45%, transparent);
+}
+
+.fl-table-shell tbody tr.fl-row:hover td {
+  background: color-mix(in srgb, var(--accent-soft, #ecfdf5) 55%, var(--bg-elevated));
+}
+
+.fl-table-shell tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.fl-loading {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.fl-sk-bar {
+  height: 88px;
+  border-radius: 14px;
+}
+
+.fl-sk-tabs {
+  height: 40px;
+  border-radius: 12px;
+  max-width: 520px;
+}
+
+.fl-sk-table {
+  height: 280px;
+  border-radius: 14px;
+}
+
+.fl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: end;
+}
+
+.fl-actions .fl-btn-ghost {
+  font-weight: 800;
+}

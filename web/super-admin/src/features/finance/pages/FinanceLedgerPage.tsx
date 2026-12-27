@@ -43,6 +43,8 @@ import {
   REPORT_DATE_PRESET_OPTIONS,
   type ReportDatePreset,
 } from '@/shared/dates/istReportPresets';
+import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
+import './financeLedgerExperience.css';
 
 /** ISO day from the ledger, shown as one line (08 Oct 2026). */
 function ledgerDay(iso?: string | null): string {
@@ -58,6 +60,12 @@ function ledgerDay(iso?: string | null): string {
 }
 
 type ViewTab = 'transactions' | 'daily';
+function cashViewTabs(txnCount: number): { id: ViewTab; label: string }[] {
+  return [
+    { id: 'transactions', label: `Transactions (${txnCount})` },
+    { id: 'daily', label: 'Daily totals' },
+  ];
+}
 type MainTab =
   | 'cash'
   | 'pnl'
@@ -235,6 +243,27 @@ export function FinanceLedgerPage() {
     return looksLikeUuid(townId) ? 'Town' : townId;
   }, [townId, towns]);
 
+  const mainTabOptions = useMemo((): { id: MainTab; label: string }[] => {
+    const tabs: { id: MainTab; label: string }[] = [
+      { id: 'cash', label: 'Cash book' },
+      { id: 'pnl', label: 'P&L' },
+      { id: 'revenue', label: 'Revenue' },
+      { id: 'categories', label: 'Categories' },
+      { id: 'payouts', label: 'Payouts' },
+      { id: 'delivery', label: 'Delivery' },
+      { id: 'refunds', label: 'Refunds' },
+    ];
+    if (!townId) tabs.push({ id: 'towns', label: 'Towns' });
+    tabs.push(
+      { id: 'hubs', label: 'Hubs' },
+      { id: 'vendors', label: 'Vendors' },
+      { id: 'gst', label: 'GST' },
+      { id: 'tds', label: 'TDS' },
+      { id: 'gateway', label: 'Razorpay' },
+    );
+    return tabs;
+  }, [townId]);
+
   const filteredEntriesChronological = useMemo(() => {
     if (!report) return [];
     const q = txnSearch.trim().toLowerCase();
@@ -360,12 +389,13 @@ export function FinanceLedgerPage() {
 
   return (
     <PortalShell title="Finance ledger" subtitle="Day-wise cash book for IT / bank reconciliation (IST)" onRefresh={() => void reload()}>
+      <div className="fl-page">
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {report?.truncated ? (
         <Banner tone="warning">Showing first 5,000 transactions only — narrow the date range or town for a full export.</Banner>
       ) : null}
 
-      <Card style={styles.filters}>
+      <Card className="fl-toolbar" style={styles.filters}>
         <div style={styles.filterRow}>
           <label style={styles.label}>
             Town
@@ -378,18 +408,14 @@ export function FinanceLedgerPage() {
               ))}
             </select>
           </label>
-          <div style={styles.presets}>
-            {REPORT_DATE_PRESET_OPTIONS.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                style={preset === id ? styles.chipOn : styles.chip}
-                onClick={() => applyPreset(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <PillSegmentBar
+            value={preset}
+            options={REPORT_DATE_PRESET_OPTIONS}
+            onChange={applyPreset}
+            ariaLabel="Report period"
+            dense
+            style={{ flex: '1 1 12rem', minWidth: 0 }}
+          />
         </div>
         <div style={styles.filterRow}>
           <label style={styles.label}>
@@ -400,61 +426,62 @@ export function FinanceLedgerPage() {
             To
             <PickerDateField value={to} onChange={(next) => { setPreset('custom'); setTo(next); }} style={styles.input} />
           </label>
-          <Button type="button" onClick={() => void reload()} disabled={loading}>
-            {loading ? 'Loading…' : 'Refresh'}
-          </Button>
-          <Button type="button" variant="secondary" onClick={exportCsv} disabled={!report}>
-            Export CSV
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!compliance}
-            onClick={() => {
-              if (!compliance) return;
-              printFinanceCompliancePdf(compliance, townName, filteredEntriesChronological);
-            }}
-          >
-            Export PDF
-          </Button>
+          <div className="fl-actions">
+            <Button type="button" onClick={() => void reload()} disabled={loading}>
+              {loading ? 'Loading…' : 'Refresh'}
+            </Button>
+            <Button type="button" variant="secondary" onClick={exportCsv} disabled={!report}>
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!compliance}
+              onClick={() => {
+                if (!compliance) return;
+                printFinanceCompliancePdf(compliance, townName, filteredEntriesChronological);
+              }}
+            >
+              Export PDF
+            </Button>
+          </div>
         </div>
-        <p style={styles.hint}>{townName} · {from} → {to}</p>
+        <p className="fl-scope-pill">{townName} · {from} → {to}</p>
       </Card>
 
       {compliance ? (
         <>
-          <div style={styles.mainTabs}>
-            {(
-              [
-                ['cash', 'Cash book'],
-                ['pnl', 'P&L summary'],
-                ['revenue', 'Revenue accrual'],
-                ['categories', 'By category'],
-                ['payouts', 'Payout register'],
-                ['delivery', 'Delivery partner'],
-                ['refunds', 'Refunds'],
-                ...(townId ? [] : [['towns', 'By town'] as const]),
-                ['hubs', 'By hub'],
-                ['vendors', 'By vendor'],
-                ['gst', 'GST'],
-                ['tds', 'TDS (vendors)'],
-                ['gateway', 'Razorpay recon'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                style={mainTab === id ? styles.tabOn : styles.tab}
-                onClick={() => {
-                  setMainTab(id);
-                  setSelectedPartyId(null);
-                  setPartyQuery('');
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {report ? (
+            <div className="fl-kpi-strip" aria-label="Period summary">
+              <div className="fl-kpi fl-kpi--in">
+                <span className="fl-kpi-label">Received</span>
+                <p className="fl-kpi-value hlm-price">{money(report.totalInflows)}</p>
+              </div>
+              <div className="fl-kpi fl-kpi--out">
+                <span className="fl-kpi-label">Paid out</span>
+                <p className="fl-kpi-value hlm-price">{money(report.totalOutflows)}</p>
+              </div>
+              <div className="fl-kpi fl-kpi--net">
+                <span className="fl-kpi-label">Net cash</span>
+                <p className="fl-kpi-value hlm-price">{money(report.netCashMovement)}</p>
+              </div>
+            </div>
+          ) : null}
+
+          <PillSegmentBar
+            className="fl-main-tabs"
+            value={mainTab}
+            options={mainTabOptions}
+            onChange={(id) => {
+              setMainTab(id);
+              setSelectedPartyId(null);
+              setPartyQuery('');
+            }}
+            ariaLabel="Ledger views"
+            segmentRole="tablist"
+            buttonRole="tab"
+            dense
+          />
 
           {mainTab === 'cash' ? (
             <>
@@ -527,14 +554,14 @@ export function FinanceLedgerPage() {
             </p>
           ) : null}
 
-          <div style={styles.tabs}>
-            <button type="button" style={tab === 'transactions' ? styles.tabOn : styles.tab} onClick={() => setTab('transactions')}>
-              Transactions ({displayEntries.length})
-            </button>
-            <button type="button" style={tab === 'daily' ? styles.tabOn : styles.tab} onClick={() => setTab('daily')}>
-              Daily totals
-            </button>
-          </div>
+          <PillSegmentBar
+            className="fl-sub-tabs"
+            value={tab}
+            options={cashViewTabs(displayEntries.length)}
+            onChange={setTab}
+            ariaLabel="Cash book view"
+            dense
+          />
 
           {tab === 'transactions' ? (
             <>
@@ -572,7 +599,7 @@ export function FinanceLedgerPage() {
                 Newest payments first. Balance is the outstanding after that line in date order (not display order).
                 Gateway collections (orders, driver hire, membership) show as RAZORPAY — not wallet checkout lines.
               </p>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={{ ...styles.table, minWidth: 1160 }}>
                   <thead>
                     <tr>
@@ -610,7 +637,7 @@ export function FinanceLedgerPage() {
               </div>
             </>
           ) : (
-            <div style={styles.tableWrap}>
+            <div className="fl-table-shell" style={styles.tableWrap}>
               <table style={styles.table}>
                 <thead>
                   <tr>
@@ -734,7 +761,7 @@ export function FinanceLedgerPage() {
           {mainTab === 'categories' ? (
             <>
               <p style={styles.compliance}>Totals by ledger category (full period, not limited by transaction list cap).</p>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -806,7 +833,7 @@ export function FinanceLedgerPage() {
                       Follow-ups
                       {deliveryRecon.issuesTruncated ? ' (first 200)' : ''}
                     </h3>
-                    <div style={styles.tableWrap}>
+                    <div className="fl-table-shell" style={styles.tableWrap}>
                       <table style={styles.table}>
                         <thead>
                           <tr>
@@ -843,7 +870,7 @@ export function FinanceLedgerPage() {
                 {deliveryRecon.vendors.length > 0 ? (
                   <>
                     <h3 style={styles.compliance}>By shop</h3>
-                    <div style={styles.tableWrap}>
+                    <div className="fl-table-shell" style={styles.tableWrap}>
                       <table style={styles.table}>
                         <thead>
                           <tr>
@@ -887,7 +914,7 @@ export function FinanceLedgerPage() {
                 <SummaryCard label="Vendor fees collected" value={money(compliance.payoutRegister.vendorFeesCollected)} help="Commission / monthly IN" tone="in" />
                 <SummaryCard label="Other hub collections" value={money(compliance.payoutRegister.otherCollectionsFromHubs)} help="Non-franchise IN" tone="in" />
               </div>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -938,7 +965,7 @@ export function FinanceLedgerPage() {
                 <SummaryCard label="Refunds" value={String(compliance.refundRegister.refundCount)} help="Count in period" />
                 <SummaryCard label="Total refunded" value={money(compliance.refundRegister.totalRefunded)} help="Buyer OUT" tone="out" />
               </div>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -972,7 +999,7 @@ export function FinanceLedgerPage() {
           {mainTab === 'towns' && !townId ? (
             <>
               <p style={styles.compliance}>Cash movement by town (pass-through + operating). Accrual by town is on the main Reports page.</p>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -1056,7 +1083,7 @@ export function FinanceLedgerPage() {
                 <SummaryCard label="Membership" value={money(compliance.accrual.membershipRevenue)} help="Paid memberships" tone="in" />
                 <SummaryCard label="Est. platform revenue" value={money(compliance.accrual.totalEstimatedPlatformRevenue)} help="Fees + commission + membership" tone="in" />
               </div>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -1107,7 +1134,7 @@ export function FinanceLedgerPage() {
                 <SummaryCard label="Platform commission" value={money(compliance.tds.totalPlatformCommission)} help="Retained fees" tone="in" />
               </div>
               <p style={styles.compliance}>{compliance.tds.legalNote}</p>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -1190,7 +1217,7 @@ export function FinanceLedgerPage() {
                   </Button>
                 </div>
               </Card>
-              <div style={styles.tableWrap}>
+              <div className="fl-table-shell" style={styles.tableWrap}>
                 <table style={styles.table}>
                   <thead>
                     <tr>
@@ -1218,8 +1245,13 @@ export function FinanceLedgerPage() {
           ) : null}
         </>
       ) : loading ? (
-        <p style={styles.muted}>Loading ledger…</p>
+        <div className="fl-loading" aria-busy="true" aria-label="Loading ledger">
+          <div className="hlm-skeleton fl-sk-bar" />
+          <div className="hlm-skeleton fl-sk-tabs" />
+          <div className="hlm-skeleton fl-sk-table" />
+        </div>
       ) : null}
+      </div>
     </PortalShell>
   );
 }
@@ -1264,7 +1296,7 @@ function LedgerRow({
           ? 'Operating'
           : 'Pass-through';
   return (
-    <tr>
+    <tr className="fl-row">
       <td style={styles.tdDate}>{ledgerDay(e.bookDate)}</td>
       <td style={styles.tdDateMuted}>{ledgerDay(e.verifiedDate)}</td>
       <td style={styles.tdService}>
@@ -1362,7 +1394,7 @@ function PartyCashPanel({
           </>
         )}
       </div>
-      <div style={styles.tableWrap}>
+      <div className="fl-table-shell" style={styles.tableWrap}>
         <table style={{ ...styles.table, minWidth: isHub ? 920 : 880 }}>
           <thead>
             <tr>
@@ -1465,7 +1497,7 @@ function PartyCashPanel({
             {' · '}
             {lines.length} transaction{lines.length === 1 ? '' : 's'}
           </p>
-          <div style={styles.tableWrap}>
+          <div className="fl-table-shell" style={styles.tableWrap}>
             <table style={{ ...styles.table, minWidth: 720 }}>
               <thead>
                 <tr>
@@ -1563,7 +1595,7 @@ function SummaryCard({
       : shell;
   const inner = (
     <>
-      <p style={compact ? { ...styles.sumValue, ...styles.sumValueCompact } : styles.sumValue}>{value}</p>
+      <p className="hlm-price" style={compact ? { ...styles.sumValue, ...styles.sumValueCompact } : styles.sumValue}>{value}</p>
       <div style={styles.sumLabelRow}>
         <p style={styles.sumLabel}>{label}</p>
         {tip ? (
@@ -1591,11 +1623,23 @@ function SummaryCard({
 }
 
 const styles: Record<string, CSSProperties> = {
-  filters: { display: 'grid', gap: '0.65rem', marginBottom: '0.75rem' },
-  filterRow: { display: 'flex', flexWrap: 'wrap', gap: '0.55rem', alignItems: 'end' },
-  label: { display: 'grid', gap: '0.25rem', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' },
-  select: { border: '1px solid var(--border)', borderRadius: 8, padding: '0.35rem 0.5rem', minWidth: 140 },
-  input: { border: '1px solid var(--border)', borderRadius: 8, padding: '0.35rem 0.5rem' },
+  filters: { display: 'grid', gap: '0.55rem', marginBottom: 0 },
+  filterRow: { display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'end' },
+  label: { display: 'grid', gap: '0.22rem', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-muted)' },
+  select: {
+    border: '1px solid color-mix(in srgb, var(--border) 80%, #1c1917 20%)',
+    borderRadius: 10,
+    padding: '0.4rem 0.55rem',
+    minWidth: 148,
+    background: 'color-mix(in srgb, var(--bg-elevated) 96%, #fff)',
+    fontWeight: 600,
+  },
+  input: {
+    border: '1px solid color-mix(in srgb, var(--border) 80%, #1c1917 20%)',
+    borderRadius: 10,
+    padding: '0.4rem 0.55rem',
+    background: 'color-mix(in srgb, var(--bg-elevated) 96%, #fff)',
+  },
   presets: { display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'end' },
   chip: { border: '1px solid var(--border)', borderRadius: 999, padding: '0.35rem 0.65rem', background: 'transparent', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem' },
   chipOn: { border: '1px solid var(--accent)', borderRadius: 999, padding: '0.35rem 0.65rem', background: 'var(--accent-soft)', cursor: 'pointer', fontWeight: 800, fontSize: '0.8rem' },
@@ -1614,10 +1658,11 @@ const styles: Record<string, CSSProperties> = {
     gridTemplateColumns: 'minmax(7.2rem, 9.2rem) minmax(0, 1fr)',
     gap: '0.4rem',
     alignItems: 'stretch',
-    padding: '0.35rem',
-    border: '1px solid var(--border)',
-    borderRadius: 10,
-    background: 'var(--bg-muted, rgba(15, 23, 42, 0.03))',
+    padding: '0.45rem',
+    border: '1px solid color-mix(in srgb, var(--border) 75%, #d4a853 25%)',
+    borderRadius: 14,
+    background: 'linear-gradient(135deg, color-mix(in srgb, var(--bg-elevated) 94%, #faf6ef), color-mix(in srgb, var(--bg-muted) 80%, #f5efe3))',
+    boxShadow: '0 10px 28px -24px color-mix(in srgb, #1c1917 30%, transparent)',
   },
   bandHead: { display: 'grid', alignContent: 'center', gap: '0.12rem', padding: '0.15rem 0.35rem' },
   bandTitle: { margin: 0, fontSize: '0.82rem', fontWeight: 800 },
@@ -1633,10 +1678,28 @@ const styles: Record<string, CSSProperties> = {
     transition: 'box-shadow 0.15s ease, transform 0.1s ease',
   },
   sumValueCompact: { fontSize: '0.98rem', fontVariantNumeric: 'tabular-nums' },
-  sum: { border: '1px solid var(--border)', borderRadius: 12, padding: '0.65rem', background: 'var(--bg-elevated)' },
-  sumIn: { border: '1px solid rgba(129,199,132,0.5)', borderRadius: 12, padding: '0.65rem', background: 'rgba(129,199,132,0.08)' },
-  sumOut: { border: '1px solid rgba(239,83,80,0.45)', borderRadius: 12, padding: '0.65rem', background: 'rgba(239,83,80,0.06)' },
-  sumValue: { margin: 0, fontWeight: 800, fontSize: '1.15rem' },
+  sum: {
+    border: '1px solid color-mix(in srgb, var(--border) 82%, #1c1917 18%)',
+    borderRadius: 14,
+    padding: '0.65rem',
+    background: 'color-mix(in srgb, var(--bg-elevated) 98%, #fff)',
+    boxShadow: '0 8px 22px -18px color-mix(in srgb, #0f172a 35%, transparent)',
+  },
+  sumIn: {
+    border: '1px solid color-mix(in srgb, #15803d 42%, var(--border))',
+    borderRadius: 14,
+    padding: '0.65rem',
+    background: 'linear-gradient(160deg, color-mix(in srgb, #ecfdf5 70%, var(--bg-elevated)), color-mix(in srgb, #dcfce7 35%, var(--bg-elevated)))',
+    boxShadow: '0 8px 22px -18px color-mix(in srgb, #15803d 25%, transparent)',
+  },
+  sumOut: {
+    border: '1px solid color-mix(in srgb, #b91c1c 38%, var(--border))',
+    borderRadius: 14,
+    padding: '0.65rem',
+    background: 'linear-gradient(160deg, color-mix(in srgb, #fef2f2 65%, var(--bg-elevated)), color-mix(in srgb, #fee2e2 30%, var(--bg-elevated)))',
+    boxShadow: '0 8px 22px -18px color-mix(in srgb, #b91c1c 22%, transparent)',
+  },
+  sumValue: { margin: 0, fontWeight: 800, fontSize: '1.15rem', fontVariantNumeric: 'tabular-nums' },
   sumLabelRow: {
     margin: '0.15rem 0 0',
     display: 'flex',
@@ -1665,8 +1728,8 @@ const styles: Record<string, CSSProperties> = {
   tabs: { display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' },
   tab: { border: '1px solid var(--border)', borderRadius: 8, padding: '0.45rem 0.75rem', background: 'transparent', cursor: 'pointer', fontWeight: 700 },
   tabOn: { border: '1px solid var(--accent)', borderRadius: 8, padding: '0.45rem 0.75rem', background: 'var(--accent-soft)', cursor: 'pointer', fontWeight: 800 },
-  tableWrap: { overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 12 },
-  table: { width: '100%', borderCollapse: 'collapse', minWidth: 880, fontSize: '0.82rem' },
+  tableWrap: { overflowX: 'auto', border: 'none', borderRadius: 14, boxShadow: 'none', background: 'transparent' },
+  table: { width: '100%', borderCollapse: 'collapse', minWidth: 880, fontSize: '0.8rem' },
   th: { textAlign: 'left', padding: '0.5rem 0.6rem', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontWeight: 800 },
   thDate: {
     textAlign: 'left',
