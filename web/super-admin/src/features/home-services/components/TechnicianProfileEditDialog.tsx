@@ -41,7 +41,10 @@ export function TechnicianProfileEditDialog({
   const [loginPhone, setLoginPhone] = useState('');
   const [originalLoginPhone, setOriginalLoginPhone] = useState('');
   const [loginPhoneEditable, setLoginPhoneEditable] = useState(false);
-  const loginPhoneClicks = useRef({ count: 0, timer: ReturnType<typeof setTimeout> | null>(null });
+  const loginPhoneClicks = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({
+    count: 0,
+    timer: null,
+  });
   const [townId, setTownId] = useState('');
   const [addressText, setAddressText] = useState('');
   const [skills, setSkills] = useState<HomeServiceSkillCode[]>([]);
