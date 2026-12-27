@@ -29,10 +29,29 @@ public interface HomeServiceOrderRepository extends JpaRepository<HomeServiceOrd
 
     @Query("""
             select o from HomeServiceOrder o
-            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
-              and o.technicianUserId is not null
-              and coalesce(o.completedAt, o.placedAt) >= :from
-              and coalesce(o.completedAt, o.placedAt) < :to
+            where o.technicianUserId is not null
+              and (
+                o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+                or (
+                  o.status in (
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.ASSIGNED,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.EN_ROUTE,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.STARTED,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.QUOTE_PENDING,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.BALANCE_DUE,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.IN_PROGRESS,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.REVISIT)
+                  and (
+                    (o.paymentMethod = com.hyperlocalmart.order.homeservice.HomeServicePaymentMethod.ONLINE
+                      and o.paymentStatus in (
+                        com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.PAID,
+                        com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.PARTIALLY_PAID))
+                    or o.paymentStatus = com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.COD_COLLECTED
+                  )
+                )
+              )
+              and coalesce(o.completedAt, o.assignedAt, o.placedAt) >= :from
+              and coalesce(o.completedAt, o.assignedAt, o.placedAt) < :to
               and (:townId is null or o.townId = :townId)
               and (:technicianUserId is null or o.technicianUserId = :technicianUserId)
             """)
@@ -47,20 +66,58 @@ public interface HomeServiceOrderRepository extends JpaRepository<HomeServiceOrd
     @Query("""
             select o.technicianUserId, o.townId, o.id
             from HomeServiceOrder o
-            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
-              and o.technicianUserId is not null
-              and coalesce(o.completedAt, o.placedAt) >= :start
-              and coalesce(o.completedAt, o.placedAt) < :end
+            where o.technicianUserId is not null
+              and (
+                o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+                or (
+                  o.status in (
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.ASSIGNED,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.EN_ROUTE,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.STARTED,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.QUOTE_PENDING,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.BALANCE_DUE,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.IN_PROGRESS,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.REVISIT)
+                  and (
+                    (o.paymentMethod = com.hyperlocalmart.order.homeservice.HomeServicePaymentMethod.ONLINE
+                      and o.paymentStatus in (
+                        com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.PAID,
+                        com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.PARTIALLY_PAID))
+                    or o.paymentStatus = com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.COD_COLLECTED
+                  )
+                )
+              )
+              and coalesce(o.completedAt, o.assignedAt, o.placedAt) >= :start
+              and coalesce(o.completedAt, o.assignedAt, o.placedAt) < :end
             """)
     List<Object[]> findSettlementKeys(@Param("start") Instant start, @Param("end") Instant end);
 
     @Query("""
             select distinct o.technicianUserId, o.townId
             from HomeServiceOrder o
-            where o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
-              and o.technicianUserId is not null
-              and coalesce(o.completedAt, o.placedAt) >= :start
-              and coalesce(o.completedAt, o.placedAt) < :end
+            where o.technicianUserId is not null
+              and (
+                o.status = com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.COMPLETED
+                or (
+                  o.status in (
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.ASSIGNED,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.EN_ROUTE,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.STARTED,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.QUOTE_PENDING,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.BALANCE_DUE,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.IN_PROGRESS,
+                    com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.REVISIT)
+                  and (
+                    (o.paymentMethod = com.hyperlocalmart.order.homeservice.HomeServicePaymentMethod.ONLINE
+                      and o.paymentStatus in (
+                        com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.PAID,
+                        com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.PARTIALLY_PAID))
+                    or o.paymentStatus = com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus.COD_COLLECTED
+                  )
+                )
+              )
+              and coalesce(o.completedAt, o.assignedAt, o.placedAt) >= :start
+              and coalesce(o.completedAt, o.assignedAt, o.placedAt) < :end
             """)
     List<Object[]> findDeliveredPayeeTowns(@Param("start") Instant start, @Param("end") Instant end);
 

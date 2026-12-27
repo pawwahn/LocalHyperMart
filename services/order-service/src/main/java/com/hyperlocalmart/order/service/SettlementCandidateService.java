@@ -464,9 +464,7 @@ public class SettlementCandidateService {
                 .vendorAgentDelivery(heldCash)
                 .subtotal(remittance)
                 .pieceCount(1)
-                .platformFee(heldCash
-                        ? money(order.getPlatformFeeAmount()).add(money(order.getBuyerCommissionAmount()))
-                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .platformFee(money(order.getPlatformFeeAmount()).add(money(order.getBuyerCommissionAmount())))
                 .codFee(heldCash
                         ? money(order.getCodFee())
                         : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))

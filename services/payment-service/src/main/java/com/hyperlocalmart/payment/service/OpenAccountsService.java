@@ -3,6 +3,7 @@ package com.hyperlocalmart.payment.service;
 import com.hyperlocalmart.payment.client.DeliveryClient;
 import com.hyperlocalmart.payment.client.OrderClient;
 import com.hyperlocalmart.payment.client.TownClient;
+import com.hyperlocalmart.payment.client.UserClient;
 import com.hyperlocalmart.payment.client.VendorClient;
 import com.hyperlocalmart.payment.dto.response.DeliverySettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SettlementCandidateView;
@@ -40,6 +41,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 /**
  * Work that is owed but not yet a bill or payout: shop-held fee bills, unpaid shop goods,
@@ -66,6 +68,7 @@ public class OpenAccountsService {
     private final HubCodCustodyService hubCodCustodyService;
     private final DriverHireTripFeeBillService driverHireTripFeeBillService;
     private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
+    private final UserClient userClient;
     private final ExecutorService workers = Executors.newFixedThreadPool(
             Math.min(16, Math.max(4, Runtime.getRuntime().availableProcessors())),
             runnable -> {
@@ -75,6 +78,7 @@ public class OpenAccountsService {
             });
 
     private final Map<UUID, String> vendorNameCache = new HashMap<>();
+    private final Map<UUID, String> helperNameCache = new HashMap<>();
     private final Map<UUID, String> hubNameCache = new HashMap<>();
 
     /** Per scan() — bag keys and vendor-town lists are reused; settlement candidates cached across worker threads. */
@@ -110,6 +114,7 @@ public class OpenAccountsService {
             end = swap;
         }
         vendorNameCache.clear();
+        helperNameCache.clear();
         hubNameCache.clear();
         scanBagKeys = null;
         settlementBagKeysUnavailable = false;
@@ -313,6 +318,13 @@ public class OpenAccountsService {
                 .filter(item -> !item.isRiderPassThroughSettled())
                 .toList();
         List<SettlementCandidateView.Item> riderCodLedger = riderCodLedgerPending(vendorId, items);
+        List<SettlementCandidateView.Item> hsOpen = goodsOpen.stream()
+                .filter(OpenAccountsService::homeServiceBooking)
+                .toList();
+        if (!hsOpen.isEmpty()) {
+            appendHomeServiceTechnician(out, townId, vendorId, hsOpen, start, end, workScope);
+        }
+        goodsOpen = goodsOpen.stream().filter(item -> !homeServiceBooking(item)).toList();
         if (goodsOpen.isEmpty() && riderPassOpen.isEmpty() && riderCodLedger.isEmpty()) {
             return;
         }
@@ -1025,6 +1037,90 @@ public class OpenAccountsService {
                 open.size() == 1 ? open.get(0).getOrderNumber() : null, null));
     }
 
+    private void appendHomeServiceTechnician(
+            List<Line> out,
+            UUID townId,
+            UUID technicianUserId,
+            List<SettlementCandidateView.Item> hsOpen,
+            LocalDate start,
+            LocalDate end,
+            OpenWorkScope workScope) {
+        String helper = helperName(technicianUserId);
+        List<SettlementCandidateView.Item> collect = hsOpen.stream()
+                .filter(item -> SettlementService.vendorHoldsBuyerCash(
+                        item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
+                .toList();
+        List<SettlementCandidateView.Item> pay = hsOpen.stream()
+                .filter(item -> !SettlementService.vendorHoldsBuyerCash(
+                        item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
+                .toList();
+        if (workScope != OpenWorkScope.PAY_ONLY && !collect.isEmpty()) {
+            BigDecimal platform = platformFees(collect);
+            BigDecimal cod = codFees(collect);
+            BigDecimal fee = platform.add(cod);
+            if (fee.signum() > 0) {
+                out.add(line(townId, "VENDOR", technicianUserId, helper, "SEND_BILL",
+                        "InstaAssist / home service — helper held COD",
+                        bagsDetail(collect, "platform + booker fees · " + cashNote(collect)),
+                        periodStart(collect, start), periodEnd(collect, end),
+                        fee, collect.size(), firstOrder(collect), null,
+                        feePart(platform), feePart(cod), null, null, null, null, feePart(shopCodGoodsHeld(collect))));
+            }
+        }
+        if (workScope != OpenWorkScope.RECEIVE_ONLY && !pay.isEmpty()) {
+            BigDecimal net = pay.stream()
+                    .map(item -> money(item.getOnlineRemittanceAmount()))
+                    .filter(amount -> amount.signum() > 0)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (net.signum() > 0) {
+                BigDecimal retained = platformFees(pay);
+                List<SettlementCandidateView.Item> upiPay =
+                        pay.stream().filter(OpenAccountsService::isUpiPaidItem).toList();
+                BigDecimal upiAppReceived = feePart(sumUpiBuyerPaid(upiPay));
+                Integer upiOrderCount = upiPay.isEmpty() ? null : upiPay.size();
+                String extra = "buyer paid KoyaKart (UPI) · pay helper labour net"
+                        + (retained.signum() > 0 ? " · KoyaKart keeps " + inr(retained) : "")
+                        + " · pay " + inr(net);
+                out.add(line(townId, "VENDOR", technicianUserId, helper, "PAY",
+                        "Pay InstaAssist / home-service helper (UPI booking)",
+                        bagsDetail(pay, extra),
+                        periodStart(pay, start), periodEnd(pay, end),
+                        net, pay.size(), firstOrder(pay), null,
+                        feePart(retained), null, null, null, upiAppReceived, upiOrderCount, null));
+            }
+        }
+    }
+
+    private String helperName(UUID userId) {
+        if (userId == null) {
+            return "InstaAssist helper";
+        }
+        String cached = helperNameCache.get(userId);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            UserClient.UserProfileInternal profile = userClient.getById(userId);
+            String name = Stream.of(profile.firstName(), profile.lastName())
+                    .filter(s -> s != null && !s.isBlank())
+                    .reduce((a, b) -> a + " " + b)
+                    .orElse("")
+                    .trim();
+            String phone = profile.phone() == null ? "" : profile.phone().trim();
+            if (!name.isEmpty()) {
+                cached = name;
+            } else if (!phone.isEmpty()) {
+                cached = phone;
+            } else {
+                cached = "InstaAssist helper";
+            }
+        } catch (RuntimeException ex) {
+            cached = "InstaAssist helper";
+        }
+        helperNameCache.put(userId, cached);
+        return cached;
+    }
+
     private String shopName(UUID vendorId) {
         if (vendorId == null) {
             return "Vendor";
@@ -1237,6 +1333,11 @@ public class OpenAccountsService {
         return orderNumber != null && orderNumber.startsWith("DX");
     }
 
+    private static boolean homeServiceBooking(SettlementCandidateView.Item item) {
+        String orderNumber = item.getOrderNumber();
+        return orderNumber != null && orderNumber.startsWith("HS");
+    }
+
     private static BigDecimal money(BigDecimal raw) {
         if (raw == null) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -1287,6 +1388,12 @@ public class OpenAccountsService {
     }
 
     private static BigDecimal buyerUpiTotal(SettlementCandidateView.Item item) {
+        if (homeServiceBooking(item) && item.getOnlineRemittanceAmount() != null
+                && item.getOnlineRemittanceAmount().signum() > 0) {
+            return money(item.getOnlineRemittanceAmount())
+                    .add(money(item.getPlatformFee()))
+                    .add(money(item.getCodFee()));
+        }
         if (item.getOnlineRemittanceAmount() != null && item.getOnlineRemittanceAmount().signum() > 0) {
             return money(item.getOnlineRemittanceAmount());
         }
