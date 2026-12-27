@@ -1,6 +1,7 @@
 import { formatSearchNamesForUi } from '@hlm-catalog';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Button, Card, ConfirmDialog } from '@/shared/ui';
+import { VendorEmpty, VendorTableSkeleton } from '@/shared/VendorCommerceUx';
 import type { CategoryView, DraftPricing, ListingView, MasterItemView } from '../api/listingsApi';
 import type { PublishFailure, PublishResult } from '../hooks/useVendorListings';
 import { TableScrollShell } from './TableScrollShell';
@@ -244,7 +245,7 @@ export function CatalogPicker({
 
   return (
     <>
-    <Card elevated style={styles.card}>
+    <Card elevated className="vp-toolbar" style={styles.card}>
       <div style={styles.head}>
         <div>
           <h3 style={styles.title}>Admin catalog</h3>
@@ -348,9 +349,12 @@ export function CatalogPicker({
       </div>
 
       {loading && items.length === 0 ? (
-        <p style={styles.empty}>Loading products…</p>
+        <VendorTableSkeleton tall />
       ) : items.length === 0 ? (
-        <p style={styles.empty}>No products match your search or filters.</p>
+        <VendorEmpty
+          title="No catalog matches"
+          hint="Try another category, clear search, or switch image filter to see more admin products."
+        />
       ) : (
         <TableScrollShell label="Admin catalog table" maxHeight="min(68vh, 720px)">
           <table style={styles.table}>

@@ -1,0 +1,184 @@
+/* Vendor reports / payouts / listings — premium commerce surfaces */
+
+.vp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 0;
+}
+
+.vp-toolbar {
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, var(--accent) 28%) !important;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--bg-elevated) 96%, #f0fdf4) 0%,
+    color-mix(in srgb, var(--bg-muted) 88%, #ecfdf5) 100%
+  ) !important;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 75%, transparent) inset,
+    0 14px 36px -28px color-mix(in srgb, var(--accent) 35%, #0f172a);
+}
+
+.vp-summary {
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, #1c1917 20%) !important;
+  background: color-mix(in srgb, var(--bg-elevated) 98%, #fff) !important;
+  box-shadow: 0 12px 32px -26px color-mix(in srgb, #0f172a 28%, transparent);
+}
+
+.vp-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr));
+  gap: 0.45rem;
+}
+
+.vp-metric {
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.5rem 0.55rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--bg-elevated) 94%, var(--bg-muted));
+  min-width: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vp-metric--muted {
+  opacity: 0.88;
+}
+
+.vp-metric-label {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.vp-metric-value {
+  margin: 0;
+  font-size: clamp(0.9rem, 2.4vw, 1.05rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.vp-metric-board {
+  border-radius: 16px;
+  padding: 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--accent) 22%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-elevated) 95%, #fff),
+    color-mix(in srgb, var(--bg-muted) 70%, #f8fafc)
+  );
+  box-shadow: 0 16px 40px -32px color-mix(in srgb, #0f172a 30%, transparent);
+}
+
+.vp-metric-board button[class] {
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.vp-metric-board button[class]:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -12px color-mix(in srgb, var(--accent) 40%, #000);
+}
+
+.vp-table-shell {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, #1c1917 18%);
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 28px -24px color-mix(in srgb, #0f172a 32%, transparent);
+  overflow: auto;
+  max-height: min(58vh, 620px);
+}
+
+.vp-table-shell thead th {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.vp-table-shell tbody tr.vp-row {
+  transition: background 0.12s ease;
+}
+
+.vp-table-shell tbody tr.vp-row:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg-muted) 40%, transparent);
+}
+
+.vp-table-shell tbody tr.vp-row:hover td {
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-elevated));
+}
+
+.vp-pane-tabs {
+  margin-bottom: 0.15rem;
+}
+
+.vp-pane-tabs .hlm-pill-segment-track {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.vp-period-bar {
+  width: 100%;
+  min-width: 0;
+}
+
+.vp-period-bar > div > div:first-child {
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 900px) {
+  .vp-period-bar > div > div:first-child {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+.vp-load {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+}
+
+.vp-sk {
+  border-radius: 12px;
+}
+
+.vp-sk-metrics {
+  height: 72px;
+}
+
+.vp-sk-table {
+  height: 220px;
+}
+
+.vp-empty {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  text-align: center;
+  padding: 1.75rem 1rem;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--border) 70%, var(--accent) 30%);
+  background: color-mix(in srgb, var(--bg-muted) 55%, var(--bg-elevated));
+}
+
+.vp-empty-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.vp-empty-hint {
+  margin: 0;
+  max-width: 28rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.vp-listings-tabs {
+  margin-bottom: 0.35rem;
+}

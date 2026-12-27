@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { applyTheme } from '@hlm-theme';
 import { injectGlobalStyles } from '@/shared/theme/globalStyles';
 import { injectAppPolishStyles } from '../../shared/polish/injectAppPolish';
+import './shared/vendorCommerceExperience.css';
 import { AppRouter } from '@/app/AppRouter';
 import { bootstrapNativeApp } from '@hlm-native';
 

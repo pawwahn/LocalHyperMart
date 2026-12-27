@@ -1,6 +1,7 @@
 import { formatSearchNamesForUi, MAX_PRODUCT_IMAGES, productImageSlotIndexes } from '@hlm-catalog';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Button, Card, ConfirmDialog } from '@/shared/ui';
+import { VendorEmpty } from '@/shared/VendorCommerceUx';
 import type { DraftPricing, ListingView, UploadedMedia } from '../api/listingsApi';
 import { TableScrollShell } from './TableScrollShell';
 import { SortableTh } from './SortableTh';
@@ -377,17 +378,17 @@ export function PublishedListings({
 
   if (listings.length === 0) {
     return (
-      <Card style={{ textAlign: 'center', padding: '1.25rem' }}>
-        <p style={{ margin: 0, fontWeight: 700, fontFamily: 'var(--font-display)' }}>
-          Nothing in your town listing yet
-        </p>
-        <p style={styles.empty}>Select products above and publish them for your town buyers.</p>
+      <Card className="vp-toolbar" style={{ padding: '0.5rem' }}>
+        <VendorEmpty
+          title="Nothing in your town listing yet"
+          hint="Open Add products, pick items from the catalog, set prices, and publish for buyers in your town."
+        />
       </Card>
     );
   }
 
   return (
-    <Card elevated style={styles.card}>
+    <Card elevated className="vp-toolbar" style={styles.card}>
       <div style={styles.head}>
         <div>
           <h3 style={styles.title}>My town listings</h3>
@@ -503,17 +504,20 @@ export function PublishedListings({
       ) : null}
 
       {filteredListings.length === 0 ? (
-        <p style={styles.empty}>
-          {query.trim()
-            ? 'No products match your search on this tab.'
-            : onLiveTab
-              ? liveCount === 0
-                ? 'Nothing is live yet. Open the Hidden tab to show items, or publish from Add products.'
-                : 'No live listings on this page.'
-              : hiddenCount === 0
-                ? 'You have no hidden listings — everything published is live for buyers.'
-                : 'No hidden listings on this page.'}
-        </p>
+        <VendorEmpty
+          title="No matches on this tab"
+          hint={
+            query.trim()
+              ? 'Clear search or try the other Live / Hidden tab.'
+              : onLiveTab
+                ? liveCount === 0
+                  ? 'Nothing is live yet — use Hidden to show items, or publish from Add products.'
+                  : 'No live listings on this page.'
+                : hiddenCount === 0
+                  ? 'Everything you published is live for buyers.'
+                  : 'No hidden listings on this page.'
+          }
+        />
       ) : (
         <TableScrollShell label="My listings table" maxHeight="min(68vh, 720px)">
           <table style={styles.table}>

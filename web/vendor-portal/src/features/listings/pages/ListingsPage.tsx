@@ -1,7 +1,9 @@
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner } from '@/shared/ui';
+import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
+import { VendorTableSkeleton } from '@/shared/VendorCommerceUx';
 import { useVendorListings } from '../hooks/useVendorListings';
 import { CatalogPicker } from '../components/CatalogPicker';
 import { PublishedListings } from '../components/PublishedListings';
@@ -66,6 +68,17 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
   const [excelNotice, setExcelNotice] = useState<string | null>(null);
   const [excelError, setExcelError] = useState<string | null>(null);
 
+  const listingTabs = useMemo(
+    () => [
+      { id: 'catalog' as const, label: `Add products · ${catalogStats.notListed} left` },
+      {
+        id: 'mine' as const,
+        label: `My listings · ${catalogStats.inMyListing}${catalogStats.inMyListing > 0 ? ` (${catalogStats.live} live)` : ''}`,
+      },
+    ],
+    [catalogStats],
+  );
+
   usePortalChrome(
     {
       title: 'Listings',
@@ -75,7 +88,7 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
   );
 
   return (
-    <>
+    <div className="vp-page">
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {excelError ? (
         <Banner tone="danger">
@@ -86,36 +99,20 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
       {excelNotice ? <Banner tone="success">{excelNotice}</Banner> : null}
 
       {loading ? (
-        <p style={styles.muted}>Loading listings…</p>
+        <VendorTableSkeleton tall />
       ) : (
         <>
-          <div style={styles.tabs} role="tablist" aria-label="Listings views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'catalog'}
-              style={tab === 'catalog' ? styles.tabActive : styles.tab}
-              onClick={() => setTab('catalog')}
-            >
-              Add products
-              <span style={styles.tabMeta}>{catalogStats.notListed} left</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'mine'}
-              style={tab === 'mine' ? styles.tabActive : styles.tab}
-              onClick={() => setTab('mine')}
-            >
-              My listings
-              <span style={styles.tabMeta}>
-                {catalogStats.inMyListing}
-                {catalogStats.inMyListing > 0
-                  ? ` · ${catalogStats.live} live`
-                  : ''}
-              </span>
-            </button>
-          </div>
+          <PillSegmentBar
+            className="vp-listings-tabs"
+            value={tab}
+            options={listingTabs}
+            onChange={setTab}
+            ariaLabel="Listings views"
+            segmentRole="tablist"
+            buttonRole="tab"
+            dense
+            fill
+          />
 
           {tab === 'catalog' ? (
             <CatalogPicker
@@ -183,7 +180,7 @@ export function ListingsPage({ active = true }: { active?: boolean }) {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 

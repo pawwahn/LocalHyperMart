@@ -27,12 +27,18 @@ import {
 } from '@/features/payouts/payoutCopy';
 import { modeTxnFields, salesRowShopHeld } from '../reportModeTxn';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
+import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
 import {
   VendorGstFilingPanel,
-  reportSectionTabStyles,
 } from '@/features/reports/components/VendorGstFilingPanel';
+import { VendorEmpty, VendorTableSkeleton } from '@/shared/VendorCommerceUx';
 
 type ReportSection = 'sales' | 'gst';
+
+const REPORT_SECTIONS: { id: ReportSection; label: string }[] = [
+  { id: 'sales', label: 'Sales & payouts' },
+  { id: 'gst', label: 'GST filing pack' },
+];
 
 const PAYOUT_FILTERS: Array<{ id: PayoutFilter; label: string }> = [
   { id: 'all', label: 'All orders' },
@@ -172,27 +178,18 @@ export function ReportsPage({ active = true }: { active?: boolean }) {
   }
 
   return (
-    <>
-      <div style={reportSectionTabStyles.sectionTabs} role="tablist" aria-label="Report type">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === 'sales'}
-          style={section === 'sales' ? reportSectionTabStyles.sectionTabOn : reportSectionTabStyles.sectionTab}
-          onClick={() => setSection('sales')}
-        >
-          Sales & payouts
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === 'gst'}
-          style={section === 'gst' ? reportSectionTabStyles.sectionTabOn : reportSectionTabStyles.sectionTab}
-          onClick={() => setSection('gst')}
-        >
-          GST filing pack
-        </button>
-      </div>
+    <div className="vp-page">
+      <PillSegmentBar
+        value={section}
+        options={REPORT_SECTIONS}
+        onChange={setSection}
+        ariaLabel="Report type"
+        segmentRole="tablist"
+        buttonRole="tab"
+        dense
+        fill
+        className="vp-pane-tabs"
+      />
 
       {section === 'gst' ? <VendorGstFilingPanel active={active} /> : null}
 
@@ -200,16 +197,20 @@ export function ReportsPage({ active = true }: { active?: boolean }) {
       <>
       {error ? <Banner tone="danger">{error}</Banner> : null}
 
-      <Card elevated padding="sm" style={styles.filterCard}>
-        <DateRangePresetBar
-          preset={preset}
-          from={from}
-          to={to}
-          onPresetChange={setPreset}
-          onFromChange={setFrom}
-          onToChange={setTo}
-          ariaLabel="Sales report period"
-        />
+      <Card elevated padding="sm" className="vp-toolbar" style={styles.filterCard}>
+        <div className="vp-period-bar">
+          <DateRangePresetBar
+            dense
+            twoRows
+            preset={preset}
+            from={from}
+            to={to}
+            onPresetChange={setPreset}
+            onFromChange={setFrom}
+            onToChange={setTo}
+            ariaLabel="Sales report period"
+          />
+        </div>
 
         <div style={styles.filterRow}>
           <select
@@ -266,14 +267,14 @@ export function ReportsPage({ active = true }: { active?: boolean }) {
 
       {report ? (
         <>
-          <Card elevated padding="sm" style={styles.summaryCard}>
+          <Card elevated padding="sm" className="vp-summary" style={styles.summaryCard}>
             <div style={styles.summaryHead}>
               <span style={styles.summaryTitle}>Summary</span>
               <span style={styles.summaryRange}>
                 {report.from} → {report.to}
               </span>
             </div>
-            <div style={styles.summaryGrid}>
+            <div className="vp-summary-grid" style={styles.summaryGrid}>
               <Metric label="Orders" value={String(report.orderCount)} hint="Orders in range" />
               <Metric label="Gross" value={formatMoney(report.grossSales)} hint="Shop subtotal" />
               <Metric
@@ -378,12 +379,15 @@ export function ReportsPage({ active = true }: { active?: boolean }) {
             </div>
 
             {loading ? (
-              <p style={styles.muted}>Loading…</p>
+              <VendorTableSkeleton tall />
             ) : total === 0 ? (
-              <p style={styles.muted}>No orders match this filter.</p>
+              <VendorEmpty
+                title="No orders in this view"
+                hint="Widen the date range, set payout filter to All orders, or clear search and status filters."
+              />
             ) : (
               <>
-                <div style={styles.tableWrap}>
+                <div className="vp-table-shell" style={styles.tableWrap}>
                   <table style={styles.table}>
                     <thead>
                       <tr>
@@ -468,11 +472,16 @@ export function ReportsPage({ active = true }: { active?: boolean }) {
           </Card>
         </>
       ) : loading ? (
-        <p style={styles.muted}>Loading report…</p>
-      ) : null}
+        <VendorTableSkeleton />
+      ) : (
+        <VendorEmpty
+          title="Run a report"
+          hint="Pick a period above and tap Run to load sales, payout due, and order lines for your shop."
+        />
+      )}
       </>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -488,9 +497,13 @@ function Metric({
   muted?: boolean;
 }) {
   return (
-    <div style={{ ...styles.metric, ...(muted ? styles.metricMuted : null) }} title={hint}>
-      <span style={styles.metricLabel}>{label}</span>
-      <strong style={styles.metricValue}>{value}</strong>
+    <div
+      className={`vp-metric${muted ? ' vp-metric--muted' : ''}`}
+      style={{ ...(muted ? styles.metricMuted : null) }}
+      title={hint}
+    >
+      <span className="vp-metric-label">{label}</span>
+      <strong className="vp-metric-value hlm-price">{value}</strong>
     </div>
   );
 }
@@ -516,7 +529,7 @@ function OrderRow({
   const modeTxn = modeTxnFields(row, payout);
   return (
     <Fragment>
-      <tr>
+      <tr className="vp-row">
         {hasExpandable ? (
           <td style={styles.tdToggle}>
             {canExpand ? (

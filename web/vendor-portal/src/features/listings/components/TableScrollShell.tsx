@@ -10,6 +10,7 @@ type Props = {
 export function TableScrollShell({ label, maxHeight = 'min(62vh, 640px)', children }: Props) {
   return (
     <div
+      className="vp-table-shell"
       style={{ ...styles.wrap, maxHeight }}
       tabIndex={0}
       role="region"
@@ -24,8 +25,8 @@ const styles: Record<string, CSSProperties> = {
   wrap: {
     overflowX: 'auto',
     overflowY: 'auto',
-    border: '1px solid var(--border)',
-    borderRadius: 'var(--radius-md)',
+    border: 'none',
+    borderRadius: 14,
     WebkitOverflowScrolling: 'touch',
     overscrollBehavior: 'contain',
     touchAction: 'pan-x pan-y',
