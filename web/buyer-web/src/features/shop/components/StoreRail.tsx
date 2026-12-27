@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from 'react';
+import { useRef } from 'react';
 import type { CatalogItemView } from '../api/shopApi';
 import { ProductCard } from './ProductCard';
 
@@ -15,6 +15,37 @@ type Props = {
 };
 
 const RAIL_CSS = `
+  .hlm-store-rail {
+    display: grid;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+  .hlm-store-rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .hlm-store-rail-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.02rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    min-width: 0;
+  }
+  .hlm-store-rail-see-all {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 800;
+    font-size: 0.78rem;
+    padding: 0.2rem 0;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
   .store-rail-viewport {
     overflow-x: auto;
     overflow-y: hidden;
@@ -54,13 +85,13 @@ export function StoreRail({
   if (items.length === 0) return null;
 
   return (
-    <section style={styles.section} aria-label={title}>
+    <section className="hlm-store-rail" aria-label={title}>
       <style>{RAIL_CSS}</style>
-      <div style={styles.head}>
-        <h2 style={styles.title}>{title}</h2>
+      <div className="hlm-store-rail-head">
+        <h2 className="hlm-store-rail-title">{title}</h2>
         {onSeeAll ? (
-          <button type="button" style={styles.seeAll} onClick={onSeeAll}>
-            See All ›
+          <button type="button" className="hlm-store-rail-see-all" onClick={onSeeAll}>
+            See all
           </button>
         ) : null}
       </div>
@@ -94,36 +125,3 @@ export function StoreRail({
   );
 }
 
-const styles: Record<string, CSSProperties> = {
-  section: {
-    display: 'grid',
-    gap: '0.4rem',
-    minWidth: 0,
-  },
-  head: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '0.5rem',
-    minWidth: 0,
-  },
-  title: {
-    margin: 0,
-    fontFamily: 'var(--font-display)',
-    fontSize: '1.02rem',
-    fontWeight: 800,
-    letterSpacing: '-0.03em',
-    color: 'var(--text)',
-    minWidth: 0,
-  },
-  seeAll: {
-    border: 'none',
-    background: 'transparent',
-    color: 'var(--accent)',
-    fontWeight: 800,
-    fontSize: '0.78rem',
-    padding: '0.2rem 0',
-    cursor: 'pointer',
-    flexShrink: 0,
-  },
-};

@@ -71,55 +71,16 @@ export function BuyAgainBar({ townId, token, busy = false, onMessage, onError }:
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '0.55rem',
-        width: '100%',
-        minHeight: 48,
-        padding: '0.45rem 0.55rem',
-        border: '1px solid color-mix(in srgb, var(--accent) 18%, var(--border))',
-        borderRadius: 12,
-        background: 'color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated))',
-      }}
-    >
-      <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-          Repeat last order
-        </span>
-        <span
-          style={{
-            display: 'block',
-            fontSize: '0.68rem',
-            fontWeight: 500,
-            color: 'var(--text-muted)',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {orderSubtitle(order)}
-        </span>
+    <div className="hlm-buy-again-bar">
+      <span className="hlm-buy-again-copy">
+        <span className="hlm-buy-again-title">Repeat last order</span>
+        <span className="hlm-buy-again-sub">{orderSubtitle(order)}</span>
       </span>
       <button
         type="button"
+        className="hlm-buy-again-cta"
         onClick={() => void buyAgain()}
         disabled={working || busy}
-        style={{
-          flexShrink: 0,
-          minHeight: 36,
-          padding: '0 0.85rem',
-          border: 'none',
-          borderRadius: 999,
-          background: 'var(--accent)',
-          color: 'var(--text-inverse)',
-          fontSize: '0.72rem',
-          fontWeight: 600,
-          cursor: working || busy ? 'not-allowed' : 'pointer',
-          opacity: working || busy ? 0.65 : 1,
-        }}
       >
         {working ? 'Adding…' : 'Add all'}
       </button>

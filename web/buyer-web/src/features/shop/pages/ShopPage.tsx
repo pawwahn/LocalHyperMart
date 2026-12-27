@@ -20,7 +20,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { getPublicPlatformSettings } from '@/features/auth/api/platformSettingsApi';
 import { DeliveryHero } from '../components/DeliveryHero';
-import { ShopHomeFooter } from '../components/ShopHomeFooter';
 import { MembershipPlansSheet } from '../components/MembershipPlansSheet';
 import { ProductCard } from '../components/ProductCard';
 import { ProductQuickView } from '../components/ProductQuickView';
@@ -28,6 +27,10 @@ import { ProductRail } from '../components/ProductRail';
 import { StoreRail } from '../components/StoreRail';
 import { ShopSpecialOffersBanner } from '../components/ShopSpecialOffersBanner';
 import { ensureShopHomeAislesCss } from '../components/shopHomeAisles.css';
+import { ensureCategoriesBrowseCss } from '../components/categoriesBrowse.css';
+import { ensureShopHomeExperienceCss } from '../components/shopHomeExperience.css';
+import { CategoriesBrowseHero } from '../components/CategoriesBrowseHero';
+import { CategoriesAisleHeading } from '../components/CategoriesAisleHeading';
 import { BestDealsSheet } from '../components/BestDealsSheet';
 import { groupCategoriesIntoAisles } from '../lib/aisles';
 import { useBrowserVoiceSearch } from '../hooks/useBrowserVoiceSearch';
@@ -39,6 +42,14 @@ import { buildShopHomeJumpCards, HOME_RAIL_SECTION_IDS } from '../config/shopHom
 import { IconMic, IconMicActive, IconSearch } from '@/shared/ui/ChromeIcons';
 
 const SEARCH_HINTS = ['Egg', 'Bread', 'Milk', 'Rice', 'Maggi', 'Tomato'];
+const BROWSE_HINT_TINTS: Record<string, string> = {
+  Egg: '#F4D35E',
+  Bread: '#E8C49A',
+  Milk: '#A8D4F5',
+  Rice: '#F5E6C8',
+  Maggi: '#F5A623',
+  Tomato: '#F08080',
+};
 const RECENT_SEARCHES_KEY = 'koyakart-recent-searches';
 
 function readRecentSearches(): string[] {
@@ -163,7 +174,10 @@ export function ShopPage({ browseOnly = false }: Props) {
   );
   useEffect(() => {
     ensureShopHomeAislesCss();
-  }, []);
+    ensureCategoriesBrowseCss();
+    if (browseOnly) return;
+    ensureShopHomeExperienceCss();
+  }, [browseOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -266,6 +280,11 @@ export function ShopPage({ browseOnly = false }: Props) {
       : categories.filter((c) => !c.parentId);
     return groupCategoriesIntoAisles(list);
   }, [categories, query]);
+
+  const browseCatalogCount = useMemo(
+    () => categories.filter((c) => !c.parentId).length,
+    [categories],
+  );
 
   useEffect(() => {
     if (!townId || browseOnly) {
@@ -611,6 +630,7 @@ export function ShopPage({ browseOnly = false }: Props) {
     <PortalShell
       hideTitle
       shopChrome
+      shellClassName={browseOnly ? 'hlm-categories-browse-shell' : 'hlm-shop-home-shell'}
       showDeliveryBanner={false}
       cartCount={cart?.itemCount ?? 0}
       cartTotalLabel={cart?.payableLabel}
@@ -633,40 +653,70 @@ export function ShopPage({ browseOnly = false }: Props) {
         if (showFeed) void loadPage(0, false);
       }}
     >
-      <div style={styles.searchShell}>
-        <span style={styles.searchIcon} aria-hidden>
-          <IconSearch />
-        </span>
-        <input
-          className="hlm-search-input"
-          aria-label={inCategory ? `Search in ${selected?.name}` : 'Search products'}
-          placeholder={
-            listening
-              ? 'Listening… say a product'
-              : inCategory
-                ? `Search in ${selected?.name}`
-                : `Search for "${SEARCH_HINTS[hintIndex]}"`
+      <div
+        className={
+          !inCategory
+            ? browseOnly
+              ? 'hlm-cat-browse-stack'
+              : !searching
+                ? 'hlm-shop-home-top'
+                : undefined
+            : undefined
+        }
+      >
+        {browseOnly && !inCategory && !searching ? (
+          <CategoriesBrowseHero
+            etaLabel={deliveryWindowLabel || 'Today'}
+            categoryCount={browseCatalogCount}
+            aisleCount={aisles.length}
+          />
+        ) : null}
+        <div
+          className={
+            !inCategory
+              ? browseOnly
+                ? 'hlm-categories-search-shell'
+                : 'hlm-shop-home-search-shell'
+              : undefined
           }
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={styles.search}
-        />
-        {query ? (
-          <button type="button" style={styles.clearSearch} onClick={clearSearch} aria-label="Clear search">
-            ×
-          </button>
-        ) : null}
-        {supported ? (
-          <button
-            type="button"
-            style={listening ? styles.micActive : styles.mic}
-            onClick={toggleVoice}
-            aria-label={listening ? 'Stop voice search' : 'Voice search'}
-            title="Voice search"
-          >
-            {listening ? <IconMicActive /> : <IconMic />}
-          </button>
-        ) : null}
+          style={styles.searchShell}
+        >
+          <span style={styles.searchIcon} aria-hidden>
+            <IconSearch />
+          </span>
+          <input
+            className="hlm-search-input"
+            aria-label={inCategory ? `Search in ${selected?.name}` : 'Search products'}
+            placeholder={
+              listening
+                ? 'Listening… say a product'
+                : inCategory
+                  ? `Search in ${selected?.name}`
+                  : browseOnly
+                    ? `Search categories & products — "${SEARCH_HINTS[hintIndex]}"`
+                    : `Search for "${SEARCH_HINTS[hintIndex]}"`
+            }
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={styles.search}
+          />
+          {query ? (
+            <button type="button" style={styles.clearSearch} onClick={clearSearch} aria-label="Clear search">
+              ×
+            </button>
+          ) : null}
+          {supported ? (
+            <button
+              type="button"
+              style={listening ? styles.micActive : styles.mic}
+              onClick={toggleVoice}
+              aria-label={listening ? 'Stop voice search' : 'Voice search'}
+              title="Voice search"
+            >
+              {listening ? <IconMicActive /> : <IconMic />}
+            </button>
+          ) : null}
+        </div>
       </div>
       {!inCategory && !searching && recentSearches.length > 0 ? (
         <div style={styles.recentBlock}>
@@ -686,12 +736,13 @@ export function ShopPage({ browseOnly = false }: Props) {
         </div>
       ) : null}
       {!inCategory && !searching ? (
-        <div style={styles.hints} aria-label="Popular searches">
+        <div className="hlm-cat-browse-hints" aria-label="Popular searches">
           {SEARCH_HINTS.map((hint) => (
             <button
               key={hint}
               type="button"
-              style={styles.hint}
+              className="hlm-cat-browse-hint"
+              style={{ '--hint-accent': BROWSE_HINT_TINTS[hint] ?? 'var(--accent)' } as CSSProperties}
               onClick={() => setQuery(hint)}
             >
               {hint}
@@ -708,115 +759,143 @@ export function ShopPage({ browseOnly = false }: Props) {
 
       {!inCategory ? (
         <>
-          {browseOnly || searching ? null : (
-            <DeliveryHero
-              showPlans={membershipOnSale}
-              onOpenPlans={() => {
-                if (isAuthenticated) setPlansOpen(true);
-                else navigate('/membership');
-              }}
-            />
-          )}
-          {!browseOnly && !inCategory && !searching ? (
-            <ShopHomeJumpCarousel cards={jumpCards} onNavigate={(path) => navigate(path)} />
-          ) : null}
-          {!browseOnly && !inCategory && !searching && isAuthenticated && session?.accessToken && townId ? (
-            <BuyAgainBar
-              townId={townId}
-              token={session.accessToken}
-              busy={busy}
-              onMessage={async (message) => {
-                setNotice(message);
-                await reload();
-              }}
-              onError={(message) => setError(message || null)}
-            />
-          ) : null}
-          {browseOnly || searching ? null : (
-            <ProductRail
-              title="Buy again"
-              items={buyAgainItems}
-              quantityFor={quantityFor}
-              busyKey={busyKey}
-              onOpen={setQuickView}
-              onIncrease={(id) => void doIncrease(id)}
-              onDecrease={(id) => void doDecrease(id)}
-            />
-          )}
-          {browseOnly || searching ? null : (
-            <ProductRail
-              title="Picked for you"
-              items={forYouItems}
-              autoMove
-              quantityFor={quantityFor}
-              busyKey={busyKey}
-              onOpen={setQuickView}
-              onIncrease={(id) => void doIncrease(id)}
-              onDecrease={(id) => void doDecrease(id)}
-            />
-          )}
-          {browseOnly || searching ? null : (
-            <div id={HOME_RAIL_SECTION_IDS.offers} className="hlm-home-rail-anchor">
-              {showOffers ? (
-                <ProductRail
-                  title="Offers in your town"
-                  items={offerItems}
-                  autoMove
-                  quantityFor={quantityFor}
-                  busyKey={busyKey}
-                  onOpen={setQuickView}
-                  onIncrease={(id) => void doIncrease(id)}
-                  onDecrease={(id) => void doDecrease(id)}
+          {!browseOnly && !searching ? (
+            <div className="hlm-shop-home-feed">
+              <div className="hlm-shop-home-spotlight">
+                <DeliveryHero
+                  showPlans={membershipOnSale}
+                  onOpenPlans={() => {
+                    if (isAuthenticated) setPlansOpen(true);
+                    else navigate('/membership');
+                  }}
                 />
-              ) : null}
-            </div>
-          )}
-          {browseOnly || searching
-            ? null
-            : storeRails.map((rail) => {
-                const anchorId =
-                  rail.id === 'skin'
-                    ? HOME_RAIL_SECTION_IDS.skincare
-                    : rail.id === 'fresh'
-                      ? HOME_RAIL_SECTION_IDS.fresh
-                      : rail.id === 'farm'
-                        ? HOME_RAIL_SECTION_IDS.farm
-                        : undefined;
-                return (
-                  <div key={rail.id} id={anchorId} className={anchorId ? 'hlm-home-rail-anchor' : undefined}>
-                    <StoreRail
-                      title={rail.title}
-                      items={rail.items}
-                      etaLabel={shortEta(deliveryWindowLabel)}
+                <ShopHomeJumpCarousel cards={jumpCards} onNavigate={(path) => navigate(path)} />
+                {isAuthenticated && session?.accessToken && townId ? (
+                  <BuyAgainBar
+                    townId={townId}
+                    token={session.accessToken}
+                    busy={busy}
+                    onMessage={async (message) => {
+                      setNotice(message);
+                      await reload();
+                    }}
+                    onError={(message) => setError(message || null)}
+                  />
+                ) : null}
+              </div>
+              <div className="hlm-shop-home-rail-stack">
+                {buyAgainItems.length > 0 ? (
+                  <div className="hlm-shop-home-rail-card">
+                    <ProductRail
+                      title="Buy again"
+                      items={buyAgainItems}
                       quantityFor={quantityFor}
                       busyKey={busyKey}
                       onOpen={setQuickView}
                       onIncrease={(id) => void doIncrease(id)}
                       onDecrease={(id) => void doDecrease(id)}
-                      onSeeAll={
-                        rail.categoryId
-                          ? () => {
-                              const category = categories.find((item) => item.id === rail.categoryId);
-                              if (category) openCategory(category);
-                            }
-                          : undefined
-                      }
                     />
                   </div>
-                );
-              })}
-          {browseOnly || searching ? null : (
-            <div style={styles.homeHeroAd}>
-              <AdSlot slot="home_hero" variant="strip" />
+                ) : null}
+                {forYouItems.length > 0 ? (
+                  <div className="hlm-shop-home-rail-card">
+                    <ProductRail
+                      title="Picked for you"
+                      items={forYouItems}
+                      autoMove
+                      quantityFor={quantityFor}
+                      busyKey={busyKey}
+                      onOpen={setQuickView}
+                      onIncrease={(id) => void doIncrease(id)}
+                      onDecrease={(id) => void doDecrease(id)}
+                    />
+                  </div>
+                ) : null}
+                {showOffers ? (
+                  <div
+                    id={HOME_RAIL_SECTION_IDS.offers}
+                    className="hlm-home-rail-anchor hlm-shop-home-rail-card"
+                  >
+                    <ProductRail
+                      title="Offers in your town"
+                      items={offerItems}
+                      autoMove
+                      quantityFor={quantityFor}
+                      busyKey={busyKey}
+                      onOpen={setQuickView}
+                      onIncrease={(id) => void doIncrease(id)}
+                      onDecrease={(id) => void doDecrease(id)}
+                    />
+                  </div>
+                ) : null}
+                {storeRails.filter((rail) => rail.items.length > 0).map((rail) => {
+                  const anchorId =
+                    rail.id === 'skin'
+                      ? HOME_RAIL_SECTION_IDS.skincare
+                      : rail.id === 'fresh'
+                        ? HOME_RAIL_SECTION_IDS.fresh
+                        : rail.id === 'farm'
+                          ? HOME_RAIL_SECTION_IDS.farm
+                          : undefined;
+                  return (
+                    <div
+                      key={rail.id}
+                      id={anchorId}
+                      className={[
+                        'hlm-shop-home-rail-card',
+                        anchorId ? 'hlm-home-rail-anchor' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    >
+                      <StoreRail
+                        title={rail.title}
+                        items={rail.items}
+                        etaLabel={shortEta(deliveryWindowLabel)}
+                        quantityFor={quantityFor}
+                        busyKey={busyKey}
+                        onOpen={setQuickView}
+                        onIncrease={(id) => void doIncrease(id)}
+                        onDecrease={(id) => void doDecrease(id)}
+                        onSeeAll={
+                          rail.categoryId
+                            ? () => {
+                                const category = categories.find((item) => item.id === rail.categoryId);
+                                if (category) openCategory(category);
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={styles.homeHeroAd}>
+                <AdSlot slot="home_hero" variant="strip" />
+              </div>
             </div>
-          )}
+          ) : null}
           {!searching || aisles.length > 0 ? (
             aisles.length === 0 ? (
-              <EmptyState
-                icon="🛒"
-                title="No categories yet"
-                description="Catalog categories will show up here."
-              />
+              browseOnly ? (
+                <div className="hlm-cat-browse-empty">
+                  <p className="hlm-cat-browse-empty-icon" aria-hidden>
+                    🛒
+                  </p>
+                  <h2 className="hlm-cat-browse-empty-title">No categories yet</h2>
+                  <p className="hlm-cat-browse-empty-desc">
+                    {townId
+                      ? 'Your catalog is on its way — check back soon or try Home for featured picks.'
+                      : 'Choose your town above to unlock every aisle from local shops.'}
+                  </p>
+                </div>
+              ) : (
+                <EmptyState
+                  icon="🛒"
+                  title="No categories yet"
+                  description="Catalog categories will show up here."
+                />
+              )
             ) : (
               <>
                 {browseOnly || searching ? null : (
@@ -832,7 +911,19 @@ export function ShopPage({ browseOnly = false }: Props) {
                     />
                   </div>
                 )}
-                <div className="hlm-shop-home-categories">
+                <div
+                  className={
+                    browseOnly
+                      ? 'hlm-shop-home-categories hlm-shop-home-categories--browse'
+                      : 'hlm-shop-home-categories hlm-shop-home-categories--home'
+                  }
+                >
+                {!browseOnly && !searching ? (
+                  <div className="hlm-shop-home-category-intro">
+                    <h2>Browse all aisles</h2>
+                    <p>Fresh, snacks, household & more — delivered from neighbourhood stores.</p>
+                  </div>
+                ) : null}
                 {(() => {
                   let tileIndex = 0;
                   let midAdInserted = false;
@@ -847,6 +938,7 @@ export function ShopPage({ browseOnly = false }: Props) {
                           key={cat.id}
                           label={cat.name}
                           imageUrl={cat.imageUrl}
+                          browse={!searching}
                           onClick={() => openCategory(cat)}
                         />,
                       );
@@ -876,13 +968,24 @@ export function ShopPage({ browseOnly = false }: Props) {
                         }
                       }
                     }
-                    const heading = (
+                    const heading = searching ? (
                       <h2 key={`${aisle.title}-heading`} className="hlm-aisle-heading-full">
                         {aisle.title}
                       </h2>
+                    ) : (
+                      <CategoriesAisleHeading
+                        key={`${aisle.title}-heading`}
+                        title={aisle.title}
+                        count={aisle.categories.length}
+                      />
                     );
+                    const aisleSurface = searching
+                      ? 'hlm-shop-home-aisle-full'
+                      : browseOnly
+                        ? 'hlm-shop-home-aisle-full hlm-shop-home-aisle-full--browse'
+                        : 'hlm-shop-home-aisle-full hlm-shop-home-aisle-full--home';
                     return (
-                      <section key={aisle.title} className="hlm-shop-home-aisle-full" aria-label={aisle.title}>
+                      <section key={aisle.title} className={aisleSurface} aria-label={aisle.title}>
                         <div className="hlm-shop-home-directory hlm-shop-home-directory--full">
                           {heading}
                           {tiles}
@@ -895,7 +998,6 @@ export function ShopPage({ browseOnly = false }: Props) {
               </>
             )
           ) : null}
-          {!showFeed ? <ShopHomeFooter /> : null}
         </>
       ) : null}
 

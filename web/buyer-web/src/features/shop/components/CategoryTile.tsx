@@ -12,10 +12,12 @@ type Props = {
   emoji?: string;
   imageUrl?: string | null;
   staggerIndex?: number;
+  /** Categories tab — richer tiles with tinted cards. */
+  browse?: boolean;
   onClick: () => void;
 };
 
-export function CategoryTile({ label, emoji, imageUrl, onClick }: Props) {
+export function CategoryTile({ label, emoji, imageUrl, browse = false, onClick }: Props) {
   const visual = visualForCategory(label);
   const icons = visual.icons.length ? visual.icons : [emoji ?? '🛒'];
   const solo = icons.length === 1;
@@ -28,7 +30,7 @@ export function CategoryTile({ label, emoji, imageUrl, onClick }: Props) {
   return (
     <button
       type="button"
-      className="hlm-cat-tile"
+      className={browse ? 'hlm-cat-tile hlm-cat-tile--browse' : 'hlm-cat-tile'}
       style={{ '--cat-tint': visual.tint } as CSSProperties}
       onClick={onClick}
     >

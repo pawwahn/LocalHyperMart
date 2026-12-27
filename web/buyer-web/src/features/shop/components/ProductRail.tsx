@@ -16,6 +16,47 @@ type Props = {
 };
 
 const RAIL_CSS = `
+  .hlm-product-rail {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
+  }
+  .hlm-product-rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .hlm-product-rail-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--text);
+    min-width: 0;
+  }
+  .hlm-product-rail-arrows {
+    display: flex;
+    gap: 0.3rem;
+    flex-shrink: 0;
+  }
+  .hlm-product-rail-arrow {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
   .product-rail-viewport {
     overflow-x: auto;
     overflow-y: hidden;
@@ -193,15 +234,15 @@ export function ProductRail({
   const shown = loop ? [...items, ...items] : items;
 
   return (
-    <section style={styles.section} aria-label={title}>
+    <section className="hlm-product-rail" aria-label={title}>
       <style>{RAIL_CSS}</style>
-      <div style={styles.head}>
-        <h2 style={styles.title}>{title}</h2>
+      <div className="hlm-product-rail-head">
+        <h2 className="hlm-product-rail-title">{title}</h2>
         {canMove ? (
-          <div style={styles.arrows}>
+          <div className="hlm-product-rail-arrows">
             <button
               type="button"
-              style={styles.arrow}
+              className="hlm-product-rail-arrow"
               aria-label="Show previous products"
               onClick={() => nudge(-1)}
             >
@@ -211,7 +252,7 @@ export function ProductRail({
             </button>
             <button
               type="button"
-              style={styles.arrow}
+              className="hlm-product-rail-arrow"
               aria-label="Show next products"
               onClick={() => nudge(1)}
             >
@@ -250,47 +291,6 @@ export function ProductRail({
 }
 
 const styles: Record<string, CSSProperties> = {
-  section: {
-    display: 'grid',
-    gap: '0.35rem',
-    minWidth: 0,
-    position: 'relative',
-    zIndex: 1,
-    isolation: 'isolate',
-  },
-  head: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '0.5rem',
-    minWidth: 0,
-  },
-  title: {
-    margin: 0,
-    fontFamily: 'var(--font-display)',
-    fontSize: '0.95rem',
-    fontWeight: 700,
-    letterSpacing: '-0.025em',
-    color: 'var(--text)',
-    minWidth: 0,
-  },
-  arrows: {
-    display: 'flex',
-    gap: '0.3rem',
-    flexShrink: 0,
-  },
-  arrow: {
-    width: 34,
-    height: 34,
-    padding: 0,
-    borderRadius: 10,
-    border: '1px solid color-mix(in srgb, var(--border) 90%, transparent)',
-    background: 'var(--bg-elevated)',
-    color: 'var(--text-muted)',
-    cursor: 'pointer',
-    display: 'grid',
-    placeItems: 'center',
-  },
   arrowIconPrev: { display: 'grid', transform: 'rotate(90deg)' },
   arrowIconNext: { display: 'grid', transform: 'rotate(-90deg)' },
 };
