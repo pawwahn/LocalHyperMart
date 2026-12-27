@@ -32,6 +32,11 @@ export type DriverProfile = {
   blockedDateDetails?: Array<{ date: string; source: string; bookingOrderId?: string | null }>;
   aadhaarMediaId?: string | null;
   drivingLicenseMediaId?: string | null;
+  securityDepositBalance?: number;
+  securityDepositRequired?: number;
+  noShowPenaltyAmount?: number;
+  noShowGraceMinutes?: number;
+  dutyReminderMinutesBefore?: number;
 };
 
 export type DriverHireTrip = {
@@ -53,6 +58,10 @@ export type DriverHireTrip = {
   driverPerRidePlatformFee?: number | null;
   driverPerRidePlatformFeeAt?: string | null;
   driverPerRidePlatformFeeBilled?: boolean | null;
+  routeOneWayKm?: number | null;
+  scheduleRiskWarning?: boolean;
+  scheduleRiskMessage?: string | null;
+  suggestedMinHireHours?: number | null;
 };
 
 export type DriverTripPlatformFeeRow = {
@@ -147,6 +156,28 @@ export async function fetchDriverMe(token: string) {
   return normalizeDriverProfile(profile);
 }
 
+export type DriverSecurityLedgerRow = {
+  id: string;
+  entryType: string;
+  amount: number;
+  balanceAfter: number;
+  orderId?: string | null;
+  note?: string | null;
+  createdAt: string;
+};
+
+export async function fetchSecurityDepositLedger(token: string, limit = 30) {
+  const rows = await apiRequest<DriverSecurityLedgerRow[]>(
+    `/api/v1/hire-drivers/me/security-deposit/ledger?limit=${limit}`,
+    { token },
+  );
+  return (rows ?? []).map((row) => ({
+    ...row,
+    amount: num(row.amount),
+    balanceAfter: num(row.balanceAfter),
+  }));
+}
+
 /** Public town settings — driver subscription amounts (resolved with platform defaults). */
 export async function fetchTownDriverHireSubscription(townId: string) {
   const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/shop-settings`);
@@ -157,6 +188,10 @@ export async function fetchTownDriverHireSubscription(townId: string) {
     perTripFee: num(
       data?.driverHireDriverPerTripFee ?? data?.driverHireDriverBookingFee,
     ),
+    securityDepositRequired: num(data?.driverHireSecurityDepositAmount),
+    noShowPenalty: num(data?.driverHireNoShowPenaltyAmount),
+    noShowGraceMinutes: num(data?.driverHireNoShowGraceMinutes) || 90,
+    dutyReminderMinutesBefore: num(data?.driverHireDutyReminderMinutesBefore) || 60,
   };
 }
 
@@ -280,7 +315,11 @@ export async function fetchDriverTrip(token: string, orderId: string) {
 }
 
 export async function acceptInvite(token: string, orderId: string) {
-  return apiRequest<DriverHireTrip>(`/api/v1/orders/driver-hire/${orderId}/accept`, { method: 'POST', token });
+  return apiRequest<DriverHireTrip>(`/api/v1/orders/driver-hire/${orderId}/accept`, {
+    method: 'POST',
+    token,
+    body: { noShowPenaltyAcknowledged: true },
+  });
 }
 
 export async function rejectInvite(token: string, orderId: string) {

@@ -68,6 +68,8 @@ type TownContextValue = {
   driverHireBookingFee: number;
   driverHireSearchRingKm: number;
   driverHireSearchMaxRadiusKm: number;
+  driverHireRouteAvgSpeedKmh: number;
+  driverHireRouteFeasibilityBufferHours: number;
   driverHireReady: boolean;
   groceryEnabled: boolean;
   groceryReady: boolean;
@@ -152,6 +154,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
   const [driverHireBookingFee, setDriverHireBookingFee] = useState(0);
   const [driverHireSearchRingKm, setDriverHireSearchRingKm] = useState(5);
   const [driverHireSearchMaxRadiusKm, setDriverHireSearchMaxRadiusKm] = useState(50);
+  const [driverHireRouteAvgSpeedKmh, setDriverHireRouteAvgSpeedKmh] = useState(65);
+  const [driverHireRouteFeasibilityBufferHours, setDriverHireRouteFeasibilityBufferHours] = useState(3);
   const [driverHireReady, setDriverHireReady] = useState(false);
   const [groceryEnabled, setGroceryEnabled] = useState(true);
   const [groceryReady, setGroceryReady] = useState(false);
@@ -289,6 +293,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
       driverHireBookingFee?: number;
       driverHireSearchRingKm?: number;
       driverHireSearchMaxRadiusKm?: number;
+      driverHireRouteAvgSpeedKmh?: number;
+      driverHireRouteFeasibilityBufferHours?: number;
       groceryEnabled?: boolean;
       vendorAgentDeliveryEnabled?: boolean;
       diagnosticsPlatformFeeFlat?: number;
@@ -364,6 +370,10 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setDriverHireSearchRingKm(Number.isFinite(dhRing) && dhRing > 0 ? dhRing : 5);
         const dhMax = Number(data?.driverHireSearchMaxRadiusKm);
         setDriverHireSearchMaxRadiusKm(Number.isFinite(dhMax) && dhMax > 0 ? dhMax : 50);
+        const dhSpeed = Number(data?.driverHireRouteAvgSpeedKmh);
+        setDriverHireRouteAvgSpeedKmh(Number.isFinite(dhSpeed) && dhSpeed >= 20 ? dhSpeed : 65);
+        const dhBuf = Number(data?.driverHireRouteFeasibilityBufferHours);
+        setDriverHireRouteFeasibilityBufferHours(Number.isFinite(dhBuf) && dhBuf >= 0 ? dhBuf : 3);
         setGroceryEnabled(data?.groceryEnabled !== false);
         setVendorAgentDeliveryEnabled(data?.vendorAgentDeliveryEnabled === true);
         const diagFee = Number(data?.diagnosticsPlatformFeeFlat);
@@ -412,6 +422,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setDriverHireBookingFee(0);
         setDriverHireSearchRingKm(5);
         setDriverHireSearchMaxRadiusKm(50);
+        setDriverHireRouteAvgSpeedKmh(65);
+        setDriverHireRouteFeasibilityBufferHours(3);
         setGroceryEnabled(true);
         setVendorAgentDeliveryEnabled(false);
         setDiagnosticsPlatformFeeFlat(0);
@@ -525,6 +537,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
       driverHireBookingFee,
       driverHireSearchRingKm,
       driverHireSearchMaxRadiusKm,
+      driverHireRouteAvgSpeedKmh,
+      driverHireRouteFeasibilityBufferHours,
       driverHireReady,
       groceryEnabled,
       groceryReady,
@@ -591,6 +605,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
       driverHireBookingFee,
       driverHireSearchRingKm,
       driverHireSearchMaxRadiusKm,
+      driverHireRouteAvgSpeedKmh,
+      driverHireRouteFeasibilityBufferHours,
       driverHireReady,
       groceryEnabled,
       groceryReady,

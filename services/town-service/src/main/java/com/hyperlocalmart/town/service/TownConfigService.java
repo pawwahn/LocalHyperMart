@@ -221,7 +221,13 @@ public class TownConfigService {
                 && request.getDriverHireMonthlySubscriptionAmount() == null
                 && request.getDriverHireYearlySubscriptionAmount() == null
                 && request.getDriverHireSearchRingKm() == null
-                && request.getDriverHireSearchMaxRadiusKm() == null) {
+                && request.getDriverHireSearchMaxRadiusKm() == null
+                && request.getDriverHireSecurityDepositAmount() == null
+                && request.getDriverHireNoShowPenaltyAmount() == null
+                && request.getDriverHireNoShowGraceMinutes() == null
+                && request.getDriverHireDutyReminderMinutesBefore() == null
+                && request.getDriverHireRouteAvgSpeedKmh() == null
+                && request.getDriverHireRouteFeasibilityBufferHours() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No driver hire pricing fields to update");
         }
         ensureDefaultOperationalConfig(townId);
@@ -252,6 +258,30 @@ public class TownConfigService {
         }
         if (request.getDriverHireSearchMaxRadiusKm() != null) {
             value.put("driverHireSearchMaxRadiusKm", normalizeSearchKm(request.getDriverHireSearchMaxRadiusKm()));
+        }
+        if (request.getDriverHireSecurityDepositAmount() != null) {
+            value.put(
+                    "driverHireSecurityDepositAmount",
+                    normalizePlatformFee(request.getDriverHireSecurityDepositAmount()));
+        }
+        if (request.getDriverHireNoShowPenaltyAmount() != null) {
+            value.put(
+                    "driverHireNoShowPenaltyAmount",
+                    normalizePlatformFee(request.getDriverHireNoShowPenaltyAmount()));
+        }
+        if (request.getDriverHireNoShowGraceMinutes() != null) {
+            value.put("driverHireNoShowGraceMinutes", request.getDriverHireNoShowGraceMinutes());
+        }
+        if (request.getDriverHireDutyReminderMinutesBefore() != null) {
+            value.put("driverHireDutyReminderMinutesBefore", request.getDriverHireDutyReminderMinutesBefore());
+        }
+        if (request.getDriverHireRouteAvgSpeedKmh() != null) {
+            value.put("driverHireRouteAvgSpeedKmh", normalizeRouteSpeed(request.getDriverHireRouteAvgSpeedKmh()));
+        }
+        if (request.getDriverHireRouteFeasibilityBufferHours() != null) {
+            value.put(
+                    "driverHireRouteFeasibilityBufferHours",
+                    normalizeRouteBufferHours(request.getDriverHireRouteFeasibilityBufferHours()));
         }
         config.setConfigValue(new LinkedHashMap<>(value));
         config.setUpdatedAt(Instant.now());
@@ -761,6 +791,121 @@ public class TownConfigService {
 
     public record DriverHireSearchRadius(BigDecimal ringKm, BigDecimal maxRadiusKm) {}
 
+    public record DriverHireDutyPolicy(
+            BigDecimal securityDepositAmount,
+            BigDecimal noShowPenaltyAmount,
+            int noShowGraceMinutes,
+            int dutyReminderMinutesBefore) {}
+
+    @Transactional(readOnly = true)
+    public DriverHireDutyPolicy resolveDriverHireDutyPolicy(UUID townId) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        TownConfig config = townConfigRepository
+                .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, OPERATIONAL_KEY)
+                .orElse(null);
+        Map<String, Object> value = config != null && config.getConfigValue() != null
+                ? config.getConfigValue()
+                : Map.of();
+        var platform = platformDriverHireSettingsService.get();
+        BigDecimal deposit = readPositiveMoneyOverride(value, "driverHireSecurityDepositAmount");
+        BigDecimal penalty = readPositiveMoneyOverride(value, "driverHireNoShowPenaltyAmount");
+        Integer grace = readPositiveIntOverride(value, "driverHireNoShowGraceMinutes");
+        Integer reminder = readPositiveIntOverride(value, "driverHireDutyReminderMinutesBefore");
+        if (deposit == null) {
+            deposit = platform != null && platform.getSecurityDepositAmount() != null
+                    ? platform.getSecurityDepositAmount()
+                    : new BigDecimal("1000");
+        }
+        if (penalty == null) {
+            penalty = platform != null && platform.getNoShowPenaltyAmount() != null
+                    ? platform.getNoShowPenaltyAmount()
+                    : new BigDecimal("500");
+        }
+        int graceMin = grace == null
+                ? (platform != null ? platform.getNoShowGraceMinutes() : 90)
+                : grace;
+        int reminderMin = reminder == null
+                ? (platform != null ? platform.getDutyReminderMinutesBefore() : 60)
+                : reminder;
+        return new DriverHireDutyPolicy(
+                deposit.setScale(2, RoundingMode.HALF_UP),
+                penalty.setScale(2, RoundingMode.HALF_UP),
+                Math.min(Math.max(graceMin, 15), 24 * 60),
+                Math.min(Math.max(reminderMin, 15), 24 * 60));
+    }
+
+    public record DriverHireRoutePolicy(BigDecimal routeAvgSpeedKmh, BigDecimal routeFeasibilityBufferHours) {}
+
+    @Transactional(readOnly = true)
+    public DriverHireRoutePolicy resolveDriverHireRoutePolicy(UUID townId) {
+        if (!townRepository.existsById(townId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Town not found");
+        }
+        TownConfig config = townConfigRepository
+                .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, OPERATIONAL_KEY)
+                .orElse(null);
+        Map<String, Object> value = config != null && config.getConfigValue() != null
+                ? config.getConfigValue()
+                : Map.of();
+        var platform = platformDriverHireSettingsService.get();
+        BigDecimal speed = readPositiveKmOverride(value, "driverHireRouteAvgSpeedKmh");
+        BigDecimal buffer = readPositiveKmOverride(value, "driverHireRouteFeasibilityBufferHours");
+        if (speed == null) {
+            speed = platform != null && platform.getRouteAvgSpeedKmh() != null
+                    ? platform.getRouteAvgSpeedKmh()
+                    : new BigDecimal("65");
+        }
+        if (buffer == null) {
+            buffer = platform != null && platform.getRouteFeasibilityBufferHours() != null
+                    ? platform.getRouteFeasibilityBufferHours()
+                    : new BigDecimal("3");
+        }
+        return new DriverHireRoutePolicy(
+                normalizeRouteSpeed(speed),
+                normalizeRouteBufferHours(buffer));
+    }
+
+    private static BigDecimal normalizeRouteSpeed(BigDecimal value) {
+        if (value == null || value.compareTo(BigDecimal.valueOf(20)) < 0) {
+            return new BigDecimal("65").setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.min(BigDecimal.valueOf(120)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal normalizeRouteBufferHours(BigDecimal value) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) < 0) {
+            return new BigDecimal("3").setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.min(BigDecimal.valueOf(24)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal readPositiveMoneyOverride(Map<String, Object> value, String key) {
+        BigDecimal n = readMoney(value, key, null);
+        if (n == null || n.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        return n;
+    }
+
+    private Integer readPositiveIntOverride(Map<String, Object> value, String key) {
+        if (value == null || value.get(key) == null) {
+            return null;
+        }
+        Object raw = value.get(key);
+        if (raw instanceof Number n) {
+            int v = n.intValue();
+            return v > 0 ? v : null;
+        }
+        try {
+            int v = Integer.parseInt(String.valueOf(raw).trim());
+            return v > 0 ? v : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     private BigDecimal readPositiveKmOverride(Map<String, Object> value, String key) {
         if (value == null || value.get(key) == null) {
             return null;
@@ -802,6 +947,8 @@ public class TownConfigService {
         TownOperationalConfigResponse cfg = getOperationalConfig(townId);
         DriverHireSubscriptionPricing driverSub = resolveDriverHireSubscriptionPricing(townId);
         DriverHireSearchRadius searchRadius = resolveDriverHireSearchRadius(townId);
+        DriverHireDutyPolicy dutyPolicy = resolveDriverHireDutyPolicy(townId);
+        DriverHireRoutePolicy routePolicy = resolveDriverHireRoutePolicy(townId);
         TownOperationalConfigResponse.ScratchServiceRuleResponse beautyScratch = cfg.getScratchByService() == null
                 ? null
                 : cfg.getScratchByService().get("BEAUTY");
@@ -829,6 +976,12 @@ public class TownConfigService {
                 .driverHireYearlySubscriptionAmount(driverSub.yearly())
                 .driverHireSearchRingKm(searchRadius.ringKm())
                 .driverHireSearchMaxRadiusKm(searchRadius.maxRadiusKm())
+                .driverHireSecurityDepositAmount(dutyPolicy.securityDepositAmount())
+                .driverHireNoShowPenaltyAmount(dutyPolicy.noShowPenaltyAmount())
+                .driverHireNoShowGraceMinutes(dutyPolicy.noShowGraceMinutes())
+                .driverHireDutyReminderMinutesBefore(dutyPolicy.dutyReminderMinutesBefore())
+                .driverHireRouteAvgSpeedKmh(routePolicy.routeAvgSpeedKmh())
+                .driverHireRouteFeasibilityBufferHours(routePolicy.routeFeasibilityBufferHours())
                 .groceryEnabled(cfg.isGroceryEnabled())
                 .vendorAgentDeliveryEnabled(vendorAgentDeliveryEnabled)
                 .diagnosticsPlatformFeeFlat(cfg.getDiagnosticsPlatformFeeFlat())

@@ -40,6 +40,12 @@ public class PlatformDriverHireController {
                         request.isTripOtpSmsEnabled(),
                         request.getSearchRingKm(),
                         request.getSearchMaxRadiusKm(),
+                        request.getSecurityDepositAmount(),
+                        request.getNoShowPenaltyAmount(),
+                        request.getNoShowGraceMinutes(),
+                        request.getDutyReminderMinutesBefore(),
+                        request.getRouteAvgSpeedKmh(),
+                        request.getRouteFeasibilityBufferHours(),
                         actorId)));
     }
 
@@ -53,5 +59,11 @@ public class PlatformDriverHireController {
         private BigDecimal searchRingKm;
         /** Default max search distance (km). */
         private BigDecimal searchMaxRadiusKm;
+        private BigDecimal securityDepositAmount;
+        private BigDecimal noShowPenaltyAmount;
+        private Integer noShowGraceMinutes;
+        private Integer dutyReminderMinutesBefore;
+        private BigDecimal routeAvgSpeedKmh;
+        private BigDecimal routeFeasibilityBufferHours;
     }
 }

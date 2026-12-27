@@ -37,7 +37,8 @@ import {
   resolveRouteDisplay,
   tripTypeLabel,
 } from '@/features/driver-hire/lib/driverHireTripType';
-import { PickupGeoInput } from '@/features/driver-hire/components/PickupGeoInput';
+import { RouteGeoInput } from '@/features/driver-hire/components/RouteGeoInput';
+import { evaluateScheduleRisk } from '@/features/driver-hire/lib/driverHireScheduleRisk';
 
 const DISCLAIMER_KEY = 'hlm.driver-hire.disclaimer.ok';
 
@@ -260,6 +261,57 @@ const PAGE_CSS = `
     color: var(--text-muted);
     margin-top: 2px;
     padding-left: 0.25rem;
+  }
+
+  .hlm-dh-schedule-risk {
+    margin-top: 0.5rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 12px;
+    border: 2px solid var(--danger, #c62828);
+    background: rgba(198, 40, 40, 0.06);
+  }
+
+  .hlm-dh-schedule-risk-title {
+    margin: 0 0 0.35rem;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--danger, #c62828);
+  }
+
+  .hlm-dh-schedule-risk-body,
+  .hlm-dh-schedule-risk-note {
+    margin: 0 0 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text);
+  }
+
+  .hlm-dh-schedule-risk-note {
+    color: var(--text-muted);
+  }
+
+  .hlm-dh-schedule-risk-ack {
+    display: flex;
+    gap: 0.45rem;
+    align-items: flex-start;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.35;
+    cursor: pointer;
+  }
+
+  .hlm-dh-route-distance {
+    margin: 0.35rem 0 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .hlm-dh-route-preview-dist {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-left: 0.35rem;
   }
 
   .hlm-dh-geo-suggest {
@@ -1814,6 +1866,8 @@ export function HireDriverPage() {
     driverHireBookingFee,
     driverHireSearchRingKm,
     driverHireSearchMaxRadiusKm,
+    driverHireRouteAvgSpeedKmh,
+    driverHireRouteFeasibilityBufferHours,
     driverHireReady,
   } = useTown();
 
@@ -1836,6 +1890,9 @@ export function HireDriverPage() {
   const [canExpandSearch, setCanExpandSearch] = useState(false);
   const [searchAnchor, setSearchAnchor] = useState<{ lat: number; lng: number } | null>(null);
   const [pickupPinned, setPickupPinned] = useState(false);
+  const [dropAnchor, setDropAnchor] = useState<{ lat: number; lng: number } | null>(null);
+  const [dropPinned, setDropPinned] = useState(false);
+  const [scheduleRiskAck, setScheduleRiskAck] = useState(false);
   const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1899,6 +1956,53 @@ export function HireDriverPage() {
       setSearchAnchor(null);
     }
   }, []);
+
+  const onDropAnchor = useCallback((hit: { lat: number; lng: number } | null, pinned: boolean) => {
+    setDropPinned(pinned);
+    if (!pinned) setDropAnchor(null);
+    else if (hit) setDropAnchor(hit);
+  }, []);
+
+  const scheduleRisk = useMemo(() => {
+    const hireEnd =
+      tripType === 'ROUND_TRIP' && returnEndIso
+        ? returnEndIso
+        : tripType === 'ONE_WAY'
+          ? ''
+          : '';
+    return evaluateScheduleRisk(
+      pickupPinned && searchAnchor ? searchAnchor : null,
+      dropPinned && dropAnchor ? dropAnchor : null,
+      tripType,
+      tripStartIso,
+      hireEnd,
+      {
+        avgSpeedKmh: driverHireRouteAvgSpeedKmh,
+        bufferHours: driverHireRouteFeasibilityBufferHours,
+      },
+    );
+  }, [
+    pickupPinned,
+    searchAnchor,
+    dropPinned,
+    dropAnchor,
+    tripType,
+    tripStartIso,
+    returnEndIso,
+    driverHireRouteAvgSpeedKmh,
+    driverHireRouteFeasibilityBufferHours,
+  ]);
+
+  useEffect(() => {
+    setScheduleRiskAck(false);
+  }, [
+    scheduleRisk?.scheduleRiskWarning,
+    scheduleRisk?.scheduleRiskMessage,
+    pickupPinned,
+    dropPinned,
+    tripStartIso,
+    returnEndIso,
+  ]);
 
   useEffect(() => {
     if (!hasTown || pickupPinned) return;
@@ -2046,6 +2150,10 @@ export function HireDriverPage() {
   const swapRoute = () => {
     setPickup(drop);
     setDrop(pickup);
+    setSearchAnchor(dropAnchor);
+    setDropAnchor(searchAnchor);
+    setPickupPinned(dropPinned);
+    setDropPinned(pickupPinned);
   };
 
   const acceptDisclaimer = () => {
@@ -2053,17 +2161,37 @@ export function HireDriverPage() {
     setDisclaimerOpen(false);
   };
 
-  const canAttemptBook = selected.size > 0 && tripStartIso.length > 0 && !busy;
+  const routePinned = pickupPinned && dropPinned && searchAnchor && dropAnchor;
+  const canAttemptBook = selected.size > 0 && tripStartIso.length > 0 && !busy && Boolean(routePinned);
+  const needsScheduleAck = scheduleRisk?.scheduleRiskWarning === true;
   const readyToBook =
-    canAttemptBook && pickup.trim().length > 0 && drop.trim().length > 0;
+    canAttemptBook &&
+    pickup.trim().length > 0 &&
+    drop.trim().length > 0 &&
+    (!needsScheduleAck || scheduleRiskAck) &&
+    (tripType !== 'ROUND_TRIP' || returnEndIso.length > 0);
 
   const bookBlocker = useMemo(() => {
     if (selected.size === 0) return 'Select at least one driver';
     if (!tripStartIso) return 'Set trip date & start time';
     if (!pickup.trim()) return 'Enter pickup location';
     if (!drop.trim()) return 'Enter drop location';
+    if (!pickupPinned || !dropPinned) return 'Pick pickup & drop from suggestions';
+    if (tripType === 'ROUND_TRIP' && !returnEndIso) return 'Set return date & time';
+    if (needsScheduleAck && !scheduleRiskAck) return 'Confirm the schedule warning';
     return null;
-  }, [selected.size, tripStartIso, pickup, drop]);
+  }, [
+    selected.size,
+    tripStartIso,
+    pickup,
+    drop,
+    pickupPinned,
+    dropPinned,
+    tripType,
+    returnEndIso,
+    needsScheduleAck,
+    scheduleRiskAck,
+  ]);
 
   const onBook = async () => {
     if (!session?.accessToken || !townId) return;
@@ -2080,6 +2208,10 @@ export function HireDriverPage() {
     setError(null);
     let placedId: string | null = null;
     try {
+      if (!searchAnchor || !dropAnchor) {
+        setError('Pick pickup and drop from the suggestion list.');
+        return;
+      }
       const placed = await placeDriverHire(session.accessToken, {
         townId,
         pickupText: pickup.trim(),
@@ -2091,8 +2223,13 @@ export function HireDriverPage() {
         driverUserIds: [...selected],
         paymentGateway: 'RAZORPAY',
         searchRadiusKm,
-        searchLatitude: searchAnchor?.lat ?? null,
-        searchLongitude: searchAnchor?.lng ?? null,
+        searchLatitude: searchAnchor.lat,
+        searchLongitude: searchAnchor.lng,
+        pickupLatitude: searchAnchor.lat,
+        pickupLongitude: searchAnchor.lng,
+        dropLatitude: dropAnchor.lat,
+        dropLongitude: dropAnchor.lng,
+        scheduleRiskAcknowledged: needsScheduleAck ? scheduleRiskAck : undefined,
       });
       placedId = placed.id;
       const checkout = placed.payment?.checkout;
@@ -2293,13 +2430,15 @@ export function HireDriverPage() {
                   </div>
                   <div className="hlm-dh-route-fields">
                     {session?.accessToken ? (
-                      <PickupGeoInput
+                      <RouteGeoInput
                         token={session.accessToken}
                         value={pickup}
                         onChange={setPickup}
                         onAnchor={onPickupAnchor}
+                        enabledTowns={towns}
                         placeholder="Pickup address"
                         inputClassName="hlm-dh-route-input"
+                        ariaLabel="Pickup location"
                       />
                     ) : (
                       <input
@@ -2311,13 +2450,26 @@ export function HireDriverPage() {
                         autoComplete="street-address"
                       />
                     )}
-                    <input
-                      className="hlm-dh-route-input"
-                      value={drop}
-                      onChange={(e) => setDrop(e.target.value)}
-                      placeholder="Drop address"
-                      aria-label="Drop location"
-                    />
+                    {session?.accessToken ? (
+                      <RouteGeoInput
+                        token={session.accessToken}
+                        value={drop}
+                        onChange={setDrop}
+                        onAnchor={onDropAnchor}
+                        enabledTowns={towns}
+                        placeholder="Drop address"
+                        inputClassName="hlm-dh-route-input"
+                        ariaLabel="Drop location"
+                      />
+                    ) : (
+                      <input
+                        className="hlm-dh-route-input"
+                        value={drop}
+                        onChange={(e) => setDrop(e.target.value)}
+                        placeholder="Drop address"
+                        aria-label="Drop location"
+                      />
+                    )}
                   </div>
                   <button type="button" className="hlm-dh-swap" aria-label="Swap pickup and drop" onClick={swapRoute}>
                     ⇅
@@ -2325,7 +2477,38 @@ export function HireDriverPage() {
                 </div>
 
                 {pickup.trim() && drop.trim() ? (
-                  <RoutePreviewBar pickup={pickup.trim()} drop={drop.trim()} tripType={tripType} />
+                  <RoutePreviewBar
+                    pickup={pickup.trim()}
+                    drop={drop.trim()}
+                    tripType={tripType}
+                    oneWayKm={scheduleRisk?.oneWayKm}
+                  />
+                ) : null}
+
+                {scheduleRisk?.scheduleRiskWarning && scheduleRisk.scheduleRiskMessage ? (
+                  <div className="hlm-dh-schedule-risk" role="alert">
+                    <p className="hlm-dh-schedule-risk-title">Schedule may not be achievable</p>
+                    <p className="hlm-dh-schedule-risk-body">{scheduleRisk.scheduleRiskMessage}</p>
+                    <p className="hlm-dh-schedule-risk-note">
+                      Indicative driver fare still uses your full hire window until trip end. You can book after
+                      confirming below.
+                    </p>
+                    <label className="hlm-dh-schedule-risk-ack">
+                      <input
+                        type="checkbox"
+                        checked={scheduleRiskAck}
+                        onChange={(e) => setScheduleRiskAck(e.target.checked)}
+                      />
+                      I understand this timing may not work and fare follows actual trip end
+                    </label>
+                  </div>
+                ) : scheduleRisk && scheduleRisk.oneWayKm > 0 ? (
+                  <p className="hlm-dh-route-distance" aria-live="polite">
+                    ~{scheduleRisk.oneWayKm} km one way
+                    {scheduleRisk.suggestedMinHireHours != null
+                      ? ` · typical hire ~${formatHireDuration(scheduleRisk.suggestedMinHireHours)} or more`
+                      : ''}
+                  </p>
                 ) : null}
 
                 <div className="hlm-dh-plan-divider" aria-hidden />
@@ -2474,17 +2657,25 @@ function RoutePreviewBar({
   pickup,
   drop,
   tripType,
+  oneWayKm,
 }: {
   pickup: string;
   drop: string;
   tripType: DriverHireTripType;
+  oneWayKm?: number;
 }) {
   const label = tripTypeLabel(tripType);
+
+  const dist =
+    oneWayKm != null && oneWayKm > 0 ? (
+      <span className="hlm-dh-route-preview-dist">~{oneWayKm} km one way</span>
+    ) : null;
 
   if (tripType === 'ROUND_TRIP') {
     return (
       <div className="hlm-dh-route-preview hlm-dh-route-preview--round" aria-live="polite">
         <span className="hlm-dh-route-preview-tag">{label}</span>
+        {dist}
         <span className="hlm-dh-route-preview-path">
           <span className="hlm-dh-route-leg">{pickup}</span>
           <span className="hlm-dh-route-arrow" aria-hidden>
@@ -2503,6 +2694,7 @@ function RoutePreviewBar({
   return (
     <div className="hlm-dh-route-preview" aria-live="polite">
       <span className="hlm-dh-route-preview-tag">{label}</span>
+      {dist}
       <span className="hlm-dh-route-preview-path">
         <span className="hlm-dh-route-leg">{pickup}</span>
         <span className="hlm-dh-route-arrow" aria-hidden>

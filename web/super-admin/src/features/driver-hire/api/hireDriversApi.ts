@@ -35,6 +35,12 @@ export type PlatformDriverHireSettings = {
   searchRingKm?: number;
   /** Default max driver search radius (km). */
   searchMaxRadiusKm?: number;
+  securityDepositAmount?: number;
+  noShowPenaltyAmount?: number;
+  noShowGraceMinutes?: number;
+  dutyReminderMinutesBefore?: number;
+  routeAvgSpeedKmh?: number;
+  routeFeasibilityBufferHours?: number;
 };
 
 export type HireDriverTownRequest = {

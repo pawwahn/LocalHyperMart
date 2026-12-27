@@ -80,6 +80,24 @@ public class TownShopSettingsResponse {
     private BigDecimal driverHireSearchMaxRadiusKm = new BigDecimal("50");
 
     @Builder.Default
+    private BigDecimal driverHireSecurityDepositAmount = new BigDecimal("1000");
+
+    @Builder.Default
+    private BigDecimal driverHireNoShowPenaltyAmount = new BigDecimal("500");
+
+    @Builder.Default
+    private int driverHireNoShowGraceMinutes = 90;
+
+    @Builder.Default
+    private int driverHireDutyReminderMinutesBefore = 60;
+
+    @Builder.Default
+    private BigDecimal driverHireRouteAvgSpeedKmh = new BigDecimal("65");
+
+    @Builder.Default
+    private BigDecimal driverHireRouteFeasibilityBufferHours = new BigDecimal("3");
+
+    @Builder.Default
     private boolean groceryEnabled = true;
 
     /** Hotel may fulfil via own staff (vendor portal); buyers default to hub delivery at checkout. */

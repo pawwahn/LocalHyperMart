@@ -315,7 +315,13 @@ public class TownController {
                     "perRidePlatformFee", 0,
                     "tripOtpSmsEnabled", false,
                     "searchRingKm", 5,
-                    "searchMaxRadiusKm", 50)));
+                    "searchMaxRadiusKm", 50,
+                    "securityDepositAmount", 1000,
+                    "noShowPenaltyAmount", 500,
+                    "noShowGraceMinutes", 90,
+                    "dutyReminderMinutesBefore", 60,
+                    "routeAvgSpeedKmh", 65,
+                    "routeFeasibilityBufferHours", 3)));
         }
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount(),
@@ -323,7 +329,35 @@ public class TownController {
                 "perRidePlatformFee", settings.getPerRidePlatformFee(),
                 "tripOtpSmsEnabled", settings.isTripOtpSmsEnabled(),
                 "searchRingKm", settings.getSearchRingKm(),
-                "searchMaxRadiusKm", settings.getSearchMaxRadiusKm())));
+                "searchMaxRadiusKm", settings.getSearchMaxRadiusKm(),
+                "securityDepositAmount", settings.getSecurityDepositAmount(),
+                "noShowPenaltyAmount", settings.getNoShowPenaltyAmount(),
+                "noShowGraceMinutes", settings.getNoShowGraceMinutes(),
+                "dutyReminderMinutesBefore", settings.getDutyReminderMinutesBefore(),
+                "routeAvgSpeedKmh", settings.getRouteAvgSpeedKmh(),
+                "routeFeasibilityBufferHours", settings.getRouteFeasibilityBufferHours())));
+    }
+
+    @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-route-policy")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> driverHireRoutePolicy(
+            @PathVariable UUID townId,
+            HttpServletRequest httpRequest) {
+        var policy = townConfigService.resolveDriverHireRoutePolicy(townId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "routeAvgSpeedKmh", policy.routeAvgSpeedKmh(),
+                "routeFeasibilityBufferHours", policy.routeFeasibilityBufferHours())));
+    }
+
+    @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-duty-policy")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> driverHireDutyPolicy(
+            @PathVariable UUID townId,
+            HttpServletRequest httpRequest) {
+        var policy = townConfigService.resolveDriverHireDutyPolicy(townId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "securityDepositAmount", policy.securityDepositAmount(),
+                "noShowPenaltyAmount", policy.noShowPenaltyAmount(),
+                "noShowGraceMinutes", policy.noShowGraceMinutes(),
+                "dutyReminderMinutesBefore", policy.dutyReminderMinutesBefore())));
     }
 
     @GetMapping("/api/v1/internal/platform/home-services")

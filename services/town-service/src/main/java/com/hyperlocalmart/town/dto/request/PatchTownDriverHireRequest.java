@@ -27,4 +27,18 @@ public class PatchTownDriverHireRequest {
     /** When &gt; 0, overrides platform max search radius (km). */
     @DecimalMin("0.0")
     private BigDecimal driverHireSearchMaxRadiusKm;
+
+    @DecimalMin("0.0")
+    private BigDecimal driverHireSecurityDepositAmount;
+
+    @DecimalMin("0.0")
+    private BigDecimal driverHireNoShowPenaltyAmount;
+
+    private Integer driverHireNoShowGraceMinutes;
+
+    private Integer driverHireDutyReminderMinutesBefore;
+
+    private BigDecimal driverHireRouteAvgSpeedKmh;
+
+    private BigDecimal driverHireRouteFeasibilityBufferHours;
 }

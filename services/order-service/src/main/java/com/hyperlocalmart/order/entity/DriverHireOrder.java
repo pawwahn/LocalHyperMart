@@ -54,6 +54,28 @@ public class DriverHireOrder extends BaseAuditEntity {
     @Column(name = "drop_text", nullable = false, length = 500)
     private String dropText;
 
+    @Column(name = "pickup_latitude", precision = 9, scale = 6)
+    private BigDecimal pickupLatitude;
+
+    @Column(name = "pickup_longitude", precision = 9, scale = 6)
+    private BigDecimal pickupLongitude;
+
+    @Column(name = "drop_latitude", precision = 9, scale = 6)
+    private BigDecimal dropLatitude;
+
+    @Column(name = "drop_longitude", precision = 9, scale = 6)
+    private BigDecimal dropLongitude;
+
+    @Column(name = "route_one_way_km", precision = 8, scale = 2)
+    private BigDecimal routeOneWayKm;
+
+    @Column(name = "schedule_risk_warning", nullable = false)
+    @Builder.Default
+    private boolean scheduleRiskWarning = false;
+
+    @Column(name = "schedule_risk_message", length = 500)
+    private String scheduleRiskMessage;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "trip_type", nullable = false, length = 20)
     @Builder.Default
@@ -104,4 +126,22 @@ public class DriverHireOrder extends BaseAuditEntity {
 
     @Column(name = "search_radius_km", precision = 6, scale = 2)
     private BigDecimal searchRadiusKm;
+
+    @Column(name = "pre_trip_reminder_sent_at")
+    private Instant preTripReminderSentAt;
+
+    @Column(name = "trip_start_nudge_sent_at")
+    private Instant tripStartNudgeSentAt;
+
+    @Column(name = "no_show_warning_sent_at")
+    private Instant noShowWarningSentAt;
+
+    @Column(name = "driver_no_show_at")
+    private Instant driverNoShowAt;
+
+    @Column(name = "no_show_penalty_amount", precision = 12, scale = 2)
+    private BigDecimal noShowPenaltyAmount;
+
+    @Column(name = "no_show_penalty_deducted", precision = 12, scale = 2)
+    private BigDecimal noShowPenaltyDeducted;
 }

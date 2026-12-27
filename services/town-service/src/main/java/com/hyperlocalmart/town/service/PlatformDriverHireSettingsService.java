@@ -31,11 +31,23 @@ public class PlatformDriverHireSettingsService {
             boolean tripOtpSmsEnabled,
             BigDecimal searchRingKm,
             BigDecimal searchMaxRadiusKm,
+            BigDecimal securityDepositAmount,
+            BigDecimal noShowPenaltyAmount,
+            Integer noShowGraceMinutes,
+            Integer dutyReminderMinutesBefore,
+            BigDecimal routeAvgSpeedKmh,
+            BigDecimal routeFeasibilityBufferHours,
             UUID actorId) {
         PlatformDriverHireSettings row = get();
         if (row == null) {
             row = new PlatformDriverHireSettings();
             row.setId(UUID.randomUUID());
+            row.setSecurityDepositAmount(new BigDecimal("1000"));
+            row.setNoShowPenaltyAmount(new BigDecimal("500"));
+            row.setNoShowGraceMinutes(90);
+            row.setDutyReminderMinutesBefore(60);
+            row.setRouteAvgSpeedKmh(new BigDecimal("65"));
+            row.setRouteFeasibilityBufferHours(new BigDecimal("3"));
         }
         row.setMonthlySubscriptionAmount(monthly);
         row.setYearlySubscriptionAmount(yearly);
@@ -43,6 +55,12 @@ public class PlatformDriverHireSettingsService {
         row.setTripOtpSmsEnabled(tripOtpSmsEnabled);
         row.setSearchRingKm(normalizeRadius(searchRingKm, new BigDecimal("5")));
         row.setSearchMaxRadiusKm(normalizeRadius(searchMaxRadiusKm, new BigDecimal("50")));
+        row.setSecurityDepositAmount(normalizeMoney(securityDepositAmount, new BigDecimal("1000")));
+        row.setNoShowPenaltyAmount(normalizeMoney(noShowPenaltyAmount, new BigDecimal("500")));
+        row.setNoShowGraceMinutes(normalizeMinutes(noShowGraceMinutes, 90));
+        row.setDutyReminderMinutesBefore(normalizeMinutes(dutyReminderMinutesBefore, 60));
+        row.setRouteAvgSpeedKmh(normalizeSpeed(routeAvgSpeedKmh, new BigDecimal("65")));
+        row.setRouteFeasibilityBufferHours(normalizeBufferHours(routeFeasibilityBufferHours, new BigDecimal("3")));
         row.setUpdatedAt(Instant.now());
         row.setUpdatedBy(actorId);
         return repository.save(row);
@@ -53,5 +71,33 @@ public class PlatformDriverHireSettingsService {
             return fallback;
         }
         return value.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal normalizeMoney(BigDecimal value, BigDecimal fallback) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) < 0) {
+            return fallback.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        return value.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static int normalizeMinutes(Integer value, int fallback) {
+        if (value == null || value < 5) {
+            return fallback;
+        }
+        return Math.min(value, 24 * 60);
+    }
+
+    private static BigDecimal normalizeSpeed(BigDecimal value, BigDecimal fallback) {
+        if (value == null || value.compareTo(BigDecimal.valueOf(20)) < 0) {
+            return fallback.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        return value.min(BigDecimal.valueOf(120)).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal normalizeBufferHours(BigDecimal value, BigDecimal fallback) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) < 0) {
+            return fallback.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        return value.min(BigDecimal.valueOf(24)).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

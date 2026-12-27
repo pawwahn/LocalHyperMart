@@ -131,7 +131,8 @@ public class NotificationClient {
             String orderNumber,
             String tripType,
             String tripTypeLabel,
-            String routeSummary) {
+            String routeSummary,
+            String scheduleRiskNote) {
         Map<String, String> params = new HashMap<>();
         params.put("orderNumber", orderNumber);
         params.put("tripType", tripType == null ? "ROUND_TRIP" : tripType);
@@ -139,6 +140,9 @@ public class NotificationClient {
         params.put(
                 "routeSummary",
                 routeSummary == null || routeSummary.isBlank() ? "See app for route" : routeSummary);
+        params.put(
+                "scheduleRiskNote",
+                scheduleRiskNote == null || scheduleRiskNote.isBlank() ? "" : scheduleRiskNote.trim() + " ");
         send("DRIVER_HIRE_REQUEST", townId, orderId, driverUserId, driverPhone, params);
     }
 
@@ -283,6 +287,69 @@ public class NotificationClient {
         Map<String, String> params = new HashMap<>();
         params.put("orderNumber", orderNumber);
         send("DRIVER_HIRE_ACCEPTED_OTHER", townId, orderId, driverUserId, null, params);
+    }
+
+    public void notifyDriverHireDutyReminder(
+            UUID townId, UUID orderId, UUID driverUserId, String orderNumber, String tripStartLabel) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber);
+        params.put("tripStartLabel", tripStartLabel);
+        sendChannel("DRIVER_HIRE_DUTY_REMINDER", "PUSH", townId, orderId, driverUserId, null, params);
+    }
+
+    public void notifyDriverHireDutyStart(UUID townId, UUID orderId, UUID driverUserId, String orderNumber) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber);
+        sendChannel("DRIVER_HIRE_DUTY_START", "PUSH", townId, orderId, driverUserId, null, params);
+    }
+
+    public void notifyDriverHireNoShowWarning(
+            UUID townId,
+            UUID orderId,
+            UUID driverUserId,
+            String orderNumber,
+            String minutesRemaining,
+            String penaltyAmount) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber);
+        params.put("minutesRemaining", minutesRemaining);
+        params.put("penaltyAmount", penaltyAmount);
+        sendChannel("DRIVER_HIRE_NO_SHOW_WARNING", "PUSH", townId, orderId, driverUserId, null, params);
+    }
+
+    public void notifyDriverHireDutyAccepted(
+            UUID townId,
+            UUID orderId,
+            UUID driverUserId,
+            String orderNumber,
+            String tripStartLabel,
+            String penaltyAmount) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber);
+        params.put("tripStartLabel", tripStartLabel);
+        params.put("penaltyAmount", penaltyAmount);
+        sendChannel("DRIVER_HIRE_DUTY_ACCEPTED", "PUSH", townId, orderId, driverUserId, null, params);
+    }
+
+    public void notifyDriverHireDriverNoShow(
+            UUID townId,
+            UUID orderId,
+            UUID driverUserId,
+            String orderNumber,
+            String penaltyAmount,
+            String depositBalance) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber);
+        params.put("penaltyAmount", penaltyAmount);
+        params.put("depositBalance", depositBalance);
+        sendChannel("DRIVER_HIRE_DRIVER_NO_SHOW", "PUSH", townId, orderId, driverUserId, null, params);
+    }
+
+    public void notifyDriverHireDriverNoShowBuyer(
+            UUID townId, UUID orderId, UUID buyerId, String buyerPhone, String orderNumber) {
+        Map<String, String> params = new HashMap<>();
+        params.put("orderNumber", orderNumber);
+        send("DRIVER_HIRE_DRIVER_NO_SHOW_BUYER", townId, orderId, buyerId, buyerPhone, params);
     }
 
     public void notifyVendorShopRejected(UUID townId, UUID recipientUserId, String recipientPhone,

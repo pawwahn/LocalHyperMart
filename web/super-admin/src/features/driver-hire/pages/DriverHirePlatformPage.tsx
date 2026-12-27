@@ -16,6 +16,12 @@ export function DriverHirePlatformFeesPanel() {
   const [tripOtpSmsEnabled, setTripOtpSmsEnabled] = useState(false);
   const [searchRingKm, setSearchRingKm] = useState('5');
   const [searchMaxRadiusKm, setSearchMaxRadiusKm] = useState('50');
+  const [securityDeposit, setSecurityDeposit] = useState('1000');
+  const [noShowPenalty, setNoShowPenalty] = useState('500');
+  const [noShowGraceMinutes, setNoShowGraceMinutes] = useState('90');
+  const [dutyReminderMinutes, setDutyReminderMinutes] = useState('60');
+  const [routeAvgSpeedKmh, setRouteAvgSpeedKmh] = useState('65');
+  const [routeFeasibilityBufferHours, setRouteFeasibilityBufferHours] = useState('3');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -33,6 +39,12 @@ export function DriverHirePlatformFeesPanel() {
         setTripOtpSmsEnabled(s.tripOtpSmsEnabled === true);
         setSearchRingKm(String(s.searchRingKm ?? 5));
         setSearchMaxRadiusKm(String(s.searchMaxRadiusKm ?? 50));
+        setSecurityDeposit(String(s.securityDepositAmount ?? 1000));
+        setNoShowPenalty(String(s.noShowPenaltyAmount ?? 500));
+        setNoShowGraceMinutes(String(s.noShowGraceMinutes ?? 90));
+        setDutyReminderMinutes(String(s.dutyReminderMinutesBefore ?? 60));
+        setRouteAvgSpeedKmh(String(s.routeAvgSpeedKmh ?? 65));
+        setRouteFeasibilityBufferHours(String(s.routeFeasibilityBufferHours ?? 3));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'))
       .finally(() => setLoading(false));
@@ -51,6 +63,12 @@ export function DriverHirePlatformFeesPanel() {
         tripOtpSmsEnabled,
         searchRingKm: Number(searchRingKm),
         searchMaxRadiusKm: Number(searchMaxRadiusKm),
+        securityDepositAmount: Number(securityDeposit),
+        noShowPenaltyAmount: Number(noShowPenalty),
+        noShowGraceMinutes: Number(noShowGraceMinutes),
+        dutyReminderMinutesBefore: Number(dutyReminderMinutes),
+        routeAvgSpeedKmh: Number(routeAvgSpeedKmh),
+        routeFeasibilityBufferHours: Number(routeFeasibilityBufferHours),
       });
       setNotice('Saved — driver hire platform settings updated.');
     } catch (e) {
@@ -77,6 +95,51 @@ export function DriverHirePlatformFeesPanel() {
           Used when a town leaves driver subscription at ₹0. Set per-town amounts under Driver hire → Town setup.
         </p>
         <TextField label="Per completed ride — platform fee (₹)" value={perRide} onChange={(e) => setPerRide(e.target.value)} inputMode="decimal" />
+        <TextField
+          label="Refundable security deposit (₹)"
+          value={securityDeposit}
+          onChange={(e) => setSecurityDeposit(e.target.value)}
+          inputMode="decimal"
+        />
+        <TextField
+          label="No-show penalty (₹)"
+          value={noShowPenalty}
+          onChange={(e) => setNoShowPenalty(e.target.value)}
+          inputMode="decimal"
+        />
+        <TextField
+          label="No-show grace after trip start (minutes)"
+          value={noShowGraceMinutes}
+          onChange={(e) => setNoShowGraceMinutes(e.target.value)}
+          inputMode="numeric"
+        />
+        <TextField
+          label="Duty reminder before trip (minutes)"
+          value={dutyReminderMinutes}
+          onChange={(e) => setDutyReminderMinutes(e.target.value)}
+          inputMode="numeric"
+        />
+        <p style={panelStyles.muted}>
+          Security is collected with subscription (top-up if balance is low). Drivers must hold enough deposit to cover
+          the penalty before accepting. Penalty is deducted from deposit when a driver accepts but does not start the
+          trip in time. Push alerts: duty reminder, trip start, final no-show warning, and penalty applied.
+        </p>
+        <TextField
+          label="Schedule hint — avg speed (km/h)"
+          value={routeAvgSpeedKmh}
+          onChange={(e) => setRouteAvgSpeedKmh(e.target.value)}
+          inputMode="decimal"
+        />
+        <TextField
+          label="Schedule hint — buffer (hours)"
+          value={routeFeasibilityBufferHours}
+          onChange={(e) => setRouteFeasibilityBufferHours(e.target.value)}
+          inputMode="decimal"
+        />
+        <p style={panelStyles.muted}>
+          Used for buyer/driver schedule warnings (not hard blocks). Typical min hire ≈ (distance ÷ speed) × legs +
+          buffer.
+        </p>
         <TextField
           label="Driver search ring step (km)"
           value={searchRingKm}

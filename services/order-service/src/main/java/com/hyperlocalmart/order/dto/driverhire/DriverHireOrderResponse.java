@@ -54,4 +54,12 @@ public class DriverHireOrderResponse {
     private BigDecimal driverHireSearchMaxRadiusKm;
     private Double searchLatitude;
     private Double searchLongitude;
+    private Double pickupLatitude;
+    private Double pickupLongitude;
+    private Double dropLatitude;
+    private Double dropLongitude;
+    private BigDecimal routeOneWayKm;
+    private boolean scheduleRiskWarning;
+    private String scheduleRiskMessage;
+    private BigDecimal suggestedMinHireHours;
 }

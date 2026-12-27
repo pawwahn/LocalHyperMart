@@ -15,7 +15,9 @@ import com.hyperlocalmart.order.driverhire.DriverHireFareEstimator;
 import com.hyperlocalmart.order.driverhire.DriverHireOtpPurpose;
 import com.hyperlocalmart.order.driverhire.DriverHireOtpService;
 import com.hyperlocalmart.order.driverhire.DriverHireRouteUtil;
+import com.hyperlocalmart.order.driverhire.DriverHireScheduleRisk;
 import com.hyperlocalmart.order.driverhire.DriverHireTripType;
+import com.hyperlocalmart.order.client.TownClient.DriverHireRoutePolicy;
 import com.hyperlocalmart.order.dto.driverhire.*;
 import com.hyperlocalmart.order.dto.response.OrderInternalSnapshotResponse;
 import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
@@ -35,7 +37,9 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -45,6 +49,8 @@ import java.util.stream.Collectors;
 public class DriverHireOrderService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    private static final DateTimeFormatter TRIP_WHEN =
+            DateTimeFormatter.ofPattern("dd-MMM HH:mm", Locale.ENGLISH).withZone(IST);
     private static final int ACCEPTANCE_SECONDS = 120;
 
     private final DriverHireOrderRepository orderRepository;
@@ -84,12 +90,31 @@ public class DriverHireOrderService {
                 request.getSearchLongitude(),
                 request.getSearchRadiusKm());
         validateDrivers(request.getTownId(), request.getTripStartAt(), request.getDriverUserIds(), searchCtx);
+        validateRouteCoordinates(request);
 
         DriverHireTripType tripType =
                 request.getTripType() == null ? DriverHireTripType.ROUND_TRIP : request.getTripType();
         Instant returnAt = request.getReturnAt();
         if (tripType == DriverHireTripType.ONE_WAY) {
             returnAt = null;
+        }
+        Instant hireEndAt = hireEndAt(tripType, returnAt, request.getTripEndAt());
+        if (tripType == DriverHireTripType.ROUND_TRIP) {
+            if (hireEndAt == null) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Set return date and time for round trips");
+            }
+            if (!hireEndAt.isAfter(request.getTripStartAt())) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Return time must be after trip start");
+            }
+        }
+        DriverHireScheduleRisk.Result scheduleRisk = evaluateScheduleRisk(request, tripType, hireEndAt);
+        if (scheduleRisk.scheduleRiskWarning()
+                && !Boolean.TRUE.equals(request.getScheduleRiskAcknowledged())) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    scheduleRisk.scheduleRiskMessage() == null
+                            ? "Acknowledge the schedule warning before booking"
+                            : scheduleRisk.scheduleRiskMessage());
         }
 
         DriverHireOrder order = DriverHireOrder.builder()
@@ -102,6 +127,13 @@ public class DriverHireOrderService {
                 .platformFeeAmount(fee.setScale(2, RoundingMode.HALF_UP))
                 .pickupText(request.getPickupText().trim())
                 .dropText(request.getDropText().trim())
+                .pickupLatitude(BigDecimal.valueOf(request.getPickupLatitude()).setScale(6, RoundingMode.HALF_UP))
+                .pickupLongitude(BigDecimal.valueOf(request.getPickupLongitude()).setScale(6, RoundingMode.HALF_UP))
+                .dropLatitude(BigDecimal.valueOf(request.getDropLatitude()).setScale(6, RoundingMode.HALF_UP))
+                .dropLongitude(BigDecimal.valueOf(request.getDropLongitude()).setScale(6, RoundingMode.HALF_UP))
+                .routeOneWayKm(BigDecimal.valueOf(scheduleRisk.oneWayKm()).setScale(2, RoundingMode.HALF_UP))
+                .scheduleRiskWarning(scheduleRisk.scheduleRiskWarning())
+                .scheduleRiskMessage(scheduleRisk.scheduleRiskMessage())
                 .tripType(tripType)
                 .tripStartAt(request.getTripStartAt())
                 .tripEndAt(request.getTripEndAt())
@@ -240,7 +272,12 @@ public class DriverHireOrderService {
     }
 
     @Transactional
-    public DriverHireOrderResponse accept(UUID driverUserId, UUID orderId) {
+    public DriverHireOrderResponse accept(UUID driverUserId, UUID orderId, boolean noShowPenaltyAcknowledged) {
+        if (!noShowPenaltyAcknowledged) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Accept the no-show penalty terms before accepting this trip");
+        }
         DriverHireOrder current = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
         DriverHireInvite invite = inviteRepository
@@ -249,6 +286,14 @@ public class DriverHireOrderService {
         if (invite.getInviteStatus() != DriverHireInviteStatus.PENDING) {
             throw new BusinessException(ErrorCode.CONFLICT, "Invite already handled");
         }
+        HireDriverClient.AcceptDutyEligibility eligibility =
+                hireDriverClient.acceptDutyEligibility(driverUserId, current.getTownId());
+        if (!eligibility.eligible()) {
+            String msg = eligibility.message() == null || eligibility.message().isBlank()
+                    ? "Top up your refundable security deposit before accepting trips"
+                    : eligibility.message();
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, msg);
+        }
         int claimed = orderRepository.claimForDriver(orderId, driverUserId);
         if (claimed != 1) {
             inviteRepository.markOthersMissed(orderId, driverUserId);
@@ -256,6 +301,9 @@ public class DriverHireOrderService {
         }
         inviteRepository.markAccepted(orderId, driverUserId);
         inviteRepository.markOthersMissed(orderId, driverUserId);
+        invite.setNoShowTermsAcknowledgedAt(Instant.now());
+        invite.setRespondedAt(Instant.now());
+        inviteRepository.save(invite);
 
         DriverHireOrder order = orderRepository.findById(orderId).orElseThrow();
         Map<UUID, HireDriverCard> cards = hireDriverClient.cards(List.of(driverUserId));
@@ -267,6 +315,18 @@ public class DriverHireOrderService {
                 order.getBuyerPhone(),
                 order.getOrderNumber(),
                 driver == null ? "Driver" : driver.displayName());
+        var dutyPolicy = townClient.resolveDriverHireDutyPolicy(order.getTownId());
+        BigDecimal penalty = dutyPolicy.noShowPenaltyAmount() == null
+                ? BigDecimal.ZERO
+                : dutyPolicy.noShowPenaltyAmount();
+        String penaltyText = penalty.setScale(2, RoundingMode.HALF_UP).toPlainString();
+        notificationClient.notifyDriverHireDutyAccepted(
+                order.getTownId(),
+                order.getId(),
+                driverUserId,
+                order.getOrderNumber(),
+                TRIP_WHEN.format(order.getTripStartAt()),
+                penaltyText);
         notifyOtherDriversRideTaken(order, driverUserId);
         try {
             hireDriverClient.blockBookingDates(driverUserId, order.getId(), tripBlockDates(order));
@@ -535,6 +595,7 @@ public class DriverHireOrderService {
                 order.getTripType() == null ? DriverHireTripType.ROUND_TRIP : order.getTripType();
         String route = DriverHireRouteUtil.formatRoute(order.getPickupText(), order.getDropText(), tripType);
         String tripTypeLabel = tripType.driverLabel();
+        String scheduleRiskNote = driverScheduleRiskNote(order);
         for (DriverHireInvite invite : invites) {
             notificationClient.notifyDriverHireRequest(
                     order.getTownId(),
@@ -544,8 +605,65 @@ public class DriverHireOrderService {
                     order.getOrderNumber(),
                     tripType.name(),
                     tripTypeLabel,
-                    route);
+                    route,
+                    scheduleRiskNote);
         }
+    }
+
+    private static String driverScheduleRiskNote(DriverHireOrder order) {
+        if (!order.isScheduleRiskWarning()) {
+            return "";
+        }
+        if (order.getScheduleRiskMessage() != null && !order.getScheduleRiskMessage().isBlank()) {
+            return "Schedule warning: " + order.getScheduleRiskMessage();
+        }
+        return "Schedule warning: hire window may not match driving time. Fare follows actual trip end.";
+    }
+
+    private void validateRouteCoordinates(PlaceDriverHireOrderRequest request) {
+        if (!validCoordinate(request.getPickupLatitude(), request.getPickupLongitude())
+                || !validCoordinate(request.getDropLatitude(), request.getDropLongitude())) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Pick pickup and drop from the suggestions so we can map your route");
+        }
+    }
+
+    private static boolean validCoordinate(Double lat, Double lng) {
+        return lat != null
+                && lng != null
+                && lat >= -90
+                && lat <= 90
+                && lng >= -180
+                && lng <= 180
+                && !(lat == 0 && lng == 0);
+    }
+
+    private static Instant hireEndAt(DriverHireTripType tripType, Instant returnAt, Instant tripEndAt) {
+        if (tripType == DriverHireTripType.ONE_WAY) {
+            return tripEndAt;
+        }
+        if (returnAt != null) {
+            return returnAt;
+        }
+        return tripEndAt;
+    }
+
+    private DriverHireScheduleRisk.Result evaluateScheduleRisk(
+            PlaceDriverHireOrderRequest request, DriverHireTripType tripType, Instant hireEndAt) {
+        DriverHireRoutePolicy policy = townClient.resolveDriverHireRoutePolicy(request.getTownId());
+        double speed = policy.routeAvgSpeedKmh().doubleValue();
+        double buffer = policy.routeFeasibilityBufferHours().doubleValue();
+        return DriverHireScheduleRisk.evaluate(
+                request.getPickupLatitude(),
+                request.getPickupLongitude(),
+                request.getDropLatitude(),
+                request.getDropLongitude(),
+                tripType,
+                request.getTripStartAt(),
+                hireEndAt,
+                speed,
+                buffer);
     }
 
     private DriverHireOrderResponse toResponse(DriverHireOrder order) {
@@ -613,7 +731,15 @@ public class DriverHireOrderService {
                 .searchLatitude(searchLat)
                 .searchLongitude(searchLng)
                 .driverHireSearchRingKm(searchConfig.ringKm())
-                .driverHireSearchMaxRadiusKm(searchConfig.maxRadiusKm());
+                .driverHireSearchMaxRadiusKm(searchConfig.maxRadiusKm())
+                .pickupLatitude(toDouble(order.getPickupLatitude()))
+                .pickupLongitude(toDouble(order.getPickupLongitude()))
+                .dropLatitude(toDouble(order.getDropLatitude()))
+                .dropLongitude(toDouble(order.getDropLongitude()))
+                .routeOneWayKm(order.getRouteOneWayKm())
+                .scheduleRiskWarning(order.isScheduleRiskWarning())
+                .scheduleRiskMessage(order.getScheduleRiskMessage())
+                .suggestedMinHireHours(suggestedMinHireHours(order));
 
         if (order.getStatus() == DriverHireOrderStatus.TRIP_IN_PROGRESS
                 || order.getStatus() == DriverHireOrderStatus.COMPLETED) {
@@ -625,6 +751,37 @@ public class DriverHireOrderService {
         }
 
         return builder.build();
+    }
+
+    private static Double toDouble(BigDecimal value) {
+        return value == null ? null : value.doubleValue();
+    }
+
+    private BigDecimal suggestedMinHireHours(DriverHireOrder order) {
+        if (order.getPickupLatitude() == null
+                || order.getPickupLongitude() == null
+                || order.getDropLatitude() == null
+                || order.getDropLongitude() == null) {
+            return null;
+        }
+        DriverHireTripType tripType =
+                order.getTripType() == null ? DriverHireTripType.ROUND_TRIP : order.getTripType();
+        Instant hireEnd = hireEndAt(tripType, order.getReturnAt(), order.getTripEndAt());
+        DriverHireRoutePolicy policy = townClient.resolveDriverHireRoutePolicy(order.getTownId());
+        DriverHireScheduleRisk.Result risk = DriverHireScheduleRisk.evaluate(
+                order.getPickupLatitude().doubleValue(),
+                order.getPickupLongitude().doubleValue(),
+                order.getDropLatitude().doubleValue(),
+                order.getDropLongitude().doubleValue(),
+                tripType,
+                order.getTripStartAt(),
+                hireEnd,
+                policy.routeAvgSpeedKmh().doubleValue(),
+                policy.routeFeasibilityBufferHours().doubleValue());
+        if (risk.suggestedMinHireHours() == null) {
+            return null;
+        }
+        return BigDecimal.valueOf(risk.suggestedMinHireHours()).setScale(1, RoundingMode.HALF_UP);
     }
 
     private String nextNumber(LocalDate day) {

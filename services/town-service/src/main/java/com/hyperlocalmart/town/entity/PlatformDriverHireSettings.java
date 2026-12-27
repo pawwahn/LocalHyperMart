@@ -41,6 +41,30 @@ public class PlatformDriverHireSettings {
     @Column(name = "search_max_radius_km", nullable = false, precision = 6, scale = 2)
     private BigDecimal searchMaxRadiusKm;
 
+    /** Refundable security collected with subscription; used for no-show deductions. */
+    @Column(name = "security_deposit_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal securityDepositAmount;
+
+    /** Deducted from security deposit when driver accepts but does not start the trip. */
+    @Column(name = "no_show_penalty_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal noShowPenaltyAmount;
+
+    /** Minutes after trip start before marking driver no-show if OTP start never happened. */
+    @Column(name = "no_show_grace_minutes", nullable = false)
+    private int noShowGraceMinutes;
+
+    /** Push reminder this many minutes before trip_start_at. */
+    @Column(name = "duty_reminder_minutes_before", nullable = false)
+    private int dutyReminderMinutesBefore;
+
+    /** Assumed road speed (km/h) for schedule-risk hints. */
+    @Column(name = "route_avg_speed_kmh", nullable = false, precision = 6, scale = 2)
+    private BigDecimal routeAvgSpeedKmh;
+
+    /** Added to computed drive hours before flagging tight schedules. */
+    @Column(name = "route_feasibility_buffer_hours", nullable = false, precision = 6, scale = 2)
+    private BigDecimal routeFeasibilityBufferHours;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

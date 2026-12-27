@@ -70,6 +70,10 @@ export type DriverHireOrder = {
   driverHireSearchMaxRadiusKm?: number | null;
   searchLatitude?: number | null;
   searchLongitude?: number | null;
+  routeOneWayKm?: number | null;
+  scheduleRiskWarning?: boolean;
+  scheduleRiskMessage?: string | null;
+  suggestedMinHireHours?: number | null;
   payment?: {
     checkout?: {
       gatewayOrderId?: string | null;
@@ -149,6 +153,11 @@ export async function placeDriverHire(
     searchRadiusKm?: number;
     searchLatitude?: number | null;
     searchLongitude?: number | null;
+    pickupLatitude: number;
+    pickupLongitude: number;
+    dropLatitude: number;
+    dropLongitude: number;
+    scheduleRiskAcknowledged?: boolean;
   },
 ) {
   return apiRequest<DriverHireOrder>('/api/v1/orders/driver-hire', {

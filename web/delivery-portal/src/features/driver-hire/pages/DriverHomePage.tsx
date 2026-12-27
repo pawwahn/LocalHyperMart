@@ -6,6 +6,7 @@ import { Banner, Button } from '@/shared/ui';
 import {
   acceptInvite,
   fetchDriverMe,
+  fetchSecurityDepositLedger,
   fetchTownDriverHireSubscription,
   fetchInvites,
   fetchTrips,
@@ -19,11 +20,15 @@ import {
   uploadKycPhoto,
   type DriverHireTrip,
   type DriverProfile,
+  type DriverSecurityLedgerRow,
 } from '../api/driverHireDriverApi';
 import { openRazorpayCheckout } from '@/shared/lib/razorpayCheckout';
 import { useHireDriverInviteAlert } from '../context/HireDriverInviteAlertContext';
 import { DriverKycFilePick } from '../components/DriverKycFilePick';
 import { DriverPerRideFeeAlert } from '../components/DriverPerRideFeeAlert';
+import { DriverNoShowAcceptAlert } from '../components/DriverNoShowAcceptAlert';
+import { DriverScheduleRiskAlert } from '../components/DriverScheduleRiskAlert';
+import { DriverSecurityDepositPanel } from '../components/DriverSecurityDepositPanel';
 import { formatSubscriptionEnd, resolveDriverSubscription } from '../lib/driverSubscriptionState';
 import { CheckoutDismissedError } from '@/shared/lib/razorpayCheckout';
 import { driverTripEndIso, formatDriverTripWhen } from '../lib/driverTripSchedule';
@@ -61,11 +66,22 @@ export function DriverHomePage() {
   const [aadhaarFile, setAadhaarFile] = useState<File | null>(null);
   const [dlFile, setDlFile] = useState<File | null>(null);
   const [perTripFee, setPerTripFee] = useState(0);
+  const [securityDepositRequired, setSecurityDepositRequired] = useState(0);
+  const [noShowPenalty, setNoShowPenalty] = useState(500);
   const [selectedPlan, setSelectedPlan] = useState<'MONTHLY' | 'YEARLY' | null>(null);
   const [perRideAcked, setPerRideAcked] = useState(false);
   const [showPerRideAlert, setShowPerRideAlert] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
   const [tripTab, setTripTab] = useState<'invites' | 'trips'>('invites');
+  const [acceptTarget, setAcceptTarget] = useState<DriverHireTrip | null>(null);
+  const [scheduleRiskTarget, setScheduleRiskTarget] = useState<DriverHireTrip | null>(null);
+  const [dutyTerms, setDutyTerms] = useState({
+    penalty: 500,
+    graceMinutes: 90,
+    depositBalance: 0,
+  });
+  const [depositLedger, setDepositLedger] = useState<DriverSecurityLedgerRow[] | null>(null);
+  const [depositLedgerLoading, setDepositLedgerLoading] = useState(false);
   const navigate = useNavigate();
 
   const reload = useCallback(async () => {
@@ -84,6 +100,8 @@ export function DriverHomePage() {
           if (monthly <= 0) monthly = townPricing.monthly;
           if (yearly <= 0) yearly = townPricing.yearly;
           setPerTripFee(townPricing.perTripFee);
+          setSecurityDepositRequired(townPricing.securityDepositRequired);
+          setNoShowPenalty(townPricing.noShowPenalty);
         } catch {
           // keep profile values
         }
@@ -91,6 +109,18 @@ export function DriverHomePage() {
       setMe({ ...profile, subscriptionMonthlyAmount: monthly, subscriptionYearlyAmount: yearly });
       setInvites(inv);
       setTrips(tr);
+      if (profile.subscriptionStatus === 'ACTIVE' || (profile.securityDepositBalance ?? 0) > 0) {
+        setDepositLedgerLoading(true);
+        try {
+          setDepositLedger(await fetchSecurityDepositLedger(token));
+        } catch {
+          setDepositLedger(null);
+        } finally {
+          setDepositLedgerLoading(false);
+        }
+      } else {
+        setDepositLedger(null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Load failed');
     }
@@ -193,11 +223,36 @@ export function DriverHomePage() {
 
   const readyToPaySubscription = showPlanPicker && selectedPlan !== null && perRideAcked;
 
-  async function accept(orderId: string) {
-    if (!token) return;
+  function openNoShowAccept(trip: DriverHireTrip) {
+    setDutyTerms({
+      penalty: me?.noShowPenaltyAmount ?? dutyTerms.penalty,
+      graceMinutes: me?.noShowGraceMinutes ?? 90,
+      depositBalance: me?.securityDepositBalance ?? 0,
+    });
+    setAcceptTarget(trip);
+  }
+
+  function beginAccept(trip: DriverHireTrip) {
+    if (trip.scheduleRiskWarning && trip.scheduleRiskMessage) {
+      setScheduleRiskTarget(trip);
+      return;
+    }
+    openNoShowAccept(trip);
+  }
+
+  function confirmScheduleRiskAccept() {
+    const trip = scheduleRiskTarget;
+    setScheduleRiskTarget(null);
+    if (!trip) return;
+    openNoShowAccept(trip);
+  }
+
+  async function confirmAccept() {
+    if (!token || !acceptTarget) return;
     setError(null);
     try {
-      await acceptInvite(token, orderId);
+      await acceptInvite(token, acceptTarget.id);
+      setAcceptTarget(null);
       setTripTab('trips');
       setNotice('Trip accepted — that day is blocked on your calendar (red). Buyers will not see you for that date.');
       await reload();
@@ -356,8 +411,46 @@ export function DriverHomePage() {
             open={showPerRideAlert}
             perTripFee={perTripFee}
             planLabel={selectedPlan === 'YEARLY' ? 'Yearly' : 'Monthly'}
+            securityDepositRequired={securityDepositRequired}
+            securityDepositTopUp={Math.max(
+              0,
+              securityDepositRequired - (me?.securityDepositBalance ?? 0),
+            )}
+            noShowPenalty={noShowPenalty}
             onOk={acknowledgePerRide}
           />
+
+          <DriverScheduleRiskAlert
+            open={scheduleRiskTarget !== null}
+            orderNumber={scheduleRiskTarget?.orderNumber ?? ''}
+            scheduleRiskMessage={
+              scheduleRiskTarget?.scheduleRiskMessage ??
+              'Buyer schedule may not match driving time. Fare follows actual trip end.'
+            }
+            onCancel={() => setScheduleRiskTarget(null)}
+            onAccept={confirmScheduleRiskAccept}
+          />
+
+          <DriverNoShowAcceptAlert
+            open={acceptTarget !== null}
+            orderNumber={acceptTarget?.orderNumber ?? ''}
+            penaltyAmount={me?.noShowPenaltyAmount ?? noShowPenalty}
+            graceMinutes={me?.noShowGraceMinutes ?? 90}
+            securityDepositBalance={me?.securityDepositBalance ?? 0}
+            securityDepositRequired={me?.securityDepositRequired ?? securityDepositRequired}
+            onCancel={() => setAcceptTarget(null)}
+            onAccept={confirmAccept}
+          />
+
+          {subscriptionActive || (me?.securityDepositBalance ?? 0) > 0 ? (
+            <DriverSecurityDepositPanel
+              balance={me?.securityDepositBalance ?? 0}
+              required={me?.securityDepositRequired ?? securityDepositRequired}
+              penalty={me?.noShowPenaltyAmount ?? noShowPenalty}
+              rows={depositLedger}
+              loading={depositLedgerLoading}
+            />
+          ) : null}
 
           <Button
             fullWidth
@@ -435,7 +528,7 @@ export function DriverHomePage() {
             embedded
           >
             {invites.map((row) => (
-              <TripInviteCard key={row.id} row={row} onAccept={() => void accept(row.id)} onReject={() => void reject(row.id)} />
+              <TripInviteCard key={row.id} row={row} onAccept={() => beginAccept(row)} onReject={() => void reject(row.id)} />
             ))}
           </QueueCard>
         ) : (
@@ -730,6 +823,15 @@ function TripInviteCard({
         </div>
         <span style={styles.inviteNewPill}>New</span>
       </div>
+      {row.scheduleRiskWarning ? (
+        <div style={styles.scheduleRiskBanner} role="alert">
+          <strong>Schedule warning</strong>
+          <p style={styles.scheduleRiskText}>
+            {row.scheduleRiskMessage ??
+              'Hire window may be shorter than driving time. Fare is until trip end (OTP complete).'}
+          </p>
+        </div>
+      ) : null}
       <DriverTripCardBody row={row} />
       <div style={styles.inviteActions}>
         <Button size="sm" onClick={onAccept}>
@@ -1021,6 +1123,16 @@ const styles: Record<string, CSSProperties> = {
     border: '1px solid color-mix(in srgb, #fb923c 45%, transparent)',
   },
   inviteHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  scheduleRiskBanner: {
+    marginTop: '0.35rem',
+    padding: '0.5rem 0.55rem',
+    borderRadius: 10,
+    border: '2px solid var(--danger)',
+    background: 'rgba(198, 40, 40, 0.07)',
+    fontSize: '0.72rem',
+    lineHeight: 1.4,
+  },
+  scheduleRiskText: { margin: '0.25rem 0 0', fontWeight: 500 },
   oneSideBadge: {
     flexShrink: 0,
     fontSize: '0.62rem',

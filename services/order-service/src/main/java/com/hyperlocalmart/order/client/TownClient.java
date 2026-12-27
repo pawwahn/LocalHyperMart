@@ -536,6 +536,83 @@ public class TownClient {
         }
     }
 
+    public record DriverHireDutyPolicy(
+            java.math.BigDecimal securityDepositAmount,
+            java.math.BigDecimal noShowPenaltyAmount,
+            int noShowGraceMinutes,
+            int dutyReminderMinutesBefore) {}
+
+    public DriverHireDutyPolicy resolveDriverHireDutyPolicy(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/driver-hire-duty-policy", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return defaultDutyPolicy();
+            }
+            Map<String, Object> data = response.getData();
+            return new DriverHireDutyPolicy(
+                    money(data.get("securityDepositAmount")),
+                    money(data.get("noShowPenaltyAmount")),
+                    intVal(data.get("noShowGraceMinutes"), 90),
+                    intVal(data.get("dutyReminderMinutesBefore"), 60));
+        } catch (Exception ex) {
+            return defaultDutyPolicy();
+        }
+    }
+
+    private static DriverHireDutyPolicy defaultDutyPolicy() {
+        return new DriverHireDutyPolicy(
+                new java.math.BigDecimal("1000"),
+                new java.math.BigDecimal("500"),
+                90,
+                60);
+    }
+
+    public record DriverHireRoutePolicy(java.math.BigDecimal routeAvgSpeedKmh, java.math.BigDecimal routeFeasibilityBufferHours) {}
+
+    public DriverHireRoutePolicy resolveDriverHireRoutePolicy(UUID townId) {
+        try {
+            RestClient client = restClients.forBaseUrl(townServiceProperties.getBaseUrl());
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/driver-hire-route-policy", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response == null || response.getData() == null) {
+                return defaultRoutePolicy();
+            }
+            Map<String, Object> data = response.getData();
+            java.math.BigDecimal speed = money(data.get("routeAvgSpeedKmh"));
+            java.math.BigDecimal buffer = money(data.get("routeFeasibilityBufferHours"));
+            if (speed == null || speed.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                speed = new java.math.BigDecimal("65");
+            }
+            if (buffer == null || buffer.compareTo(java.math.BigDecimal.ZERO) < 0) {
+                buffer = new java.math.BigDecimal("3");
+            }
+            return new DriverHireRoutePolicy(speed, buffer);
+        } catch (Exception ex) {
+            return defaultRoutePolicy();
+        }
+    }
+
+    private static DriverHireRoutePolicy defaultRoutePolicy() {
+        return new DriverHireRoutePolicy(new java.math.BigDecimal("65"), new java.math.BigDecimal("3"));
+    }
+
+    private static int intVal(Object raw, int fallback) {
+        if (raw instanceof Number n) {
+            return n.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(raw).trim());
+        } catch (Exception ex) {
+            return fallback;
+        }
+    }
+
     /** Trip platform fee billed to the driver after OTP trip start; town overrides platform default. */
     public BigDecimal driverHireDriverBookingFee(UUID townId) {
         try {

@@ -42,4 +42,15 @@ public class PlaceDriverHireOrderRequest {
     private Double searchLatitude;
 
     private Double searchLongitude;
+
+    private Double pickupLatitude;
+
+    private Double pickupLongitude;
+
+    private Double dropLatitude;
+
+    private Double dropLongitude;
+
+    /** Required when server flags schedule risk on this booking. */
+    private Boolean scheduleRiskAcknowledged;
 }
