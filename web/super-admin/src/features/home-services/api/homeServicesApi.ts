@@ -271,6 +271,7 @@ export async function updateServiceTechnician(
   profileId: string,
   body: {
     displayName?: string;
+    phone?: string;
     townId?: string;
     addressText?: string;
     skills?: string[];

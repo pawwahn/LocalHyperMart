@@ -184,8 +184,25 @@ public class ServiceTechnicianService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Only app admin can edit technician skills");
         }
 
-        Map<String, Object> beforeSnapshot = technicianAuditSnapshot(profile);
+        User user = userRepository.findById(profile.getUserId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+        Map<String, Object> beforeSnapshot = technicianAuditSnapshot(profile, user.getPhone());
         List<String> changeLines = new ArrayList<>();
+
+        if (StringUtils.hasText(request.getPhone())) {
+            String nextPhone = PhoneNumberSupport.normalizePhone(request.getPhone());
+            String prevPhone = user.getPhone();
+            if (!nextPhone.equals(prevPhone)) {
+                userRepository.findByPhone(nextPhone).ifPresent(other -> {
+                    if (!other.getId().equals(user.getId())) {
+                        throw new BusinessException(ErrorCode.CONFLICT, "This mobile is already on another account");
+                    }
+                });
+                changeLines.add("Login mobile: " + prevPhone + " → " + nextPhone);
+                user.setPhone(nextPhone);
+                profile.setPhoneSnapshot(nextPhone);
+            }
+        }
 
         if (StringUtils.hasText(request.getDisplayName())) {
             String next = request.getDisplayName().trim();
@@ -251,14 +268,15 @@ public class ServiceTechnicianService {
         profile.setUpdatedBy(actorId);
         profileRepository.save(profile);
 
-        User user = userRepository.findById(profile.getUserId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
         if (changeLines.stream().anyMatch(line -> line.startsWith("Town:"))) {
             user.setDefaultTownId(profile.getTownId());
+        }
+        if (changeLines.stream().anyMatch(line -> line.startsWith("Login mobile:"))
+                || changeLines.stream().anyMatch(line -> line.startsWith("Town:"))) {
             userRepository.save(user);
         }
         if (!changeLines.isEmpty()) {
-            recordTechnicianProfileUpdate(profile, actorId, actor, beforeSnapshot, changeLines);
+            recordTechnicianProfileUpdate(profile, user, actorId, actor, beforeSnapshot, changeLines);
         }
         return toResponse(profile, user.getPhone(), true);
     }
@@ -362,11 +380,12 @@ public class ServiceTechnicianService {
 
     private void recordTechnicianProfileUpdate(
             ServiceTechnicianProfile profile,
+            User user,
             UUID actorId,
             User actor,
             Map<String, Object> beforeSnapshot,
             List<String> changeLines) {
-        Map<String, Object> afterSnapshot = technicianAuditSnapshot(profile);
+        Map<String, Object> afterSnapshot = technicianAuditSnapshot(profile, user.getPhone());
         String actorName = actorDisplayName(actor);
         changeLines.add("By: App admin");
         adminAuditClient.record(
@@ -384,9 +403,10 @@ public class ServiceTechnicianService {
                 changeLines);
     }
 
-    private static Map<String, Object> technicianAuditSnapshot(ServiceTechnicianProfile profile) {
+    private static Map<String, Object> technicianAuditSnapshot(ServiceTechnicianProfile profile, String loginPhone) {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("displayName", profile.getDisplayName());
+        snap.put("phone", loginPhone);
         snap.put("townId", profile.getTownId() == null ? null : profile.getTownId().toString());
         snap.put("approvalStatus", profile.getApprovalStatus() == null ? null : profile.getApprovalStatus().name());
         snap.put("skills", profile.getSkills() == null ? List.of() : profile.getSkills());

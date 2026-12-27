@@ -38,6 +38,7 @@ export function TechnicianProfileEditDialog({
   setBusy,
 }: Props) {
   const [displayName, setDisplayName] = useState('');
+  const [loginPhone, setLoginPhone] = useState('');
   const [townId, setTownId] = useState('');
   const [addressText, setAddressText] = useState('');
   const [skills, setSkills] = useState<HomeServiceSkillCode[]>([]);
@@ -50,6 +51,7 @@ export function TechnicianProfileEditDialog({
   useEffect(() => {
     if (!row) return;
     setDisplayName(row.displayName);
+    setLoginPhone((row.phone ?? '').replace(/\D/g, '').slice(-10));
     setTownId(row.townId);
     setAddressText(row.addressText ?? '');
     setSkills(
@@ -69,12 +71,22 @@ export function TechnicianProfileEditDialog({
   const formBody: ReactNode = row ? (
     <div className="hs-tech-edit">
       <p className="hs-tech-edit-meta">
-        Mobile {row.phone ?? '—'} · saved changes appear under{' '}
+        Changes are logged under{' '}
         <Link to={`/home-services?tab=history&townId=${row.townId}`}>History → Technicians</Link>.
       </p>
       <label className="hs-tech-field">
+        Login mobile
+        <input
+          inputMode="numeric"
+          value={loginPhone}
+          onChange={(e) => setLoginPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+          placeholder="10-digit mobile for sign-in"
+          autoFocus
+        />
+      </label>
+      <label className="hs-tech-field">
         Display name
-        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoFocus />
+        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
       </label>
       {showTownPicker ? (
         <label className="hs-tech-field">
@@ -168,13 +180,14 @@ export function TechnicianProfileEditDialog({
       confirmLabel="Save"
       danger={false}
       busy={busy}
-      confirmDisabled={!displayName.trim() || skills.length === 0}
+      confirmDisabled={!displayName.trim() || loginPhone.length !== 10 || skills.length === 0}
       onConfirm={() => {
-        if (!token || !row || !displayName.trim() || skills.length === 0) return;
+        if (!token || !row || !displayName.trim() || loginPhone.length !== 10 || skills.length === 0) return;
         setBusy(row.id);
         onError(null);
         const body: Parameters<typeof updateServiceTechnician>[2] = {
           displayName: displayName.trim(),
+          phone: loginPhone,
           skills,
           addressText: addressText.trim(),
           bankAccount: bankAccount.trim(),
