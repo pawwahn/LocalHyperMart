@@ -10,6 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -232,6 +235,54 @@ public class TownPlatformClient {
         BigDecimal noShowPenaltyAmount;
         int noShowGraceMinutes;
         int dutyReminderMinutesBefore;
+    }
+
+    public List<TownAcceptRechargePlan> resolveAcceptRechargePlans(UUID townId) {
+        if (townId == null) {
+            return Collections.emptyList();
+        }
+        try {
+            RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+            ApiResponse<List<Map<String, Object>>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/driver-hire-accept-recharge-plans", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<List<Map<String, Object>>>>() {});
+            if (response == null || response.getData() == null) {
+                return Collections.emptyList();
+            }
+            List<TownAcceptRechargePlan> out = new ArrayList<>();
+            for (Map<String, Object> row : response.getData()) {
+                if (row == null) {
+                    continue;
+                }
+                Object idRaw = row.get("id");
+                if (idRaw == null) {
+                    continue;
+                }
+                UUID id = UUID.fromString(String.valueOf(idRaw));
+                BigDecimal amount = money(row.get("amountInr"));
+                int credits = intVal(row.get("acceptCredits"), 0);
+                if (amount.compareTo(BigDecimal.ZERO) <= 0 || credits <= 0) {
+                    continue;
+                }
+                boolean active = row.get("active") == null || bool(row.get("active"));
+                if (!active) {
+                    continue;
+                }
+                out.add(TownAcceptRechargePlan.builder()
+                        .id(id)
+                        .label(str(row.get("label")))
+                        .amountInr(amount)
+                        .acceptCredits(credits)
+                        .sortOrder(intVal(row.get("sortOrder"), 0))
+                        .active(true)
+                        .build());
+            }
+            out.sort((a, b) -> Integer.compare(a.getSortOrder(), b.getSortOrder()));
+            return out;
+        } catch (Exception ignored) {
+            return Collections.emptyList();
+        }
     }
 
     public DriverHireDutyPolicy resolveDriverHireDutyPolicy(UUID townId) {

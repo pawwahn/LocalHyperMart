@@ -184,20 +184,66 @@ export async function fetchSecurityDepositLedger(token: string, limit = 30) {
   }));
 }
 
-/** Public town settings — driver subscription amounts (resolved with platform defaults). */
-export async function fetchTownDriverHireSubscription(townId: string) {
+export type DriverHireAcceptRechargePlanVm = {
+  id: string;
+  label?: string;
+  amountInr: number;
+  acceptCredits: number;
+  sortOrder: number;
+  active: boolean;
+};
+
+function parseAcceptRechargePlans(raw: unknown): DriverHireAcceptRechargePlanVm[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DriverHireAcceptRechargePlanVm[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const amountInr = Number(row.amountInr);
+    const acceptCredits = Number(row.acceptCredits);
+    if (!Number.isFinite(amountInr) || !Number.isFinite(acceptCredits)) continue;
+    out.push({
+      id: String(row.id ?? ''),
+      label: row.label != null ? String(row.label) : undefined,
+      amountInr,
+      acceptCredits,
+      sortOrder: Number(row.sortOrder ?? 0) || 0,
+      active: row.active !== false,
+    });
+  }
+  return out.sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** Public town settings — hire-driver billing (subscription vs accept packs). */
+export async function fetchTownDriverHireRegisterSettings(townId: string) {
   const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/shop-settings`);
+  const subscriptionModeEnabled =
+    data?.driverHireSubscriptionModeEnabled === true ||
+    data?.driver_hire_subscription_mode_enabled === true;
   return {
+    subscriptionModeEnabled,
+    acceptRechargePlans: parseAcceptRechargePlans(data?.driverHireAcceptRechargePlans).filter((p) => p.active),
     monthly: num(data?.driverHireMonthlySubscriptionAmount),
     yearly: num(data?.driverHireYearlySubscriptionAmount),
-    /** Per-trip fee billed after OTP start (town override, else platform default). */
-    perTripFee: num(
-      data?.driverHireDriverPerTripFee ?? data?.driverHireDriverBookingFee,
-    ),
+    perTripFee: num(data?.driverHireDriverPerTripFee ?? data?.driverHireDriverBookingFee),
     securityDepositRequired: num(data?.driverHireSecurityDepositAmount),
     noShowPenalty: num(data?.driverHireNoShowPenaltyAmount),
     noShowGraceMinutes: num(data?.driverHireNoShowGraceMinutes) || 90,
     dutyReminderMinutesBefore: num(data?.driverHireDutyReminderMinutesBefore) || 60,
+  };
+}
+
+/** Public town settings — driver subscription amounts (resolved with platform defaults). */
+export async function fetchTownDriverHireSubscription(townId: string) {
+  const settings = await fetchTownDriverHireRegisterSettings(townId);
+  return {
+    monthly: settings.monthly,
+    yearly: settings.yearly,
+    perTripFee: settings.perTripFee,
+    securityDepositRequired: settings.securityDepositRequired,
+    noShowPenalty: settings.noShowPenalty,
+    noShowGraceMinutes: settings.noShowGraceMinutes,
+    dutyReminderMinutesBefore: settings.dutyReminderMinutesBefore,
   };
 }
 
@@ -369,7 +415,7 @@ export async function completeTrip(token: string, orderId: string, otp: string) 
   });
 }
 
-export async function acknowledgePerRideFee(token: string, plan: 'MONTHLY' | 'YEARLY') {
+export async function acknowledgePerRideFee(token: string, plan: string) {
   return apiRequest<DriverProfile>('/api/v1/hire-drivers/me/per-ride-fee/acknowledge', {
     method: 'POST',
     token,
@@ -410,6 +456,64 @@ export async function waitForDriverSubscription(token: string): Promise<DriverPr
     await sleep(1200);
   }
   return fetchDriverMe(token);
+}
+
+export async function waitForAcceptTopUp(
+  token: string,
+  before: { credits: number; deposit: number },
+): Promise<DriverProfile> {
+  for (let i = 0; i < 14; i++) {
+    const p = await fetchDriverMe(token);
+    const credits = p.acceptCreditsBalance ?? 0;
+    const deposit = p.securityDepositBalance ?? 0;
+    if (credits > before.credits || deposit > before.deposit) {
+      return p;
+    }
+    await sleep(1200);
+  }
+  return fetchDriverMe(token);
+}
+
+export type DriverAcceptRechargePurchaseResult = {
+  purchaseId: string;
+  planId: string;
+  planLabel?: string;
+  acceptCredits: number;
+  packAmount: number;
+  securityDepositAmount: number;
+  amount: number;
+  status: string;
+  payment?: {
+    checkout?: {
+      keyId?: string;
+      gatewayOrderId?: string;
+      amountPaise?: number;
+      currency?: string;
+      name?: string;
+      description?: string;
+      redirectUrl?: string;
+    };
+  };
+};
+
+export async function purchaseAcceptRecharge(token: string, planId: string): Promise<DriverAcceptRechargePurchaseResult> {
+  const res = await apiRequest<Record<string, unknown>>('/api/v1/hire-drivers/me/accept-recharge/purchase', {
+    method: 'POST',
+    token,
+    body: { planId, paymentGateway: 'RAZORPAY' },
+  });
+  const payment = res.payment as DriverAcceptRechargePurchaseResult['payment'];
+  return {
+    purchaseId: String(res.purchaseId ?? ''),
+    planId: String(res.planId ?? planId),
+    planLabel: res.planLabel != null ? String(res.planLabel) : undefined,
+    acceptCredits: num(res.acceptCredits),
+    packAmount: num(res.packAmount),
+    securityDepositAmount: num(res.securityDepositAmount),
+    amount: num(res.amount),
+    status: String(res.status ?? ''),
+    payment,
+  };
 }
 
 export async function purchaseSubscription(token: string, plan: 'MONTHLY' | 'YEARLY') {

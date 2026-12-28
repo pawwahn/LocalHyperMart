@@ -47,15 +47,15 @@ export function DriverNoShowAcceptAlert({
       <div role="alertdialog" aria-modal="true" aria-labelledby="noshow-title" style={styles.dialog}>
         <p style={styles.eyebrow}>Before you accept — {orderNumber}</p>
         <h2 id="noshow-title" style={styles.title}>
-          Duty & no-show penalty
+          Duty & accepted-but-not-attended penalty
         </h2>
         <p style={styles.lead}>
           You agreed to be available on this date when you accepted the invite. If you do not reach the customer and
-          start the trip (OTP) within <strong>{graceMinutes} minutes</strong> of the scheduled start, it is treated as a
-          no-show.
+          start the trip (OTP) within <strong>{graceMinutes} minutes</strong> of the scheduled start, it is treated as{' '}
+          <strong>accepted but not attended</strong>.
         </p>
         <div style={styles.feeBox}>
-          <span style={styles.feeLabel}>No-show penalty</span>
+          <span style={styles.feeLabel}>Penalty if not attended</span>
           <span style={styles.feeAmount}>{penaltyText}</span>
         </div>
         <p style={styles.note}>
@@ -64,13 +64,13 @@ export function DriverNoShowAcceptAlert({
           {securityDepositRequired > 0
             ? ` · required hold ₹${securityDepositRequired.toLocaleString('en-IN')}`
             : ''}
-          ). You get push reminders before trip time, at start, and before a no-show is recorded.
+          ). You get push reminders before trip time, at start, and before this is recorded.
         </p>
         {!canAccept ? (
           <p style={styles.blocked}>
             {topUpDue > 0
-              ? `Top up ₹${topUpDue.toLocaleString('en-IN')} security with subscription before accepting.`
-              : `Deposit balance must cover the ₹${penaltyAmount.toLocaleString('en-IN')} no-show penalty.`}
+              ? `Top up ₹${topUpDue.toLocaleString('en-IN')} security with an accept top-up plan before accepting.`
+              : `Deposit balance must cover the ₹${penaltyAmount.toLocaleString('en-IN')} penalty.`}
           </p>
         ) : null}
         <div style={styles.actions}>

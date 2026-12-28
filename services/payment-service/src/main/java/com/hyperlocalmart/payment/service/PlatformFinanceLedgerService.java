@@ -94,6 +94,8 @@ public class PlatformFinanceLedgerService {
             }
             if (isDriverHireSubscriptionPayment(payment)) {
                 rows.add(fromDriverHireSubscriptionPayment(payment));
+            } else if (isDriverHireAcceptTopUpPayment(payment)) {
+                rows.add(fromDriverHireAcceptTopUpPayment(payment));
             } else if (isDriverHireBookingPayment(payment)) {
                 rows.add(fromDriverHireBookingPayment(payment));
             } else {
@@ -113,6 +115,20 @@ public class PlatformFinanceLedgerService {
             }
             rows.add(fromDriverHireSubscriptionPurchase(purchase));
             driverSubPurchaseIds.add(purchase.getPurchaseId());
+        }
+
+        Set<UUID> driverAcceptPurchaseIds = rows.stream()
+                .filter(e -> "DRIVER_HIRE_ACCEPT_TOPUP".equals(e.getSourceType()))
+                .map(PlatformFinanceLedgerResponse.LedgerEntry::getOrderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (com.hyperlocalmart.payment.client.dto.HireDriverAcceptRechargeLedgerRow purchase :
+                hireDriverClient.listPaidAcceptRechargesForLedger(start, endExclusive, townIdFilter)) {
+            if (purchase.getPurchaseId() == null || driverAcceptPurchaseIds.contains(purchase.getPurchaseId())) {
+                continue;
+            }
+            rows.add(fromDriverHireAcceptTopUpPurchase(purchase));
+            driverAcceptPurchaseIds.add(purchase.getPurchaseId());
         }
 
         for (BuyerMembershipPurchase purchase :
@@ -683,13 +699,28 @@ public class PlatformFinanceLedgerService {
         return idem != null && idem.contains("hire-driver-sub");
     }
 
+    private static boolean isDriverHireAcceptTopUpPayment(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        String orderNumber = payment.getOrderNumber();
+        if (orderNumber != null && orderNumber.startsWith("HD-ACCEPT")) {
+            return true;
+        }
+        String idem = payment.getIdempotencyKey();
+        return idem != null && idem.contains("hire-driver-accept");
+    }
+
     /** Chauffeur trip booking fee (not driver subscription, not grocery pass-through). */
     private static boolean isDriverHireBookingPayment(Payment payment) {
         if (payment == null) {
             return false;
         }
         String orderNumber = payment.getOrderNumber();
-        return orderNumber != null && orderNumber.startsWith("HD") && !orderNumber.startsWith("HD-SUB");
+        return orderNumber != null
+                && orderNumber.startsWith("HD")
+                && !orderNumber.startsWith("HD-SUB")
+                && !orderNumber.startsWith("HD-ACCEPT");
     }
 
     private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireBookingPayment(Payment payment) {
@@ -718,6 +749,74 @@ public class PlatformFinanceLedgerService {
                 .transactionReference(ref)
                 .narrative("Chauffeur booking fee — platform revenue; alerts invited drivers after payment.")
                 .orderId(payment.getOrderId())
+                .build();
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireAcceptTopUpPayment(Payment payment) {
+        Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String ref = firstNonBlank(
+                payment.getOrderNumber(),
+                payment.getGatewayPaymentId(),
+                payment.getGatewayOrderId(),
+                payment.getId().toString());
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(payment.getId())
+                .sourceType("DRIVER_HIRE_ACCEPT_TOPUP")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_ACCEPT_TOPUP")
+                .categoryLabel("Driver accept top-up")
+                .cashNature("OPERATING")
+                .amount(money(payment.getAmount()))
+                .currency(payment.getCurrency())
+                .counterpartyRole("DRIVER")
+                .counterpartyName(hireDriverClient
+                        .displayName(payment.getBuyerId())
+                        .orElseGet(() -> maskPhone(payment.getBuyerPhone(), "Driver")))
+                .counterpartyId(payment.getBuyerId())
+                .townId(payment.getTownId())
+                .paymentRail(payment.getGateway().name() + " / " + payment.getMethod())
+                .transactionReference(ref)
+                .narrative(
+                        "Driver accept top-up pack (credits + security deposit when due) — platform revenue for hire-a-driver.")
+                .orderId(payment.getOrderId())
+                .build();
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireAcceptTopUpPurchase(
+            com.hyperlocalmart.payment.client.dto.HireDriverAcceptRechargeLedgerRow purchase) {
+        Instant at = purchase.getPaidAt();
+        String ref = "HD-ACCEPT-" + purchase.getPurchaseId().toString().substring(0, 8).toUpperCase();
+        UUID entryId = purchase.getPaymentId() != null ? purchase.getPaymentId() : purchase.getPurchaseId();
+        String label = purchase.getPlanLabel() == null ? "top-up" : purchase.getPlanLabel().trim();
+        String counterparty = hireDriverClient
+                .displayName(purchase.getUserId())
+                .orElseGet(() -> maskPhone(purchase.getDriverPhone(), "Driver"));
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(entryId)
+                .sourceType("DRIVER_HIRE_ACCEPT_TOPUP")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_ACCEPT_TOPUP")
+                .categoryLabel("Driver accept top-up")
+                .cashNature("OPERATING")
+                .amount(money(purchase.getAmount()))
+                .currency("INR")
+                .counterpartyRole("DRIVER")
+                .counterpartyName(counterparty)
+                .counterpartyId(purchase.getUserId())
+                .townId(purchase.getTownId())
+                .paymentRail("GATEWAY")
+                .transactionReference(ref)
+                .narrative(
+                        "Driver accept top-up ("
+                                + (label.isBlank() ? "pack" : label)
+                                + ", "
+                                + purchase.getAcceptCredits()
+                                + " credits) — includes security top-up when due.")
+                .orderId(purchase.getPurchaseId())
                 .build();
     }
 

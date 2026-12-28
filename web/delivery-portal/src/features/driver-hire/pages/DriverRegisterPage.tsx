@@ -8,12 +8,14 @@ import { Banner, Button, TextField } from '@/shared/ui';
 import { login } from '@/features/auth/api/authApi';
 import { saveSession } from '@/shared/auth/session';
 import {
+  fetchTownDriverHireRegisterSettings,
   registerDriver,
   requestDriverRegisterOtp,
   verifyDriverRegisterOtp,
   submitDriverTownRequest,
   updateDriverKyc,
   uploadKycPhoto,
+  type DriverHireAcceptRechargePlanVm,
 } from '../api/driverHireDriverApi';
 import { DriverKycFilePick } from '../components/DriverKycFilePick';
 import { listActiveTownsForRegistration, type PublicTownVm } from '@/features/towns/api/publicTownsApi';
@@ -62,6 +64,13 @@ export function DriverRegisterPage() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const registerOtpCooldown = useOtpSendCooldown();
+  const [townHireBilling, setTownHireBilling] = useState<{
+    subscriptionModeEnabled: boolean;
+    acceptRechargePlans: DriverHireAcceptRechargePlanVm[];
+    monthly: number;
+    yearly: number;
+  } | null>(null);
+  const [townHireBillingLoading, setTownHireBillingLoading] = useState(false);
   const [form, setForm] = useState<Record<FormKey, string>>({
     phone: '',
     password: '',
@@ -108,7 +117,30 @@ export function DriverRegisterPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!form.townId || form.townId === TOWN_OTHER_VALUE) {
+      setTownHireBilling(null);
+      return;
+    }
+    let cancelled = false;
+    setTownHireBillingLoading(true);
+    void (async () => {
+      try {
+        const billing = await fetchTownDriverHireRegisterSettings(form.townId);
+        if (!cancelled) setTownHireBilling(billing);
+      } catch {
+        if (!cancelled) setTownHireBilling(null);
+      } finally {
+        if (!cancelled) setTownHireBillingLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [form.townId]);
+
   const stepIndex = STEPS.indexOf(step);
+  const subscriptionRegisterMode = townHireBilling?.subscriptionModeEnabled === true;
   const isOtherTown = form.townId === TOWN_OTHER_VALUE;
 
   function validateStep(current: Step): string | null {
@@ -471,17 +503,66 @@ export function DriverRegisterPage() {
                     />
                   </>
                 )}
-                <label style={styles.selectLabel}>
-                  <span>Subscription plan</span>
-                  <select
-                    style={styles.select}
-                    value={form.subscriptionPlan}
-                    onChange={(e) => setField('subscriptionPlan', e.target.value)}
-                  >
-                    <option value="MONTHLY">Monthly (pay after approval)</option>
-                    <option value="YEARLY">Yearly (pay after approval)</option>
-                  </select>
-                </label>
+                {townHireBillingLoading ? (
+                  <p style={styles.mutedInline}>Loading town billing…</p>
+                ) : subscriptionRegisterMode ? (
+                  <label style={styles.selectLabel}>
+                    <span>Subscription plan</span>
+                    <select
+                      style={styles.select}
+                      value={form.subscriptionPlan}
+                      onChange={(e) => setField('subscriptionPlan', e.target.value)}
+                    >
+                      <option value="MONTHLY">
+                        Monthly
+                        {townHireBilling && townHireBilling.monthly > 0
+                          ? ` — ₹${townHireBilling.monthly.toLocaleString('en-IN')} after approval`
+                          : ' (pay after approval)'}
+                      </option>
+                      <option value="YEARLY">
+                        Yearly
+                        {townHireBilling && townHireBilling.yearly > 0
+                          ? ` — ₹${townHireBilling.yearly.toLocaleString('en-IN')} after approval`
+                          : ' (pay after approval)'}
+                      </option>
+                    </select>
+                  </label>
+                ) : (
+                  <section style={styles.packSection} aria-label="Accept top-up packs">
+                    <Banner tone="info">
+                      This town does not use monthly/yearly subscription. After admin approves you, top up{' '}
+                      <strong>accept credits</strong> (1 credit per trip you accept) from the packs below.
+                    </Banner>
+                    {(townHireBilling?.acceptRechargePlans.length ?? 0) > 0 ? (
+                      <table style={styles.packTable}>
+                        <thead>
+                          <tr>
+                            <th style={styles.packTh}>Pack</th>
+                            <th style={styles.packTh}>Pay</th>
+                            <th style={styles.packTh}>Credits</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {townHireBilling!.acceptRechargePlans.map((plan) => (
+                            <tr key={plan.id || `${plan.amountInr}-${plan.acceptCredits}`}>
+                              <td style={styles.packTd}>{plan.label?.trim() || 'Accept pack'}</td>
+                              <td style={styles.packTd}>₹{plan.amountInr.toLocaleString('en-IN')}</td>
+                              <td style={styles.packTd}>{plan.acceptCredits}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <p style={styles.mutedInline}>
+                        Top-up packs are not configured yet — hub or admin will share pricing after approval.
+                      </p>
+                    )}
+                    <p style={styles.mutedInline}>
+                      You pay for packs in the driver app after approval (in-app purchase coming soon; hub can top up
+                      meanwhile).
+                    </p>
+                  </section>
+                )}
               </>
             ) : null}
 
@@ -689,5 +770,28 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '0.82rem',
     color: 'var(--text-muted)',
     lineHeight: 1.4,
+  },
+  mutedInline: {
+    margin: 0,
+    fontSize: '0.82rem',
+    color: 'var(--text-muted)',
+    lineHeight: 1.45,
+  },
+  packSection: { display: 'grid', gap: '0.65rem' },
+  packTable: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '0.88rem',
+  },
+  packTh: {
+    textAlign: 'left',
+    padding: '0.45rem 0.5rem',
+    borderBottom: '1px solid var(--border)',
+    color: 'var(--text-muted)',
+    fontWeight: 700,
+  },
+  packTd: {
+    padding: '0.5rem 0.5rem',
+    borderBottom: '1px solid color-mix(in srgb, var(--border) 70%, transparent)',
   },
 };

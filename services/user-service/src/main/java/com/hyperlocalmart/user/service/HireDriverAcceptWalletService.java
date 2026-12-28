@@ -33,4 +33,17 @@ public class HireDriverAcceptWalletService {
             return repository.save(row);
         });
     }
+
+    @Transactional
+    public int credit(UUID userId, int credits) {
+        if (userId == null || credits <= 0) {
+            return balance(userId);
+        }
+        HireDriverAcceptWallet wallet = ensureWallet(userId);
+        int next = wallet.getBalance() + credits;
+        wallet.setBalance(next);
+        wallet.setUpdatedAt(Instant.now());
+        repository.save(wallet);
+        return next;
+    }
 }

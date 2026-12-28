@@ -43,6 +43,7 @@ public class HireDriverService {
             Instant.parse("2099-12-31T18:29:59Z");
     /** Phone verified for hire-driver self-registration (OTP consumed; challenge used at register). */
     private static final long REGISTER_CHALLENGE_MINUTES = 45;
+    private static final String ADMIN_REMOVAL_REASON = "Removed by admin";
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -88,27 +89,52 @@ public class HireDriverService {
         registerRateLimiter.check(request.getPhone());
         String phone = request.getPhone().trim();
         assertRegisterPhoneVerified(request, phone);
-        if (profileRepository.existsByAadhaarNumber(request.getAadhaarNumber().trim())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a driver profile");
-        }
         Role driverRole = roleRepository.findByName(RoleName.HIRE_DRIVER)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "HIRE_DRIVER role missing"));
 
         User user = resolveRegisterUser(request, phone, driverRole);
+        assertAadhaarAvailableForRegister(request.getAadhaarNumber().trim(), user.getId());
         userRepository.save(user);
 
-        HireDriverProfile profile = newDriverProfile(request, user.getId());
+        HireDriverProfile profile = profileRepository.findByUserId(user.getId())
+                .filter(HireDriverService::isAdminRemovedProfile)
+                .map(existing -> resetProfileForRegister(existing, request, user.getId()))
+                .orElseGet(() -> newDriverProfile(request, user.getId()));
         applyComplimentarySubscriptionIfModeOff(profile);
         profileRepository.save(profile);
         return toResponse(profile, user, List.of());
     }
 
+    private void assertAadhaarAvailableForRegister(String aadhaar, UUID registeringUserId) {
+        profileRepository.findByAadhaarNumber(aadhaar).ifPresent(profile -> {
+            boolean sameUserReRegistering = profile.getUserId().equals(registeringUserId)
+                    && isAdminRemovedProfile(profile);
+            if (!sameUserReRegistering) {
+                throw new BusinessException(ErrorCode.CONFLICT, "This Aadhaar is already on a driver profile");
+            }
+        });
+    }
+
     private void ensureNoExistingDriverProfileForPhone(String phone) {
-        userRepository.findByPhone(phone).ifPresent(user -> {
-            if (profileRepository.existsByUserId(user.getId())) {
+        userRepository.findWithRolesByPhone(phone).ifPresent(user -> {
+            if (blocksHireDriverSelfRegister(user)) {
                 throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
             }
         });
+    }
+
+    private boolean blocksHireDriverSelfRegister(User user) {
+        if (hasRole(user, RoleName.HIRE_DRIVER)) {
+            return true;
+        }
+        return profileRepository.findByUserId(user.getId())
+                .map(p -> !isAdminRemovedProfile(p))
+                .orElse(false);
+    }
+
+    private static boolean isAdminRemovedProfile(HireDriverProfile profile) {
+        return profile.getApprovalStatus() == HireDriverApprovalStatus.REJECTED
+                && ADMIN_REMOVAL_REASON.equals(profile.getRejectionReason());
     }
 
     private void assertRegisterPhoneVerified(HireDriverRegisterRequest request, String phone) {
@@ -137,7 +163,7 @@ public class HireDriverService {
     }
 
     private User resolveRegisterUser(HireDriverRegisterRequest request, String phone, Role driverRole) {
-        Optional<User> existing = userRepository.findByPhone(phone);
+        Optional<User> existing = userRepository.findWithRolesByPhone(phone);
         if (existing.isEmpty()) {
             User user = User.builder()
                     .phone(phone)
@@ -151,7 +177,7 @@ public class HireDriverService {
             return user;
         }
         User user = existing.get();
-        if (profileRepository.existsByUserId(user.getId())) {
+        if (blocksHireDriverSelfRegister(user)) {
             throw new BusinessException(ErrorCode.CONFLICT, "Phone already registered — use login");
         }
         assertEligibleForHireDriverRegister(user);
@@ -206,6 +232,29 @@ public class HireDriverService {
         return profile;
     }
 
+    private HireDriverProfile resetProfileForRegister(
+            HireDriverProfile profile, HireDriverRegisterRequest request, UUID userId) {
+        String plan = normalizePlan(request.getSubscriptionPlan());
+        profile.setTownId(request.getTownId());
+        profile.setDisplayName(request.getDisplayName().trim());
+        profile.setEmergencyContactName(request.getEmergencyContactName().trim());
+        profile.setEmergencyContactPhone(request.getEmergencyContactPhone().trim());
+        profile.setAadhaarNumber(request.getAadhaarNumber().trim());
+        profile.setDrivingLicenseNumber(request.getDrivingLicenseNumber().trim());
+        profile.setDrivingLicenseValidUntil(requireDlValidUntil(request.getDrivingLicenseValidUntil()));
+        profile.setAadhaarMediaId(request.getAadhaarMediaId());
+        profile.setDrivingLicenseMediaId(request.getDrivingLicenseMediaId());
+        profile.setSubscriptionPlan(plan);
+        profile.setSubscriptionStatus("PENDING_PAYMENT");
+        profile.setSubscriptionValidUntil(null);
+        profile.setPerRideFeeAcknowledgedAt(null);
+        profile.setApprovalStatus(HireDriverApprovalStatus.PENDING);
+        profile.setRejectionReason(null);
+        profile.setOnlineStatus(false);
+        profile.setUpdatedBy(userId);
+        return profile;
+    }
+
     @Transactional
     public HireDriverProfileResponse me(UUID userId) {
         HireDriverProfile profile = profileRepository.findByUserId(userId)
@@ -216,12 +265,12 @@ public class HireDriverService {
         return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
-    /** Record driver acceptance of per-ride town fee before subscription payment. */
+    /** Record driver acceptance of per-ride town fee before subscription or accept top-up payment. */
     @Transactional
     public HireDriverProfileResponse acknowledgePerRideFee(UUID userId, String planRaw) {
         HireDriverProfile profile = profileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
-        String plan = normalizePlan(planRaw);
+        String plan = normalizeAckPlan(planRaw);
         profile.setPerRideFeeAcknowledgedAt(Instant.now());
         profile.setPerRideFeeAckPlan(plan);
         profile.setUpdatedBy(userId);
@@ -362,8 +411,8 @@ public class HireDriverService {
         }
         return rows.stream()
                 .map(p -> {
-                    User user = userRepository.findById(p.getUserId()).orElse(null);
-                    if (user == null || user.getAccountDeletedAt() != null) {
+                    User user = userRepository.findWithRolesById(p.getUserId()).orElse(null);
+                    if (user == null || user.getAccountDeletedAt() != null || !hasRole(user, RoleName.HIRE_DRIVER)) {
                         return null;
                     }
                     return toResponse(p, user, blockedRows(p.getId()));
@@ -442,14 +491,23 @@ public class HireDriverService {
     @Transactional
     public void adminDeleteDriver(UUID profileId, UUID actorId) {
         HireDriverProfile profile = requireProfileForAccountChange(profileId);
-        User user = loadHireDriverUser(profile.getUserId());
-        assertHireDriverDeletable(user);
+        User user = userRepository.findWithRolesById(profile.getUserId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver login not found"));
+        if (user.getAccountDeletedAt() != null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Driver was already removed");
+        }
+        markProfileRemovedByAdmin(profile, actorId);
+        if (isPlatformStaff(user)) {
+            removeHireDriverRole(user);
+            if (user.getStatus() == UserStatus.DISABLED) {
+                user.setStatus(UserStatus.ACTIVE);
+            }
+            user.setFailedLoginCount(0);
+            user.setLockedUntil(null);
+            userRepository.save(user);
+            return;
+        }
         Instant now = Instant.now();
-        profile.setOnlineStatus(false);
-        profile.setApprovalStatus(HireDriverApprovalStatus.REJECTED);
-        profile.setRejectionReason("Removed by admin");
-        profile.setUpdatedBy(actorId);
-        profileRepository.save(profile);
         user.setPhone(deletedPhoneMarker(user.getId()));
         user.setEmail(null);
         user.setFirstName("Deleted");
@@ -461,6 +519,27 @@ public class HireDriverService {
         user.setFailedLoginCount(0);
         user.setLockedUntil(null);
         userRepository.save(user);
+    }
+
+    private void markProfileRemovedByAdmin(HireDriverProfile profile, UUID actorId) {
+        profile.setOnlineStatus(false);
+        profile.setApprovalStatus(HireDriverApprovalStatus.REJECTED);
+        profile.setRejectionReason(ADMIN_REMOVAL_REASON);
+        profile.setUpdatedBy(actorId);
+        profileRepository.save(profile);
+    }
+
+    private void removeHireDriverRole(User user) {
+        user.getUserRoles().removeIf(ur -> ur.getRole().getName() == RoleName.HIRE_DRIVER);
+    }
+
+    private static boolean isPlatformStaff(User user) {
+        return user.getUserRoles().stream()
+                .map(UserRole::getRole)
+                .map(Role::getName)
+                .anyMatch(name -> name == RoleName.SUPER_ADMIN
+                        || name == RoleName.APP_ADMIN_WRITE
+                        || name == RoleName.APP_ADMIN_READ);
     }
 
     private HireDriverProfile requireProfileForAccountChange(UUID profileId) {
@@ -475,18 +554,6 @@ public class HireDriverService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Driver was already removed");
         }
         return user;
-    }
-
-    private void assertHireDriverDeletable(User user) {
-        boolean staff = user.getUserRoles().stream()
-                .map(UserRole::getRole)
-                .map(Role::getName)
-                .anyMatch(name -> name == RoleName.SUPER_ADMIN
-                        || name == RoleName.APP_ADMIN_WRITE
-                        || name == RoleName.APP_ADMIN_READ);
-        if (staff) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "Cannot delete platform admin accounts");
-        }
     }
 
     private static String deletedPhoneMarker(UUID userId) {
@@ -757,6 +824,17 @@ public class HireDriverService {
         }
         String p = plan.trim().toUpperCase();
         return "YEARLY".equals(p) ? "YEARLY" : "MONTHLY";
+    }
+
+    private static String normalizeAckPlan(String plan) {
+        if (plan == null || plan.isBlank()) {
+            return "MONTHLY";
+        }
+        String trimmed = plan.trim();
+        if (trimmed.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+            return trimmed.toLowerCase();
+        }
+        return normalizePlan(trimmed);
     }
 
     static LocalDate requireDlValidUntil(LocalDate date) {

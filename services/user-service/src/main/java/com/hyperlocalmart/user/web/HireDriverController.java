@@ -11,7 +11,10 @@ import com.hyperlocalmart.user.dto.request.HireDriverTownExpansionRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverTownRequestResponse;
 import com.hyperlocalmart.user.service.HireDriverTownRequestService;
 import com.hyperlocalmart.user.dto.request.HireDriverPerRideFeeAckRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverAcceptRechargePurchaseRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPurchaseRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverAcceptRechargePurchaseResponse;
+import com.hyperlocalmart.user.service.HireDriverAcceptRechargePurchaseService;
 import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionHistoryItem;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
@@ -40,6 +43,7 @@ public class HireDriverController {
 
     private final HireDriverService hireDriverService;
     private final HireDriverSubscriptionService subscriptionService;
+    private final HireDriverAcceptRechargePurchaseService acceptRechargePurchaseService;
     private final HireDriverTownRequestService townRequestService;
     private final HireDriverSecurityService securityService;
 
@@ -141,6 +145,26 @@ public class HireDriverController {
         HireDriverRoleAuth.requireHireDriver(principal);
         return ResponseEntity.ok(ApiResponses.ok(
                 httpRequest, hireDriverService.acknowledgePerRideFee(principal.getUserId(), request.getPlan())));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/me/accept-recharge/purchase")
+    public ResponseEntity<ApiResponse<HireDriverAcceptRechargePurchaseResponse>> purchaseAcceptRecharge(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody HireDriverAcceptRechargePurchaseRequest request,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(
+                httpRequest, acceptRechargePurchaseService.startPurchase(principal.getUserId(), request)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me/accept-recharge/purchase/{purchaseId}")
+    public ResponseEntity<ApiResponse<HireDriverAcceptRechargePurchaseResponse>> acceptRechargePurchase(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID purchaseId,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, acceptRechargePurchaseService.getPurchase(principal.getUserId(), purchaseId)));
     }
 
     @PostMapping("/api/v1/hire-drivers/me/subscription/purchase")

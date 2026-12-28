@@ -1080,6 +1080,8 @@ public class TownConfigService {
                 .driverHireDriverPerTripFee(resolveDriverHirePerTripFee(cfg))
                 .driverHireMonthlySubscriptionAmount(driverSub.monthly())
                 .driverHireYearlySubscriptionAmount(driverSub.yearly())
+                .driverHireSubscriptionModeEnabled(resolveDriverHireSubscriptionModeEnabled(townId))
+                .driverHireAcceptRechargePlans(resolveDriverHireAcceptRechargePlans(townId))
                 .driverHireSearchRingKm(searchRadius.ringKm())
                 .driverHireSearchMaxRadiusKm(searchRadius.maxRadiusKm())
                 .driverHireSecurityDepositAmount(dutyPolicy.securityDepositAmount())

@@ -7,7 +7,10 @@ import {
   acceptInvite,
   fetchDriverMe,
   fetchSecurityDepositLedger,
-  fetchTownDriverHireSubscription,
+  fetchTownDriverHireRegisterSettings,
+  purchaseAcceptRecharge,
+  waitForAcceptTopUp,
+  type DriverHireAcceptRechargePlanVm,
   fetchDriverHireActivityStats,
   fetchInvites,
   type DriverHireActivityStats,
@@ -33,6 +36,7 @@ import { DriverPerRideFeeAlert } from '../components/DriverPerRideFeeAlert';
 import { DriverNoShowAcceptAlert } from '../components/DriverNoShowAcceptAlert';
 import { DriverScheduleRiskAlert } from '../components/DriverScheduleRiskAlert';
 import { DriverSecurityDepositPanel } from '../components/DriverSecurityDepositPanel';
+import { DriverAcceptTopUpCheckoutDialog } from '../components/DriverAcceptTopUpCheckoutDialog';
 import { formatSubscriptionEnd, resolveDriverSubscription } from '../lib/driverSubscriptionState';
 import { CheckoutDismissedError } from '@/shared/lib/razorpayCheckout';
 import { driverTripEndIso, formatDriverTripWhen } from '../lib/driverTripSchedule';
@@ -74,6 +78,9 @@ export function DriverHomePage() {
   const [securityDepositRequired, setSecurityDepositRequired] = useState(0);
   const [noShowPenalty, setNoShowPenalty] = useState(500);
   const [selectedPlan, setSelectedPlan] = useState<'MONTHLY' | 'YEARLY' | null>(null);
+  const [acceptPlans, setAcceptPlans] = useState<DriverHireAcceptRechargePlanVm[]>([]);
+  const [selectedAcceptPlanId, setSelectedAcceptPlanId] = useState<string | null>(null);
+  const [showAcceptCheckout, setShowAcceptCheckout] = useState(false);
   const [perRideAcked, setPerRideAcked] = useState(false);
   const [showPerRideAlert, setShowPerRideAlert] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
@@ -102,12 +109,13 @@ export function DriverHomePage() {
       let yearly = profile.subscriptionYearlyAmount ?? 0;
       if (profile.townId) {
         try {
-          const townPricing = await fetchTownDriverHireSubscription(profile.townId);
+          const townPricing = await fetchTownDriverHireRegisterSettings(profile.townId);
           if (monthly <= 0) monthly = townPricing.monthly;
           if (yearly <= 0) yearly = townPricing.yearly;
           setPerTripFee(townPricing.perTripFee);
           setSecurityDepositRequired(townPricing.securityDepositRequired);
           setNoShowPenalty(townPricing.noShowPenalty);
+          setAcceptPlans(townPricing.acceptRechargePlans);
         } catch {
           // keep profile values
         }
@@ -116,7 +124,11 @@ export function DriverHomePage() {
       setInvites(inv);
       setTrips(tr);
       setActivityStats(stats);
-      if (profile.subscriptionStatus === 'ACTIVE' || (profile.securityDepositBalance ?? 0) > 0) {
+      if (
+        profile.subscriptionStatus === 'ACTIVE' ||
+        (profile.securityDepositBalance ?? 0) > 0 ||
+        (profile.acceptCreditsBalance ?? 0) > 0
+      ) {
         setDepositLedgerLoading(true);
         try {
           setDepositLedger(await fetchSecurityDepositLedger(token));
@@ -143,10 +155,17 @@ export function DriverHomePage() {
   const approved = me?.approvalStatus === 'APPROVED';
   const sub = resolveDriverSubscription(me);
   const subscriptionModeOn = me?.subscriptionModeEnabled === true;
-  const subscriptionActive = subscriptionModeOn ? sub.inEffect : true;
+  const packMode = !subscriptionModeOn;
+  const depositTopUpDue = Math.max(0, (me?.securityDepositRequired ?? securityDepositRequired) - (me?.securityDepositBalance ?? 0));
+  const packBillingReady =
+    (me?.acceptCreditsBalance ?? 0) > 0 && depositTopUpDue <= 0;
+  const subscriptionActive = subscriptionModeOn ? sub.inEffect : packBillingReady;
   const canPay = kycComplete && approved;
-  const canGoOnline = kycComplete && approved && subscriptionActive;
-  const showPlanPicker = subscriptionModeOn && canPay && (sub.needsPayment || sub.renewalDue);
+  const canGoOnline = kycComplete && approved && (packMode ? true : subscriptionActive);
+  const showSubscriptionPlanPicker = subscriptionModeOn && canPay && (sub.needsPayment || sub.renewalDue);
+  const showAcceptPlanPicker =
+    packMode && canPay && (!packBillingReady || (me?.acceptCreditsBalance ?? 0) <= 1);
+  const selectedAcceptPlan = acceptPlans.find((p) => p.id === selectedAcceptPlanId) ?? null;
 
   async function toggleOnline() {
     if (!token || !me || !canGoOnline) return;
@@ -167,11 +186,22 @@ export function DriverHomePage() {
     setShowPerRideAlert(true);
   }
 
+  function selectAcceptPlan(planId: string) {
+    if (!canPay) return;
+    if (selectedAcceptPlanId !== planId) {
+      setSelectedAcceptPlanId(planId);
+      setPerRideAcked(false);
+    }
+    setShowPerRideAlert(true);
+  }
+
   async function acknowledgePerRide() {
-    if (!token || !selectedPlan) return;
+    if (!token) return;
+    const ackPlan = showAcceptPlanPicker ? selectedAcceptPlanId : selectedPlan;
+    if (!ackPlan) return;
     setError(null);
     try {
-      await acknowledgePerRideFee(token, selectedPlan);
+      await acknowledgePerRideFee(token, ackPlan);
       setPerRideAcked(true);
       setShowPerRideAlert(false);
     } catch (e) {
@@ -229,7 +259,55 @@ export function DriverHomePage() {
     }
   }
 
-  const readyToPaySubscription = showPlanPicker && selectedPlan !== null && perRideAcked;
+  const readyToPaySubscription = showSubscriptionPlanPicker && selectedPlan !== null && perRideAcked;
+  const readyToPayAcceptTopUp = showAcceptPlanPicker && selectedAcceptPlanId !== null && perRideAcked;
+
+  async function payAcceptTopUp() {
+    if (!token || !canPay || !perRideAcked || !selectedAcceptPlanId || !selectedAcceptPlan) return;
+    setError(null);
+    setPayBusy(true);
+    const before = {
+      credits: me?.acceptCreditsBalance ?? 0,
+      deposit: me?.securityDepositBalance ?? 0,
+    };
+    try {
+      const res = await purchaseAcceptRecharge(token, selectedAcceptPlanId);
+      const checkout = res.payment?.checkout;
+      if (checkout?.redirectUrl) {
+        window.location.href = checkout.redirectUrl;
+        return;
+      }
+      if (checkout?.gatewayOrderId && checkout.keyId) {
+        const paid = await openRazorpayCheckout(
+          {
+            keyId: checkout.keyId,
+            gatewayOrderId: checkout.gatewayOrderId,
+            amountPaise: checkout.amountPaise ?? Math.round(res.amount * 100),
+            currency: checkout.currency ?? 'INR',
+            name: checkout.name ?? 'KoyaKart',
+            description: checkout.description ?? 'Driver accept top-up',
+          },
+          { contact: me?.phone ?? undefined, name: me?.displayName },
+        );
+        await confirmDriverSubscriptionPayment(token, paid);
+        const profile = await waitForAcceptTopUp(token, before);
+        setMe(profile);
+        setSelectedAcceptPlanId(null);
+        setPerRideAcked(false);
+        setShowAcceptCheckout(false);
+        setNotice('Top-up confirmed — credits and security deposit are updated on your profile.');
+        await reload();
+      }
+    } catch (e) {
+      if (e instanceof CheckoutDismissedError) {
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : 'Top-up payment failed');
+      }
+    } finally {
+      setPayBusy(false);
+    }
+  }
 
   function openNoShowAccept(trip: DriverHireTrip) {
     setDutyTerms({
@@ -322,8 +400,8 @@ export function DriverHomePage() {
           subscriptionModeEnabled={me.subscriptionModeEnabled}
           displayRating={me.displayRating}
           lowCreditsFootnote={
-            !subscriptionModeOn && (me.acceptCreditsBalance ?? 0) <= 1
-              ? 'Top up accept credits to accept more hires (in-app top-up coming soon — hub can help meanwhile).'
+            packMode && (me.acceptCreditsBalance ?? 0) <= 1
+              ? 'Choose an accept top-up plan below — payment includes security deposit when due.'
               : undefined
           }
         />
@@ -335,7 +413,8 @@ export function DriverHomePage() {
           <OnboardingRail
             kycComplete={kycComplete}
             approved={approved}
-            subscriptionActive={subscriptionActive}
+            subscriptionActive={subscriptionModeOn ? subscriptionActive : packBillingReady}
+            packMode={packMode}
             onlineStatus={me.onlineStatus}
             approvalStatus={me.approvalStatus}
           />
@@ -369,7 +448,7 @@ export function DriverHomePage() {
             <Banner tone="info">KYC submitted — waiting for admin approval. You will be notified when approved.</Banner>
           ) : null}
 
-          {subscriptionActive && sub.validUntil && !sub.renewalDue ? (
+          {subscriptionModeOn && subscriptionActive && sub.validUntil && !sub.renewalDue ? (
             <Banner tone="success">
               <strong>{sub.daysRemaining != null && sub.daysRemaining <= 1 ? 'Subscription ends tomorrow' : 'Subscription active'}</strong>
               {' — valid until '}
@@ -377,20 +456,31 @@ export function DriverHomePage() {
             </Banner>
           ) : null}
 
-          {sub.renewalDue && sub.validUntil ? (
+          {packMode && packBillingReady ? (
+            <Banner tone="success">
+              <strong>Wallet ready</strong>
+              {' — '}
+              {me?.acceptCreditsBalance ?? 0} accept credit{(me?.acceptCreditsBalance ?? 0) === 1 ? '' : 's'}
+              {depositTopUpDue <= 0 && (me?.securityDepositRequired ?? securityDepositRequired) > 0
+                ? ` · Security hold ₹${(me?.securityDepositBalance ?? 0).toLocaleString('en-IN')} met`
+                : ''}
+            </Banner>
+          ) : null}
+
+          {subscriptionModeOn && sub.renewalDue && sub.validUntil ? (
             <Banner tone="warning">
               Subscription ends {formatSubscriptionEnd(sub.validUntil)}. Renew within 3 days or buyers will not see
               you in the driver list for this town.
             </Banner>
           ) : null}
 
-          {sub.expired && canPay ? (
+          {subscriptionModeOn && sub.expired && canPay ? (
             <Banner tone="danger">
               Subscription ended — you are hidden from buyers until you renew. Choose a plan and pay below.
             </Banner>
           ) : null}
 
-          {showPlanPicker ? (
+          {showSubscriptionPlanPicker ? (
             <div style={styles.payBlock}>
               <p style={styles.payHint}>
                 {sub.renewalDue
@@ -430,10 +520,53 @@ export function DriverHomePage() {
             </div>
           ) : null}
 
+          {showAcceptPlanPicker ? (
+            <div style={{ ...styles.payBlock, ...styles.packPayBlock }}>
+              <p style={styles.payHint}>
+                Choose an accept top-up plan — confirm per-ride charges — then pay. Security deposit top-up is included
+                when required.
+              </p>
+              {acceptPlans.length === 0 ? (
+                <Banner tone="warning">Top-up plans are not configured for your town yet — contact hub or admin.</Banner>
+              ) : (
+                <div style={styles.packPlanGrid}>
+                  {acceptPlans.map((plan) => {
+                    const on = selectedAcceptPlanId === plan.id;
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        style={{ ...styles.packPlanCard, ...(on ? styles.packPlanCardOn : null) }}
+                        aria-pressed={on}
+                        onClick={() => selectAcceptPlan(plan.id)}
+                      >
+                        <span style={styles.packPlanLabel}>{plan.label ?? 'Top-up'}</span>
+                        <span style={styles.packPlanPrice}>{rupee(plan.amountInr)}</span>
+                        <span style={styles.packPlanMeta}>{plan.acceptCredits} accepts · 1 per trip</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {selectedAcceptPlanId && !perRideAcked ? (
+                <p style={styles.planWait}>Finish the per-ride alert (tap OK) to open checkout.</p>
+              ) : null}
+              {readyToPayAcceptTopUp && selectedAcceptPlan ? (
+                <p style={styles.planReady}>{selectedAcceptPlan.label ?? 'Plan'} selected — review breakdown and pay.</p>
+              ) : null}
+            </div>
+          ) : null}
+
           <DriverPerRideFeeAlert
             open={showPerRideAlert}
             perTripFee={perTripFee}
-            planLabel={selectedPlan === 'YEARLY' ? 'Yearly' : 'Monthly'}
+            planLabel={
+              showAcceptPlanPicker && selectedAcceptPlan
+                ? selectedAcceptPlan.label ?? 'Top-up'
+                : selectedPlan === 'YEARLY'
+                  ? 'Yearly'
+                  : 'Monthly'
+            }
             securityDepositRequired={securityDepositRequired}
             securityDepositTopUp={Math.max(
               0,
@@ -465,8 +598,9 @@ export function DriverHomePage() {
             onAccept={confirmAccept}
           />
 
-          {subscriptionActive || (me?.securityDepositBalance ?? 0) > 0 ? (
+          {(subscriptionModeOn && subscriptionActive) || packMode || (me?.securityDepositBalance ?? 0) > 0 ? (
             <DriverSecurityDepositPanel
+              packMode={packMode}
               balance={me?.securityDepositBalance ?? 0}
               required={me?.securityDepositRequired ?? securityDepositRequired}
               penalty={me?.noShowPenaltyAmount ?? noShowPenalty}
@@ -475,30 +609,56 @@ export function DriverHomePage() {
             />
           ) : null}
 
+          <DriverAcceptTopUpCheckoutDialog
+            open={showAcceptCheckout && readyToPayAcceptTopUp}
+            busy={payBusy}
+            breakdown={
+              selectedAcceptPlan
+                ? {
+                    planLabel: selectedAcceptPlan.label ?? 'Top-up',
+                    packAmount: selectedAcceptPlan.amountInr,
+                    acceptCredits: selectedAcceptPlan.acceptCredits,
+                    securityDepositTopUp: depositTopUpDue,
+                    total: selectedAcceptPlan.amountInr + depositTopUpDue,
+                  }
+                : null
+            }
+            onCancel={() => setShowAcceptCheckout(false)}
+            onPay={() => void payAcceptTopUp()}
+          />
+
           <Button
             fullWidth
             size="lg"
             disabled={
-              showPlanPicker ? !readyToPaySubscription || payBusy : !canGoOnline
+              showSubscriptionPlanPicker
+                ? !readyToPaySubscription || payBusy
+                : showAcceptPlanPicker
+                  ? !readyToPayAcceptTopUp || payBusy
+                  : !canGoOnline
             }
             onClick={() => {
-              if (showPlanPicker && selectedPlan) {
+              if (showSubscriptionPlanPicker && selectedPlan) {
                 void paySubscription(selectedPlan);
+                return;
+              }
+              if (showAcceptPlanPicker && readyToPayAcceptTopUp) {
+                setShowAcceptCheckout(true);
                 return;
               }
               void toggleOnline();
             }}
             style={
-              canGoOnline
+              canGoOnline && !showSubscriptionPlanPicker && !showAcceptPlanPicker
                 ? me.onlineStatus
                   ? styles.onlineOn
                   : styles.onlineOff
-                : readyToPaySubscription
+                : readyToPaySubscription || readyToPayAcceptTopUp
                   ? styles.paySubBtn
                   : undefined
             }
           >
-            {showPlanPicker
+            {showSubscriptionPlanPicker
               ? payBusy
                 ? 'Confirming payment…'
                 : readyToPaySubscription
@@ -508,11 +668,19 @@ export function DriverHomePage() {
                   : selectedPlan && !perRideAcked
                     ? 'Confirm per-ride charge first'
                     : 'Choose a plan above'
-              : !canGoOnline
-                ? onlineBlockedLabel(kycComplete, approved, subscriptionActive)
-                : me.onlineStatus
-                  ? 'You are online — tap to go offline'
-                  : 'Go online'}
+              : showAcceptPlanPicker
+                ? payBusy
+                  ? 'Confirming payment…'
+                  : readyToPayAcceptTopUp
+                    ? 'Review payment breakdown'
+                    : selectedAcceptPlanId && !perRideAcked
+                      ? 'Confirm per-ride charge first'
+                      : 'Choose a top-up plan above'
+                : !canGoOnline
+                  ? onlineBlockedLabel(kycComplete, approved, subscriptionModeOn ? subscriptionActive : packBillingReady)
+                  : me.onlineStatus
+                    ? 'You are online — tap to go offline'
+                    : 'Go online'}
           </Button>
         </section>
       ) : null}
@@ -604,10 +772,10 @@ function rupee(amount?: number): string {
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: n % 1 === 0 ? 0 : 2 })}`;
 }
 
-function onlineBlockedLabel(kyc: boolean, approved: boolean, sub: boolean): string {
+function onlineBlockedLabel(kyc: boolean, approved: boolean, billingOk: boolean): string {
   if (!kyc) return 'Upload ID photos first';
   if (!approved) return 'Available after admin approval';
-  if (!sub) return 'Pay subscription to go online';
+  if (!billingOk) return 'Complete top-up plan below';
   return 'Go online';
 }
 
@@ -667,12 +835,14 @@ function OnboardingRail({
   kycComplete,
   approved,
   subscriptionActive,
+  packMode,
   onlineStatus,
   approvalStatus,
 }: {
   kycComplete: boolean;
   approved: boolean;
   subscriptionActive: boolean;
+  packMode?: boolean;
   onlineStatus: boolean;
   approvalStatus: string;
 }) {
@@ -684,7 +854,7 @@ function OnboardingRail({
       done: approved,
       detail: approved ? undefined : approvalStatus,
     },
-    { key: 'pay', label: 'Plan', done: subscriptionActive },
+    { key: 'pay', label: packMode ? 'Top-up' : 'Plan', done: subscriptionActive },
     { key: 'on', label: 'Online', done: onlineStatus },
   ];
   let currentIdx = steps.findIndex((s) => !s.done);
@@ -941,6 +1111,47 @@ const styles: Record<string, CSSProperties> = {
   planLabel: { fontSize: '0.82rem', fontWeight: 800 },
   planPrice: { fontSize: '1.05rem', fontWeight: 800, color: 'var(--accent-hover)' },
   planMeta: { fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 },
+  packPayBlock: {
+    padding: '0.65rem',
+    borderRadius: 16,
+    border: '1px solid color-mix(in srgb, var(--accent) 22%, var(--border))',
+    background:
+      'linear-gradient(145deg, color-mix(in srgb, var(--accent) 5%, var(--bg-elevated)), var(--bg-elevated))',
+    boxShadow: 'var(--shadow-elevated)',
+  },
+  packPlanGrid: { display: 'grid', gap: '0.45rem' },
+  packPlanCard: {
+    display: 'grid',
+    gridTemplateColumns: '1fr auto',
+    gridTemplateRows: 'auto auto',
+    gap: '0.1rem 0.5rem',
+    padding: '0.75rem 0.85rem',
+    borderRadius: 14,
+    border: '1px solid color-mix(in srgb, var(--border) 80%, transparent)',
+    background: 'var(--bg)',
+    cursor: 'pointer',
+    textAlign: 'left',
+    font: 'inherit',
+    color: 'inherit',
+    transition: 'border-color 0.15s, box-shadow 0.15s, transform 0.12s',
+  },
+  packPlanCardOn: {
+    borderColor: 'var(--accent)',
+    background:
+      'linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--bg-elevated)), var(--bg-elevated))',
+    boxShadow: '0 10px 28px color-mix(in srgb, var(--accent) 22%, transparent)',
+    transform: 'translateY(-1px)',
+  },
+  packPlanLabel: { gridColumn: '1', fontSize: '0.88rem', fontWeight: 900 },
+  packPlanPrice: {
+    gridColumn: '2',
+    gridRow: '1 / span 2',
+    alignSelf: 'center',
+    fontSize: '1.15rem',
+    fontWeight: 950,
+    color: 'var(--accent-hover)',
+  },
+  packPlanMeta: { gridColumn: '1', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 },
   onlineOn: { background: '#0f766e', boxShadow: '0 4px 14px rgba(15, 118, 110, 0.35)' },
   onlineOff: { background: '#334155' },
   tripPanel: {

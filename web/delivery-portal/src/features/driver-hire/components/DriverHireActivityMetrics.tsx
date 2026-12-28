@@ -66,7 +66,11 @@ export function DriverHireActivityMetrics({
         <div style={styles.grid}>
           <Cell label="Completed" value={String(stats.tripsCompleted)} emphasis />
           <Cell label="Active" value={String(stats.tripsActive)} hint="Assigned or in progress" />
-          <Cell label="No-shows" value={String(stats.tripsNoShow)} hint="Did not reach pickup" />
+          <Cell
+            label="Accepted but not attended"
+            value={String(stats.tripsNoShow)}
+            hint="Did not reach pickup"
+          />
           {displayRating != null && displayRating > 0 ? (
             <Cell label="Your rating" value={displayRating.toFixed(1)} hint="From completed hires" />
           ) : null}
@@ -102,11 +106,12 @@ const styles: Record<string, CSSProperties> = {
   wrap: {
     display: 'grid',
     gap: '0.45rem',
-    padding: '0.55rem 0.65rem',
-    borderRadius: 'var(--radius-md)',
-    border: '1px solid color-mix(in srgb, var(--accent) 22%, var(--border))',
+    padding: '0.65rem 0.72rem',
+    borderRadius: 18,
+    border: '1px solid color-mix(in srgb, var(--accent) 24%, var(--border))',
     background:
-      'linear-gradient(135deg, color-mix(in srgb, var(--accent) 6%, var(--bg-elevated)), var(--bg-elevated))',
+      'linear-gradient(145deg, color-mix(in srgb, var(--accent) 8%, var(--bg-elevated)), var(--bg-elevated) 62%)',
+    boxShadow: '0 14px 36px color-mix(in srgb, var(--text) 7%, transparent)',
   },
   group: { display: 'grid', gap: '0.28rem' },
   groupLabel: {

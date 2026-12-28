@@ -19,6 +19,8 @@ public interface HireDriverProfileRepository extends JpaRepository<HireDriverPro
 
     boolean existsByAadhaarNumber(String aadhaarNumber);
 
+    Optional<HireDriverProfile> findByAadhaarNumber(String aadhaarNumber);
+
     List<HireDriverProfile> findByTownIdAndApprovalStatusOrderByDisplayNameAsc(
             UUID townId, HireDriverApprovalStatus approvalStatus);
 

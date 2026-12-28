@@ -36,18 +36,34 @@ public class HireDriverSecurityService {
         if (profile == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
-        BigDecimal next = profile.getSecurityDepositBalance().add(amount).setScale(2, RoundingMode.HALF_UP);
+        creditDeposit(profile, amount, purchaseId, "COLLECT_SUBSCRIPTION", "Refundable security deposit with subscription");
+    }
+
+    @Transactional
+    public void creditDepositFromAcceptTopUp(HireDriverProfile profile, BigDecimal amount, UUID purchaseId) {
+        if (profile == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        creditDeposit(profile, amount, purchaseId, "COLLECT_ACCEPT_TOPUP", "Refundable security with accept top-up");
+    }
+
+    private void creditDeposit(
+            HireDriverProfile profile, BigDecimal amount, UUID purchaseId, String entryType, String note) {
+        BigDecimal base = profile.getSecurityDepositBalance() == null
+                ? BigDecimal.ZERO
+                : profile.getSecurityDepositBalance();
+        BigDecimal next = base.add(amount).setScale(2, RoundingMode.HALF_UP);
         profile.setSecurityDepositBalance(next);
         profileRepository.save(profile);
         ledgerRepository.save(HireDriverSecurityLedgerEntry.builder()
                 .userId(profile.getUserId())
                 .profileId(profile.getId())
                 .townId(profile.getTownId())
-                .entryType("COLLECT_SUBSCRIPTION")
+                .entryType(entryType)
                 .amount(amount.setScale(2, RoundingMode.HALF_UP))
                 .balanceAfter(next)
                 .orderId(purchaseId)
-                .note("Refundable security deposit with subscription")
+                .note(note)
                 .createdAt(Instant.now())
                 .build());
     }
@@ -73,24 +89,40 @@ public class HireDriverSecurityService {
         HireDriverProfile profile = profileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
         if (!townPlatformClient.resolveDriverHireSubscriptionModeEnabled(townId)) {
-            BigDecimal penalty = townPlatformClient.resolveDriverHireDutyPolicy(townId).getNoShowPenaltyAmount();
-            if (penalty == null) {
-                penalty = BigDecimal.ZERO;
-            }
+            TownPlatformClient.DriverHireDutyPolicy policy = townPlatformClient.resolveDriverHireDutyPolicy(townId);
+            BigDecimal required = policy.getSecurityDepositAmount() == null
+                    ? BigDecimal.ZERO
+                    : policy.getSecurityDepositAmount();
+            BigDecimal penalty = policy.getNoShowPenaltyAmount() == null
+                    ? BigDecimal.ZERO
+                    : policy.getNoShowPenaltyAmount();
             BigDecimal balance = profile.getSecurityDepositBalance() == null
                     ? BigDecimal.ZERO
                     : profile.getSecurityDepositBalance();
+            BigDecimal topUpDue = depositTopUpDue(profile, townId);
+            if (required.compareTo(BigDecimal.ZERO) > 0 && topUpDue.compareTo(BigDecimal.ZERO) > 0) {
+                return HireDriverAcceptDutyEligibilityResponse.builder()
+                        .eligible(false)
+                        .message("Top up your refundable security deposit (₹"
+                                + topUpDue.toPlainString()
+                                + " due) with an accept top-up plan before accepting trips")
+                        .securityDepositBalance(balance)
+                        .securityDepositRequired(required)
+                        .topUpDue(topUpDue)
+                        .noShowPenaltyAmount(penalty)
+                        .build();
+            }
             if (penalty.compareTo(BigDecimal.ZERO) > 0 && balance.compareTo(penalty) < 0) {
                 return HireDriverAcceptDutyEligibilityResponse.builder()
                         .eligible(false)
                         .message("Security deposit balance (₹"
                                 + balance.toPlainString()
-                                + ") must cover the no-show penalty (₹"
+                                + ") must cover the accepted-but-not-attended penalty (₹"
                                 + penalty.toPlainString()
                                 + ")")
                         .securityDepositBalance(balance)
-                        .securityDepositRequired(BigDecimal.ZERO)
-                        .topUpDue(BigDecimal.ZERO)
+                        .securityDepositRequired(required)
+                        .topUpDue(topUpDue)
                         .noShowPenaltyAmount(penalty)
                         .build();
             }
@@ -98,8 +130,8 @@ public class HireDriverSecurityService {
                     .eligible(true)
                     .message("OK")
                     .securityDepositBalance(balance)
-                    .securityDepositRequired(BigDecimal.ZERO)
-                    .topUpDue(BigDecimal.ZERO)
+                    .securityDepositRequired(required)
+                    .topUpDue(topUpDue)
                     .noShowPenaltyAmount(penalty)
                     .build();
         }

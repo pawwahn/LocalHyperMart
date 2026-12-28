@@ -2,7 +2,10 @@ package com.hyperlocalmart.user.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.user.dto.request.HireDriverNoShowPenaltyRequest;
+import com.hyperlocalmart.user.dto.request.HireDriverAcceptRechargePaidRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPaidRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverAcceptRechargeLedgerRow;
+import com.hyperlocalmart.user.service.HireDriverAcceptRechargePurchaseService;
 import com.hyperlocalmart.user.dto.response.HireDriverAcceptDutyEligibilityResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverNoShowPenaltyResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
@@ -31,6 +34,7 @@ public class HireDriverInternalController {
 
     private final HireDriverService hireDriverService;
     private final HireDriverSubscriptionService subscriptionService;
+    private final HireDriverAcceptRechargePurchaseService acceptRechargePurchaseService;
     private final HireDriverSecurityService securityService;
 
     @GetMapping
@@ -79,6 +83,33 @@ public class HireDriverInternalController {
             @RequestParam(required = false) String gatewayPaymentId,
             HttpServletRequest httpRequest) {
         boolean handled = subscriptionService.completeOnlineFromGateway(gatewayOrderId, gatewayPaymentId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, handled));
+    }
+
+    @PostMapping("/accept-recharge/payment-success")
+    public ResponseEntity<ApiResponse<Void>> acceptRechargePaid(
+            @Valid @RequestBody HireDriverAcceptRechargePaidRequest request,
+            HttpServletRequest httpRequest) {
+        acceptRechargePurchaseService.applyPaymentSuccess(request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @GetMapping("/accept-recharge/ledger-paid")
+    public ResponseEntity<ApiResponse<List<HireDriverAcceptRechargeLedgerRow>>> acceptRechargeLedgerPaid(
+            @RequestParam Instant from,
+            @RequestParam Instant to,
+            @RequestParam(required = false) UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, acceptRechargePurchaseService.paidPurchasesForLedger(from, to, townId)));
+    }
+
+    @PostMapping("/accept-recharge/gateway-paid")
+    public ResponseEntity<ApiResponse<Boolean>> acceptRechargeGatewayPaid(
+            @RequestParam String gatewayOrderId,
+            @RequestParam(required = false) String gatewayPaymentId,
+            HttpServletRequest httpRequest) {
+        boolean handled = acceptRechargePurchaseService.completeOnlineFromGateway(gatewayOrderId, gatewayPaymentId);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, handled));
     }
 

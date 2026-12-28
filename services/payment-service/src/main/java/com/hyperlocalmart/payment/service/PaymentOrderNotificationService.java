@@ -33,6 +33,9 @@ public class PaymentOrderNotificationService {
             if (hireDriverClient.notifySubscriptionPaid(payment)) {
                 return;
             }
+            if (hireDriverClient.notifyAcceptRechargePaid(payment)) {
+                return;
+            }
             throw ex;
         }
     }

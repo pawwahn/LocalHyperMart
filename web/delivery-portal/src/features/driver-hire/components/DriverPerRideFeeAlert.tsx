@@ -67,7 +67,7 @@ export function DriverPerRideFeeAlert({
         ) : null}
         {noShowPenalty > 0 ? (
           <p style={styles.note}>
-            If you accept a trip but do not show up for duty, up to{' '}
+            If you accept a trip but do not attend, up to{' '}
             <strong>₹{noShowPenalty.toLocaleString('en-IN')}</strong> is deducted from this security deposit.
           </p>
         ) : null}
@@ -75,7 +75,7 @@ export function DriverPerRideFeeAlert({
           KoyaKart is not responsible for assured rides. This is only a platform to connect car owners and drivers.
         </p>
         <p style={styles.okHint}>
-          Tap <strong>OK, I understand</strong> to continue to subscription payment.
+          Tap <strong>OK, I understand</strong> to continue to payment.
         </p>
         <Button fullWidth size="lg" onClick={() => void onOk()}>
           OK, I understand
