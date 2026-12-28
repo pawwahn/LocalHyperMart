@@ -336,8 +336,16 @@ public class TownController {
             body.put("dutyReminderMinutesBefore", settings.getDutyReminderMinutesBefore());
             body.put("routeAvgSpeedKmh", settings.getRouteAvgSpeedKmh());
             body.put("routeFeasibilityBufferHours", settings.getRouteFeasibilityBufferHours());
+            body.put("acceptRechargePlans", settings.getAcceptRechargePlans());
         }
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, body));
+    }
+
+    @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-accept-recharge-plans")
+    public ResponseEntity<ApiResponse<java.util.List<com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan>>>
+            driverHireAcceptRechargePlans(@PathVariable UUID townId, HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, townConfigService.resolveDriverHireAcceptRechargePlans(townId)));
     }
 
     @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-route-policy")

@@ -9,7 +9,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan;
+
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -46,6 +49,7 @@ public class PlatformDriverHireController {
                         request.getDutyReminderMinutesBefore(),
                         request.getRouteAvgSpeedKmh(),
                         request.getRouteFeasibilityBufferHours(),
+                        request.getAcceptRechargePlans(),
                         actorId)));
     }
 
@@ -65,5 +69,6 @@ public class PlatformDriverHireController {
         private Integer dutyReminderMinutesBefore;
         private BigDecimal routeAvgSpeedKmh;
         private BigDecimal routeFeasibilityBufferHours;
+        private List<DriverHireAcceptRechargePlan> acceptRechargePlans;
     }
 }

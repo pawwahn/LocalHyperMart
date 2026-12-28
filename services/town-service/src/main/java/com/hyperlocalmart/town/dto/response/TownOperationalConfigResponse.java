@@ -1,5 +1,6 @@
 package com.hyperlocalmart.town.dto.response;
 
+import com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan;
 import lombok.Builder;
 import lombok.Data;
 
@@ -106,6 +107,14 @@ public class TownOperationalConfigResponse {
     /** Driver yearly subscription (₹) in this town. */
     @Builder.Default
     private BigDecimal driverHireYearlySubscriptionAmount = BigDecimal.ZERO;
+
+    @Builder.Default
+    private boolean driverHireAcceptRechargePlansUsePlatformDefault = true;
+
+    private List<DriverHireAcceptRechargePlan> driverHireAcceptRechargePlans;
+
+    /** Active plans drivers see in this town (resolved from platform or town override). */
+    private List<DriverHireAcceptRechargePlan> driverHireEffectiveAcceptRechargePlans;
 
     /** Resolved hire driver search ring step (km). */
     @Builder.Default

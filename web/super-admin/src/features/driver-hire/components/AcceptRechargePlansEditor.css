@@ -1,0 +1,95 @@
+.dh-accept-plans {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dh-accept-plans__caption {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.dh-accept-plans__tableWrap {
+  overflow-x: auto;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.dh-accept-plans__table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.dh-accept-plans__table th {
+  text-align: left;
+  padding: 0.4rem 0.45rem;
+  font-weight: 800;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.dh-accept-plans__table td {
+  padding: 0.35rem 0.45rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  vertical-align: middle;
+}
+
+.dh-accept-plans__table tr:last-child td {
+  border-bottom: none;
+}
+
+.dh-accept-plans__empty {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 0.85rem !important;
+}
+
+.dh-accept-plans__input {
+  width: 100%;
+  min-width: 4rem;
+  padding: 0.28rem 0.38rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font: inherit;
+  background: var(--bg-elevated);
+}
+
+.dh-accept-plans__input--num {
+  max-width: 5.5rem;
+}
+
+.dh-accept-plans__remove {
+  border: none;
+  background: transparent;
+  color: var(--danger, #c0392b);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.2rem 0.35rem;
+}
+
+.dh-accept-plans__add {
+  justify-self: start;
+  border: 1px dashed color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-elevated));
+  color: var(--accent-hover);
+  border-radius: 8px;
+  padding: 0.32rem 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dh-accept-plans__add:disabled,
+.dh-accept-plans__remove:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

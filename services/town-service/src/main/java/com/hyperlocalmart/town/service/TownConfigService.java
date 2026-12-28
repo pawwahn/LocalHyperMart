@@ -227,7 +227,9 @@ public class TownConfigService {
                 && request.getDriverHireNoShowGraceMinutes() == null
                 && request.getDriverHireDutyReminderMinutesBefore() == null
                 && request.getDriverHireRouteAvgSpeedKmh() == null
-                && request.getDriverHireRouteFeasibilityBufferHours() == null) {
+                && request.getDriverHireRouteFeasibilityBufferHours() == null
+                && request.getDriverHireAcceptRechargePlansUsePlatformDefault() == null
+                && request.getDriverHireAcceptRechargePlans() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No driver hire pricing fields to update");
         }
         ensureDefaultOperationalConfig(townId);
@@ -282,6 +284,22 @@ public class TownConfigService {
             value.put(
                     "driverHireRouteFeasibilityBufferHours",
                     normalizeRouteBufferHours(request.getDriverHireRouteFeasibilityBufferHours()));
+        }
+        if (request.getDriverHireAcceptRechargePlansUsePlatformDefault() != null) {
+            value.put(
+                    "driverHireAcceptRechargePlansUsePlatformDefault",
+                    request.getDriverHireAcceptRechargePlansUsePlatformDefault());
+        }
+        if (request.getDriverHireAcceptRechargePlans() != null) {
+            boolean usePlatform = request.getDriverHireAcceptRechargePlansUsePlatformDefault() != null
+                    ? request.getDriverHireAcceptRechargePlansUsePlatformDefault()
+                    : DriverHireAcceptRechargePlanSupport.readUsePlatformDefault(value);
+            List<com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan> normalized =
+                    DriverHireAcceptRechargePlanSupport.normalizeForSave(
+                            request.getDriverHireAcceptRechargePlans(), !usePlatform);
+            value.put(
+                    "driverHireAcceptRechargePlans",
+                    DriverHireAcceptRechargePlanSupport.toConfigMaps(normalized));
         }
         config.setConfigValue(new LinkedHashMap<>(value));
         config.setUpdatedAt(Instant.now());
@@ -708,6 +726,10 @@ public class TownConfigService {
                 .driverHireDriverBookingFee(readDriverHireDriverBookingFee(value))
                 .driverHireMonthlySubscriptionAmount(readDriverHireMonthlySubscriptionAmount(value))
                 .driverHireYearlySubscriptionAmount(readDriverHireYearlySubscriptionAmount(value))
+                .driverHireAcceptRechargePlansUsePlatformDefault(
+                        DriverHireAcceptRechargePlanSupport.readUsePlatformDefault(value))
+                .driverHireAcceptRechargePlans(readDriverHireAcceptRechargePlans(value))
+                .driverHireEffectiveAcceptRechargePlans(resolveDriverHireAcceptRechargePlans(config))
                 .driverHireSearchRingKm(searchRadiusForOperational(config).ringKm())
                 .driverHireSearchMaxRadiusKm(searchRadiusForOperational(config).maxRadiusKm())
                 .groceryEnabled(readGroceryEnabled(value))
@@ -757,6 +779,38 @@ public class TownConfigService {
     }
 
     public record DriverHireSubscriptionPricing(BigDecimal monthly, BigDecimal yearly) {}
+
+    @Transactional(readOnly = true)
+    public List<com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan> resolveDriverHireAcceptRechargePlans(
+            UUID townId) {
+        TownConfig config = townConfigRepository
+                .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, OPERATIONAL_KEY)
+                .orElse(null);
+        return resolveDriverHireAcceptRechargePlans(config);
+    }
+
+    private List<com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan> resolveDriverHireAcceptRechargePlans(
+            TownConfig config) {
+        Map<String, Object> value = config != null && config.getConfigValue() != null
+                ? config.getConfigValue()
+                : defaultConfigValue();
+        if (!DriverHireAcceptRechargePlanSupport.readUsePlatformDefault(value)) {
+            List<com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan> townPlans =
+                    readDriverHireAcceptRechargePlans(value);
+            if (!townPlans.isEmpty()) {
+                return DriverHireAcceptRechargePlanSupport.activeSorted(townPlans);
+            }
+        }
+        return platformDriverHireSettingsService.platformAcceptRechargePlans();
+    }
+
+    private static List<com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan> readDriverHireAcceptRechargePlans(
+            Map<String, Object> value) {
+        if (value == null) {
+            return List.of();
+        }
+        return DriverHireAcceptRechargePlanSupport.fromConfigValue(value.get("driverHireAcceptRechargePlans"));
+    }
 
   /** Resolved driver search ring step and max radius (km) for hire-a-driver. */
     @Transactional(readOnly = true)

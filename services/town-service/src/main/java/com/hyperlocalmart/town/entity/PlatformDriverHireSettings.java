@@ -1,14 +1,19 @@
 package com.hyperlocalmart.town.entity;
 
+import com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -64,6 +69,11 @@ public class PlatformDriverHireSettings {
     /** Added to computed drive hours before flagging tight schedules. */
     @Column(name = "route_feasibility_buffer_hours", nullable = false, precision = 6, scale = 2)
     private BigDecimal routeFeasibilityBufferHours;
+
+    /** Default driver top-up catalog (pay → accept credits). Towns may override. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "accept_recharge_plans_json", nullable = false, columnDefinition = "jsonb")
+    private List<DriverHireAcceptRechargePlan> acceptRechargePlans = new ArrayList<>();
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;

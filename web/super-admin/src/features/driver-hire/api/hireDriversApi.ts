@@ -25,10 +25,20 @@ export type HireDriverProfile = {
   onlineStatus: boolean;
 };
 
+export type DriverHireAcceptRechargePlan = {
+  id: string;
+  label?: string;
+  amountInr: number;
+  acceptCredits: number;
+  sortOrder: number;
+  active: boolean;
+};
+
 export type PlatformDriverHireSettings = {
   monthlySubscriptionAmount: number;
   yearlySubscriptionAmount: number;
   perRidePlatformFee: number;
+  acceptRechargePlans?: DriverHireAcceptRechargePlan[];
   /** Trip start/end OTP SMS (push + buyer booking page always on). */
   tripOtpSmsEnabled?: boolean;
   /** Default driver search ring step (km). */

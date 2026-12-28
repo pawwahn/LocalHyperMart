@@ -1,9 +1,11 @@
 package com.hyperlocalmart.town.dto.request;
 
+import com.hyperlocalmart.town.dto.DriverHireAcceptRechargePlan;
 import jakarta.validation.constraints.DecimalMin;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 public class PatchTownDriverHireRequest {
@@ -41,4 +43,10 @@ public class PatchTownDriverHireRequest {
     private BigDecimal driverHireRouteAvgSpeedKmh;
 
     private BigDecimal driverHireRouteFeasibilityBufferHours;
+
+    /** When true (default), drivers see platform top-up plans. */
+    private Boolean driverHireAcceptRechargePlansUsePlatformDefault;
+
+    /** Town-only catalog when usePlatformDefault is false. */
+    private List<DriverHireAcceptRechargePlan> driverHireAcceptRechargePlans;
 }

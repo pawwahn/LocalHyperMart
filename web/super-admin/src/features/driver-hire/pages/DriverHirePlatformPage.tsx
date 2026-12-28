@@ -5,8 +5,27 @@ import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import {
   getPlatformDriverHireSettings,
   savePlatformDriverHireSettings,
+  type DriverHireAcceptRechargePlan,
 } from '../api/hireDriversApi';
+import { AcceptRechargePlansEditor, normalizePlansForApi } from '../components/AcceptRechargePlansEditor';
 import './DriverHirePlatformFeesPanel.css';
+
+const DEFAULT_ACCEPT_PLANS: DriverHireAcceptRechargePlan[] = [
+  { id: '00000000-0000-4000-8000-000000000001', label: 'Starter', amountInr: 300, acceptCredits: 6, sortOrder: 1, active: true },
+  { id: '00000000-0000-4000-8000-000000000002', label: 'Regular', amountInr: 500, acceptCredits: 12, sortOrder: 2, active: true },
+];
+
+function plansFromApi(raw: DriverHireAcceptRechargePlan[] | undefined): DriverHireAcceptRechargePlan[] {
+  if (!raw?.length) return [...DEFAULT_ACCEPT_PLANS];
+  return raw.map((p) => ({
+    id: p.id,
+    label: p.label,
+    amountInr: Number(p.amountInr) || 0,
+    acceptCredits: Number(p.acceptCredits) || 0,
+    sortOrder: Number(p.sortOrder) || 0,
+    active: p.active !== false,
+  }));
+}
 
 type PanelProps = { embedded?: boolean };
 
@@ -25,6 +44,7 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
   const [dutyReminderMinutes, setDutyReminderMinutes] = useState('60');
   const [routeAvgSpeedKmh, setRouteAvgSpeedKmh] = useState('65');
   const [routeFeasibilityBufferHours, setRouteFeasibilityBufferHours] = useState('3');
+  const [acceptPlans, setAcceptPlans] = useState<DriverHireAcceptRechargePlan[]>(DEFAULT_ACCEPT_PLANS);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,6 +68,7 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
         setDutyReminderMinutes(String(s.dutyReminderMinutesBefore ?? 60));
         setRouteAvgSpeedKmh(String(s.routeAvgSpeedKmh ?? 65));
         setRouteFeasibilityBufferHours(String(s.routeFeasibilityBufferHours ?? 3));
+        setAcceptPlans(plansFromApi(s.acceptRechargePlans));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'))
       .finally(() => setLoading(false));
@@ -72,6 +93,7 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
         dutyReminderMinutesBefore: Number(dutyReminderMinutes),
         routeAvgSpeedKmh: Number(routeAvgSpeedKmh),
         routeFeasibilityBufferHours: Number(routeFeasibilityBufferHours),
+        acceptRechargePlans: normalizePlansForApi(acceptPlans),
       });
       setNotice('Saved — driver hire platform settings updated.');
     } catch (e) {
@@ -97,8 +119,8 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
           <div className="dh-platform__headText">
             <h2 className="dh-platform__title">{embedded ? 'Platform fees' : 'Platform defaults'}</h2>
             <p className="dh-platform__subtitle">
-              Defaults for every town — subscriptions, per-ride cut, driver security, matching radius, and trip alerts.
-              Towns can override pricing on <strong>Town setup</strong>.
+              Defaults for every town — accept top-up packs, subscriptions, driver security, matching radius, and trip
+              alerts. Towns can override top-up packs and pricing on <strong>Town setup</strong>.
             </p>
           </div>
           <div className="dh-platform__chips" aria-hidden>
@@ -109,7 +131,16 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
 
         <div className="dh-platform__layout">
           <div className="dh-platform__main">
-            <SettingsGroup title="Revenue" hint="Fallback when town subscription is ₹0">
+            <SettingsGroup title="Accept top-up packs (default)" hint="Pay ₹ → ride accept credits; 1 credit per accept">
+              <AcceptRechargePlansEditor
+                plans={acceptPlans}
+                onChange={setAcceptPlans}
+                disabled={busy}
+                caption="Drivers recharge from this table. Disabled rows are hidden. Purchases snapshot price and credits — later edits apply only to new top-ups."
+              />
+            </SettingsGroup>
+
+            <SettingsGroup title="Revenue" hint="Legacy subscription & per-ride fee; optional if you use accept packs only">
               <fieldset className="dh-platform__fields dh-platform__fields--triple">
                 <MoneyField label="Monthly subscription" value={monthly} onChange={setMonthly} />
                 <MoneyField label="Yearly subscription" value={yearly} onChange={setYearly} />
@@ -173,8 +204,8 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
             <div className="dh-platform__tips">
               <span className="dh-platform__tipsTitle">Quick guide</span>
               <ul>
+                <li>Accept top-up defaults apply in every town unless Town setup overrides the pack table.</li>
                 <li>Town at ₹0 subscription inherits monthly/yearly defaults here.</li>
-                <li>Per-ride fee is platform revenue after trip completion.</li>
                 <li>Search radius can be overridden per town on Town setup.</li>
               </ul>
             </div>

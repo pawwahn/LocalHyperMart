@@ -1,4 +1,5 @@
 import { apiRequest } from '@/shared/api/http';
+import type { DriverHireAcceptRechargePlan } from '@/features/driver-hire/api/hireDriversApi';
 
 export type TownVm = {
   id: string;
@@ -309,6 +310,9 @@ export type TownConfigVm = {
   driverHireDriverBookingFee: number;
   driverHireMonthlySubscriptionAmount: number;
   driverHireYearlySubscriptionAmount: number;
+  driverHireAcceptRechargePlansUsePlatformDefault?: boolean;
+  driverHireAcceptRechargePlans?: DriverHireAcceptRechargePlan[];
+  driverHireEffectiveAcceptRechargePlans?: DriverHireAcceptRechargePlan[];
   driverHireSearchRingKm: number;
   driverHireSearchMaxRadiusKm: number;
   groceryEnabled: boolean;
@@ -379,6 +383,27 @@ export type UpdateTownConfigInput = {
   instaAssistBuyerCommissionPercent?: number | null;
   instaAssistLabourCommissionPercent?: number | null;
 };
+
+function parseAcceptRechargePlans(raw: unknown): DriverHireAcceptRechargePlan[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: DriverHireAcceptRechargePlan[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const amountInr = Number(row.amountInr);
+    const acceptCredits = Number(row.acceptCredits);
+    if (!Number.isFinite(amountInr) || !Number.isFinite(acceptCredits)) continue;
+    out.push({
+      id: String(row.id ?? crypto.randomUUID()),
+      label: row.label != null ? String(row.label) : undefined,
+      amountInr,
+      acceptCredits,
+      sortOrder: Number(row.sortOrder ?? 0) || 0,
+      active: row.active !== false,
+    });
+  }
+  return out;
+}
 
 function asWindow(v: unknown, fallback: string): string {
   const raw = String(v ?? '').trim().slice(0, 5);
@@ -452,6 +477,12 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     driverHireDriverBookingFee: Math.max(0, asNum(data?.driverHireDriverBookingFee, 0)),
     driverHireMonthlySubscriptionAmount: Math.max(0, asNum(data?.driverHireMonthlySubscriptionAmount, 0)),
     driverHireYearlySubscriptionAmount: Math.max(0, asNum(data?.driverHireYearlySubscriptionAmount, 0)),
+    driverHireAcceptRechargePlansUsePlatformDefault:
+      data?.driverHireAcceptRechargePlansUsePlatformDefault !== false,
+    driverHireAcceptRechargePlans: parseAcceptRechargePlans(data?.driverHireAcceptRechargePlans),
+    driverHireEffectiveAcceptRechargePlans: parseAcceptRechargePlans(
+      data?.driverHireEffectiveAcceptRechargePlans,
+    ),
     driverHireSearchRingKm: Math.max(0, asNum(data?.driverHireSearchRingKm, 5)),
     driverHireSearchMaxRadiusKm: Math.max(0, asNum(data?.driverHireSearchMaxRadiusKm, 50)),
     groceryEnabled: data?.groceryEnabled !== false,
@@ -664,6 +695,25 @@ export async function saveTownDriverHireSearchRadius(
     body: {
       driverHireSearchRingKm: Math.max(0, radii.ringKm),
       driverHireSearchMaxRadiusKm: Math.max(0, radii.maxRadiusKm),
+    },
+  });
+  return parseTownConfigVm(data);
+}
+
+export async function saveTownDriverHireAcceptRechargePlans(
+  token: string,
+  townId: string,
+  payload: {
+    usePlatformDefault: boolean;
+    plans: DriverHireAcceptRechargePlan[];
+  },
+): Promise<TownConfigVm> {
+  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config/driver-hire`, {
+    method: 'PATCH',
+    token,
+    body: {
+      driverHireAcceptRechargePlansUsePlatformDefault: payload.usePlatformDefault,
+      driverHireAcceptRechargePlans: payload.plans,
     },
   });
   return parseTownConfigVm(data);

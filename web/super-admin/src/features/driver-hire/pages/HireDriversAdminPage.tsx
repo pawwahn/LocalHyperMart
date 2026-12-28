@@ -8,6 +8,7 @@ import {
   getTownConfig,
   listTowns,
   parseDriverHireAmount,
+  saveTownDriverHireAcceptRechargePlans,
   saveTownDriverHireBookingFee,
   saveTownDriverHireSubscriptionAmounts,
   setTownDriverHireEnabled,
@@ -17,9 +18,15 @@ import {
   listDriverTownRequests,
   listHireDrivers,
   moderateHireDriver,
+  type DriverHireAcceptRechargePlan,
   type HireDriverProfile,
   type HireDriverTownRequest,
 } from '../api/hireDriversApi';
+import {
+  AcceptRechargePlansEditor,
+  newAcceptRechargePlanRow,
+  normalizePlansForApi,
+} from '../components/AcceptRechargePlansEditor';
 import { openKycMedia } from '../lib/viewKycMedia';
 import { DriverHirePlatformFeesPanel } from './DriverHirePlatformPage';
 import { DriverFulfillmentPanel } from '../components/DriverFulfillmentPanel';
@@ -69,6 +76,10 @@ export function HireDriversAdminPage() {
   const [townBusy, setTownBusy] = useState(false);
   const [feeBusy, setFeeBusy] = useState(false);
   const [subBusy, setSubBusy] = useState(false);
+  const [acceptPlansUsePlatform, setAcceptPlansUsePlatform] = useState(true);
+  const [townAcceptPlans, setTownAcceptPlans] = useState<DriverHireAcceptRechargePlan[]>([]);
+  const [effectiveAcceptPlans, setEffectiveAcceptPlans] = useState<DriverHireAcceptRechargePlan[]>([]);
+  const [acceptPlansBusy, setAcceptPlansBusy] = useState(false);
 
   const [drivers, setDrivers] = useState<HireDriverProfile[]>([]);
   const [driverId, setDriverId] = useState('');
@@ -114,6 +125,13 @@ export function HireDriversAdminPage() {
         setDriverTripFee(String(config.driverHireDriverBookingFee ?? 0));
         setMonthlySub(String(config.driverHireMonthlySubscriptionAmount ?? 0));
         setYearlySub(String(config.driverHireYearlySubscriptionAmount ?? 0));
+        setAcceptPlansUsePlatform(config.driverHireAcceptRechargePlansUsePlatformDefault !== false);
+        setTownAcceptPlans(
+          config.driverHireAcceptRechargePlans?.length
+            ? config.driverHireAcceptRechargePlans
+            : [newAcceptRechargePlanRow(1)],
+        );
+        setEffectiveAcceptPlans(config.driverHireEffectiveAcceptRechargePlans ?? []);
       })
       .catch((err) => {
         if (cancelled || townIdRef.current !== loadForTown) return;
@@ -224,6 +242,28 @@ export function HireDriversAdminPage() {
       setError(driverHireSaveError(err, 'Could not save booking fee'));
     } finally {
       setFeeBusy(false);
+    }
+  }
+
+  async function saveAcceptRechargePlans() {
+    if (!token || !townId) return;
+    setAcceptPlansBusy(true);
+    setError(null);
+    try {
+      const saved = await saveTownDriverHireAcceptRechargePlans(token, townId, {
+        usePlatformDefault: acceptPlansUsePlatform,
+        plans: normalizePlansForApi(townAcceptPlans),
+      });
+      setAcceptPlansUsePlatform(saved.driverHireAcceptRechargePlansUsePlatformDefault !== false);
+      if (saved.driverHireAcceptRechargePlans?.length) {
+        setTownAcceptPlans(saved.driverHireAcceptRechargePlans);
+      }
+      setEffectiveAcceptPlans(saved.driverHireEffectiveAcceptRechargePlans ?? []);
+      setToast('Accept top-up plans saved for this town');
+    } catch (err) {
+      setError(driverHireSaveError(err, 'Could not save accept top-up plans'));
+    } finally {
+      setAcceptPlansBusy(false);
     }
   }
 
@@ -428,6 +468,63 @@ export function HireDriversAdminPage() {
               </button>{' '}
               tab. Per-ride platform cut is also on that tab.
             </p>
+          </section>
+
+          <section style={styles.card}>
+            <div style={styles.cardHead}>
+              <span style={styles.stepNum}>2</span>
+              <div>
+                <h3 style={styles.cardTitle}>Accept top-up packs</h3>
+                <p style={styles.cardSub}>
+                  What drivers see when they recharge (1 credit = 1 trip accept). Override for this town or use
+                  platform defaults.
+                </p>
+              </div>
+            </div>
+            <div style={styles.row}>
+              <div style={styles.switchBlock}>
+                <span style={styles.switchLabel}>Use platform default packs</span>
+                <button
+                  type="button"
+                  disabled={acceptPlansBusy}
+                  style={acceptPlansUsePlatform ? styles.switchOn : styles.switchOff}
+                  aria-pressed={acceptPlansUsePlatform}
+                  onClick={() => setAcceptPlansUsePlatform((v) => !v)}
+                >
+                  <span style={styles.knob} data-on={acceptPlansUsePlatform ? '1' : '0'} />
+                  {acceptPlansUsePlatform ? 'On' : 'Off'}
+                </button>
+              </div>
+              <Button size="sm" disabled={acceptPlansBusy} onClick={() => void saveAcceptRechargePlans()}>
+                {acceptPlansBusy ? 'Saving…' : 'Save top-up plans'}
+              </Button>
+            </div>
+            {acceptPlansUsePlatform ? (
+              <>
+                <p style={{ ...styles.muted, margin: '0.35rem 0 0.5rem' }}>
+                  Drivers in {townName} use the table on{' '}
+                  <button type="button" style={styles.textLink} onClick={() => setTab('platform')}>
+                    Platform fees
+                  </button>
+                  . Preview (active rows):
+                </p>
+                <AcceptRechargePlansEditor
+                  plans={effectiveAcceptPlans}
+                  onChange={() => undefined}
+                  readOnly
+                  disabled
+                />
+              </>
+            ) : (
+              <div style={{ marginTop: '0.45rem' }}>
+                <AcceptRechargePlansEditor
+                  plans={townAcceptPlans}
+                  onChange={setTownAcceptPlans}
+                  disabled={acceptPlansBusy}
+                  caption="Town-only catalog. Save here; platform defaults no longer apply for this town."
+                />
+              </div>
+            )}
           </section>
         </>
       ) : null}
