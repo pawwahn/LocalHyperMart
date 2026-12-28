@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, LoadingBlock, Toast } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, LoadingBlock, TextField, Toast } from '@/shared/ui';
 import {
   getTownConfig,
   listTowns,
@@ -110,6 +110,10 @@ export function HireDriversAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState<HireDriverProfile | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<HireDriverProfile | null>(null);
+  const [pendingReject, setPendingReject] = useState<HireDriverProfile | null>(null);
+  const [rejectReasonDraft, setRejectReasonDraft] = useState('');
 
   const townIdRef = useRef(townId);
   townIdRef.current = townId;
@@ -323,21 +327,31 @@ export function HireDriversAdminPage() {
     }
   }
 
-  async function act(row: HireDriverProfile, approve: boolean) {
+  function act(row: HireDriverProfile, approve: boolean) {
     if (!token) return;
     if (approve && (!row.aadhaarMediaId || !row.drivingLicenseMediaId)) {
       setError('Both ID scans must be uploaded before approval.');
       return;
     }
-    const reason = approve ? undefined : window.prompt('Rejection reason (shown to driver):') ?? 'Not approved';
-    if (!approve && !reason?.trim()) return;
+    if (!approve) {
+      setRejectReasonDraft('');
+      setPendingReject(row);
+      return;
+    }
+    void runModeration(row, true, undefined);
+  }
+
+  async function runModeration(row: HireDriverProfile, approve: boolean, rejectionReason?: string) {
+    if (!token) return;
     setBusyId(row.id);
     setError(null);
     try {
-      await moderateHireDriver(token, row.id, approve, reason);
+      await moderateHireDriver(token, row.id, approve, rejectionReason);
       if (tab === 'kyc') await loadKyc();
       else if (tab === 'drivers') await loadDrivers();
       setToast(approve ? 'Driver approved' : 'Driver rejected');
+      setPendingReject(null);
+      setRejectReasonDraft('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed');
     } finally {
@@ -359,15 +373,21 @@ export function HireDriversAdminPage() {
     return towns.find((t) => t.id === driverTownId)?.displayName ?? 'Unknown town';
   }
 
-  async function deactivateDriver(row: HireDriverProfile) {
+  function deactivateDriver(row: HireDriverProfile) {
     if (!token) return;
-    if (!window.confirm(`Deactivate ${row.displayName}? They cannot sign in until you activate again.`)) return;
+    setPendingDeactivate(row);
+  }
+
+  async function confirmDeactivate() {
+    const row = pendingDeactivate;
+    if (!token || !row) return;
     setBusyId(row.id);
     setError(null);
     try {
       await deactivateHireDriver(token, row.id);
       await loadDrivers();
       setToast(`${row.displayName} deactivated`);
+      setPendingDeactivate(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Deactivate failed');
     } finally {
@@ -390,18 +410,21 @@ export function HireDriversAdminPage() {
     }
   }
 
-  async function removeDriver(row: HireDriverProfile) {
+  function removeDriver(row: HireDriverProfile) {
     if (!token) return;
-    const typed = window.prompt(
-      `Delete ${row.displayName}? Type DELETE to confirm. This frees their phone for a new registration.`,
-    );
-    if (typed?.trim().toUpperCase() !== 'DELETE') return;
+    setPendingDelete(row);
+  }
+
+  async function confirmDelete() {
+    const row = pendingDelete;
+    if (!token || !row) return;
     setBusyId(row.id);
     setError(null);
     try {
       await deleteHireDriver(token, row.id);
       await loadDrivers();
       setToast(`${row.displayName} removed`);
+      setPendingDelete(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed');
     } finally {
@@ -436,6 +459,80 @@ export function HireDriversAdminPage() {
     <PortalShell title="Koya Driver hire — town setup" onRefresh={refresh}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <Toast open={Boolean(toast)} message={toast ?? ''} tone="success" placement="center" durationMs={3500} onClose={() => setToast(null)} />
+
+      <ConfirmDialog
+        open={pendingDeactivate != null}
+        title="Deactivate driver?"
+        description={
+          pendingDeactivate
+            ? `${pendingDeactivate.displayName} will be taken offline and cannot sign in until you activate the account again.`
+            : ''
+        }
+        confirmLabel="Deactivate"
+        cancelLabel="Cancel"
+        danger
+        busy={busyId === pendingDeactivate?.id}
+        onConfirm={() => void confirmDeactivate()}
+        onClose={() => {
+          if (busyId !== pendingDeactivate?.id) setPendingDeactivate(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        title="Delete driver?"
+        description={
+          pendingDelete
+            ? `Remove ${pendingDelete.displayName} from hire driver lists. Their phone number is freed so they can register again.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        danger
+        typeToConfirm="DELETE"
+        typeToConfirmLabel='Type DELETE to confirm'
+        busy={busyId === pendingDelete?.id}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => {
+          if (busyId !== pendingDelete?.id) setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingReject != null}
+        title="Reject driver?"
+        description={
+          <div style={{ display: 'grid', gap: '0.55rem' }}>
+            <p style={{ margin: 0 }}>
+              {pendingReject
+                ? `The driver will see your reason for rejecting ${pendingReject.displayName}.`
+                : ''}
+            </p>
+            <TextField
+              label="Rejection reason"
+              value={rejectReasonDraft}
+              onChange={(e) => setRejectReasonDraft(e.target.value)}
+              disabled={busyId === pendingReject?.id}
+              placeholder="e.g. ID photo unclear"
+            />
+          </div>
+        }
+        confirmLabel="Reject"
+        cancelLabel="Cancel"
+        danger
+        busy={busyId === pendingReject?.id}
+        confirmDisabled={!rejectReasonDraft.trim()}
+        onConfirm={() => {
+          if (!pendingReject || !rejectReasonDraft.trim()) return;
+          void runModeration(pendingReject, false, rejectReasonDraft.trim());
+        }}
+        onClose={() => {
+          if (busyId !== pendingReject?.id) {
+            setPendingReject(null);
+            setRejectReasonDraft('');
+          }
+        }}
+      />
 
       <div style={styles.serviceTabs} role="tablist" aria-label="Driver hire sections">
         {SERVICE_TABS.map((item) => (

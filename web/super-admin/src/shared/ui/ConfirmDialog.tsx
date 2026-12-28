@@ -1,6 +1,7 @@
-import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './Button';
+import { TextField } from './TextField';
 
 type Props = {
   open: boolean;
@@ -23,6 +24,9 @@ type Props = {
   onClose: () => void;
   /** Raise when stacking above another dialog (default 1300). */
   zIndex?: number;
+  /** When set, user must type this phrase (case-insensitive) to enable confirm. */
+  typeToConfirm?: string;
+  typeToConfirmLabel?: string;
 };
 
 export function ConfirmDialog({
@@ -42,8 +46,20 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   zIndex = 1300,
+  typeToConfirm,
+  typeToConfirmLabel,
 }: Props) {
   const titleId = useId();
+  const inputId = useId();
+  const [typedConfirm, setTypedConfirm] = useState('');
+
+  useEffect(() => {
+    if (!open) setTypedConfirm('');
+  }, [open]);
+
+  const phraseMatch =
+    !typeToConfirm || typedConfirm.trim().toUpperCase() === typeToConfirm.trim().toUpperCase();
+  const confirmBlocked = Boolean(confirmDisabled) || Boolean(typeToConfirm && !phraseMatch);
 
   useEffect(() => {
     if (!open) return;
@@ -79,6 +95,19 @@ export function ConfirmDialog({
         ) : (
           <div style={styles.descriptionBox}>{description}</div>
         )}
+        {typeToConfirm ? (
+          <TextField
+            id={inputId}
+            label={typeToConfirmLabel ?? `Type ${typeToConfirm} to confirm`}
+            value={typedConfirm}
+            onChange={(e) => setTypedConfirm(e.target.value)}
+            disabled={busy}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            style={styles.typeField}
+          />
+        ) : null}
         <div style={styles.actions}>
           {extraLabel && onExtra ? (
             <Button type="button" variant={extraVariant} disabled={busy || extraDisabled} onClick={onExtra}>
@@ -93,7 +122,7 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant={alertOnly ? 'primary' : danger ? 'danger' : 'primary'}
-            disabled={busy || (!alertOnly && confirmDisabled)}
+            disabled={busy || (!alertOnly && confirmBlocked)}
             onClick={alertOnly ? onClose : onConfirm}
           >
             {busy ? `${(confirmLabel ?? 'Confirm').replace(/\?+$/, '')}…` : alertOnly ? confirmLabel || 'OK' : confirmLabel}
@@ -145,4 +174,5 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1.4,
   },
   actions: { display: 'flex', justifyContent: 'flex-end', gap: '0.45rem', flexWrap: 'wrap' },
+  typeField: { marginTop: '0.15rem' },
 };
