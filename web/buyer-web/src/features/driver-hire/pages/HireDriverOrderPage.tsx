@@ -19,6 +19,16 @@ import { fetchLatestTripOtpForOrder } from '@/features/driver-hire/lib/driverHir
 import { normalizeTripType, resolveRouteDisplay, tripTypeLabel } from '@/features/driver-hire/lib/driverHireTripType';
 import { confirmOnlinePaymentResilient } from '@/features/shop/api/shopApi';
 import { CheckoutDismissedError, openRazorpayCheckout } from '@/features/shop/lib/razorpayCheckout';
+import {
+  driverRateRows,
+  moneyInr,
+  moneyInrOrDash,
+} from '@/features/driver-hire/lib/driverHireRateDisplay';
+import {
+  estimateDriverHireFare,
+  hireOvernightNights,
+  type DriverHireFareEstimateOpts,
+} from '@/features/driver-hire/lib/driverHireFareEstimate';
 
 export function HireDriverOrderPage() {
   const { orderId = '' } = useParams();
@@ -214,6 +224,7 @@ export function HireDriverOrderPage() {
         <InviteMoreSheet
           round={order.acceptanceRound}
           limit={order.acceptanceRoundLimit}
+          order={order}
           drivers={drivers}
           picked={picked}
           onToggle={(id) =>
@@ -648,9 +659,19 @@ function OrderStatusCard({
   );
 }
 
+function inviteFareOpts(order: DriverHireOrder): DriverHireFareEstimateOpts {
+  const hireEnd = order.tripEndAt ?? order.returnAt ?? '';
+  if (!hireEnd) return {};
+  const tripDate = order.tripStartAt.slice(0, 10);
+  const returnDate = hireEnd.slice(0, 10);
+  const overnightNights = hireOvernightNights(tripDate, returnDate);
+  return { halting: overnightNights > 0, overnightNights };
+}
+
 function InviteMoreSheet(props: {
   round: number;
   limit: number;
+  order: DriverHireOrder;
   drivers: DriverCard[];
   picked: Set<string>;
   onToggle: (id: string) => void;
@@ -658,6 +679,11 @@ function InviteMoreSheet(props: {
   onSubmit: () => void;
   busy: boolean;
 }) {
+  const tripStartIso = props.order.tripStartAt;
+  const returnEndIso = props.order.tripEndAt ?? props.order.returnAt ?? '';
+  const fareOpts = inviteFareOpts(props.order);
+  const showTripEst = Boolean(tripStartIso && returnEndIso);
+
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -685,7 +711,7 @@ function InviteMoreSheet(props: {
           Ping more drivers
         </h3>
         <p style={inviteSheetStyles.sub}>
-          Round {props.round}/{props.limit} ended. Pick more drivers to alert.
+          Round {props.round}/{props.limit} ended. Compare rates, then alert the drivers you want.
         </p>
         <div style={inviteSheetStyles.list}>
           {props.drivers.length === 0 ? (
@@ -693,23 +719,65 @@ function InviteMoreSheet(props: {
           ) : (
             props.drivers.map((d) => {
               const on = props.picked.has(d.userId);
+              const rates = driverRateRows(d);
+              const est =
+                showTripEst && tripStartIso && returnEndIso
+                  ? estimateDriverHireFare(d, tripStartIso, returnEndIso, fareOpts)
+                  : null;
               return (
                 <button
                   key={d.userId}
                   type="button"
                   onClick={() => props.onToggle(d.userId)}
                   style={{
-                    ...inviteSheetStyles.driverRow,
+                    ...inviteSheetStyles.driverCard,
                     border: on ? `1.5px solid ${YELLOW}` : '1px solid var(--border)',
                     background: on
-                      ? `color-mix(in srgb, ${YELLOW} 12%, var(--bg-elevated))`
+                      ? `color-mix(in srgb, ${YELLOW} 11%, var(--bg-elevated))`
                       : 'var(--bg-muted)',
                   }}
                 >
-                  <span style={inviteSheetStyles.driverName}>
-                    {d.displayName} · ★ {d.displayRating.toFixed(1)}
-                  </span>
-                  <span style={inviteSheetStyles.driverPick}>{on ? '✓' : ''}</span>
+                  <div style={inviteSheetStyles.driverHead}>
+                    <div style={inviteSheetStyles.driverIdentity}>
+                      <span style={inviteSheetStyles.driverName}>{d.displayName}</span>
+                      <span style={inviteSheetStyles.driverRating}>★ {d.displayRating.toFixed(1)}</span>
+                    </div>
+                    <div style={inviteSheetStyles.driverHeadRight}>
+                      {est != null && est > 0 ? (
+                        <span style={inviteSheetStyles.estPill} title="Indicative fare for your trip">
+                          Est. {moneyInr(est)}
+                        </span>
+                      ) : null}
+                      <span
+                        style={{
+                          ...inviteSheetStyles.driverPick,
+                          ...(on ? inviteSheetStyles.driverPickOn : null),
+                        }}
+                        aria-hidden
+                      >
+                        {on ? '✓' : ''}
+                      </span>
+                    </div>
+                  </div>
+                  {rates.length > 0 ? (
+                    <div style={inviteSheetStyles.rateGrid} aria-label={`Rate card for ${d.displayName}`}>
+                      {rates.map((row) => (
+                        <div
+                          key={row.key}
+                          style={{
+                            ...inviteSheetStyles.rateCell,
+                            ...(on ? inviteSheetStyles.rateCellOn : null),
+                          }}
+                          title={row.label}
+                        >
+                          <span style={inviteSheetStyles.rateLabel}>{row.shortLabel}</span>
+                          <span style={inviteSheetStyles.rateAmt}>{moneyInrOrDash(row.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={inviteSheetStyles.noRates}>Rates not published yet</p>
+                  )}
                 </button>
               );
             })
@@ -753,7 +821,7 @@ const inviteSheetStyles: Record<string, CSSProperties> = {
     padding:
       '0.35rem var(--shell-pad) calc(env(safe-area-inset-bottom, 0px) + 0.85rem)',
     boxShadow: '0 -8px 32px rgba(16, 24, 40, 0.14)',
-    maxHeight: 'min(78dvh, 560px)',
+    maxHeight: 'min(85dvh, 640px)',
     display: 'grid',
     gridTemplateRows: 'auto auto 1fr auto',
     gap: '0.55rem',
@@ -776,19 +844,105 @@ const inviteSheetStyles: Record<string, CSSProperties> = {
     alignContent: 'start',
   },
   empty: { margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' },
-  driverRow: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+  driverCard: {
+    display: 'grid',
+    gap: '0.45rem',
     padding: '0.55rem 0.6rem',
-    borderRadius: 12,
+    borderRadius: 14,
     textAlign: 'left',
     cursor: 'pointer',
     font: 'inherit',
+    width: '100%',
   },
-  driverName: { fontWeight: 700, fontSize: '0.85rem' },
-  driverPick: { fontSize: '0.75rem', fontWeight: 800 },
+  driverHead: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+  },
+  driverIdentity: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    gap: '0.35rem',
+    minWidth: 0,
+  },
+  driverName: { fontWeight: 800, fontSize: '0.9rem', letterSpacing: '-0.01em' },
+  driverRating: {
+    fontSize: '0.78rem',
+    fontWeight: 700,
+    color: 'var(--text-muted)',
+  },
+  driverHeadRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    flexShrink: 0,
+  },
+  estPill: {
+    padding: '0.2rem 0.45rem',
+    borderRadius: 999,
+    background: 'color-mix(in srgb, #0f766e 12%, var(--bg-elevated))',
+    color: '#0f766e',
+    fontSize: '0.68rem',
+    fontWeight: 800,
+    whiteSpace: 'nowrap',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  driverPick: {
+    display: 'grid',
+    placeItems: 'center',
+    width: 22,
+    height: 22,
+    borderRadius: 8,
+    border: '1.5px solid var(--border)',
+    fontSize: '0.72rem',
+    fontWeight: 900,
+    color: 'transparent',
+    background: 'var(--bg-elevated)',
+  },
+  driverPickOn: {
+    borderColor: YELLOW,
+    background: YELLOW,
+    color: '#111',
+  },
+  rateGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+    gap: '0.32rem',
+  },
+  rateCell: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '2.55rem',
+    padding: '0.28rem 0.22rem',
+    borderRadius: 10,
+    background: 'color-mix(in srgb, var(--bg-elevated) 88%, var(--bg-muted))',
+    border: '1px solid color-mix(in srgb, var(--border) 70%, transparent)',
+  },
+  rateCellOn: {
+    borderColor: `color-mix(in srgb, ${YELLOW} 35%, var(--border))`,
+    background: `color-mix(in srgb, ${YELLOW} 7%, var(--bg-elevated))`,
+  },
+  rateLabel: {
+    fontSize: '0.58rem',
+    fontWeight: 800,
+    letterSpacing: '0.04em',
+    textTransform: 'uppercase',
+    color: 'var(--text-muted)',
+    lineHeight: 1.1,
+    textAlign: 'center',
+  },
+  rateAmt: {
+    marginTop: '0.12rem',
+    fontSize: '0.8rem',
+    fontWeight: 800,
+    fontVariantNumeric: 'tabular-nums',
+    lineHeight: 1.1,
+  },
+  noRates: { margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' },
   actions: { display: 'flex', gap: 8, paddingTop: '0.15rem' },
   laterBtn: {
     flex: 1,
