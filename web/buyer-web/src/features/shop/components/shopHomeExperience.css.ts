@@ -94,6 +94,8 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
     }
 
     .hlm-shop-home-top {
+      position: relative;
+      top: auto;
       margin-top: 0;
       padding-top: 0.15rem;
       padding-bottom: 0.5rem;
