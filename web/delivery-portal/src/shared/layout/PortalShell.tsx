@@ -23,6 +23,9 @@ type Props = {
   subtitle?: string;
   children: ReactNode;
   onRefresh?: () => void;
+  /** Navigate back to home or parent screen (shows ← in header). */
+  backTo?: string;
+  backLabel?: string;
   /** Fixed bottom tab bar (Desk / Reports, agent tabs, etc.) */
   footerNav?: ReactNode;
   /** Tighter header for ride/ops screens (agent). */
@@ -48,7 +51,16 @@ function formatPersonName(raw: string): string {
   return t;
 }
 
-export function PortalShell({ title, subtitle, children, onRefresh, footerNav, dense = false }: Props) {
+export function PortalShell({
+  title,
+  subtitle,
+  children,
+  onRefresh,
+  backTo,
+  backLabel = 'Back',
+  footerNav,
+  dense = false,
+}: Props) {
   const { session, setSession, logout } = useAuth();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -170,6 +182,11 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
       {compactMobile ? (
         <header style={styles.appBar}>
           <div style={styles.appBarTop}>
+            {backTo ? (
+              <HeaderIconButton label={backLabel} onClick={() => navigate(backTo)}>
+                ←
+              </HeaderIconButton>
+            ) : null}
             <div style={styles.appBarTitleBlock}>
               <BrandMark variant="compact" fallbackName="KoyaKart" />
               <h1 style={styles.appBarTitle}>{nameAlreadyInTitle && personName ? personName : title}</h1>
@@ -182,9 +199,11 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
                   ↻
                 </HeaderIconButton>
               ) : null}
-              <HeaderIconButton label="Privacy and account" onClick={() => navigate('/account')}>
-                ⓘ
-              </HeaderIconButton>
+              {!backTo ? (
+                <HeaderIconButton label="Privacy and account" onClick={() => navigate('/account')}>
+                  ⓘ
+                </HeaderIconButton>
+              ) : null}
               <HeaderIconButton label="Sign out" onClick={logout}>
                 ⎋
               </HeaderIconButton>
@@ -208,6 +227,11 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
       ) : (
         <header style={dense ? styles.headerDense : styles.header}>
           <div style={styles.headerText}>
+            {backTo ? (
+              <button type="button" style={styles.backLink} onClick={() => navigate(backTo)}>
+                ← {backLabel}
+              </button>
+            ) : null}
             <BrandMark variant="compact" subtitle="Delivery" fallbackName="KoyaKart" />
             <h1 style={dense ? styles.titleDense : styles.title}>
               {nameAlreadyInTitle && personName ? personName : title}
@@ -237,9 +261,11 @@ export function PortalShell({ title, subtitle, children, onRefresh, footerNav, d
                 ↻
               </HeaderIconButton>
             ) : null}
-            <HeaderIconButton label="Privacy and account" onClick={() => navigate('/account')}>
-              ⓘ
-            </HeaderIconButton>
+            {!backTo ? (
+              <HeaderIconButton label="Privacy and account" onClick={() => navigate('/account')}>
+                ⓘ
+              </HeaderIconButton>
+            ) : null}
             <HeaderIconButton label="Sign out" onClick={logout}>
               ⎋
             </HeaderIconButton>
@@ -279,6 +305,20 @@ function PortalRoleSwitch({
 }
 
 const styles: Record<string, CSSProperties> = {
+  backLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.25rem',
+    margin: '0 0 0.35rem',
+    padding: 0,
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--accent)',
+    fontSize: '0.82rem',
+    fontWeight: 750,
+    cursor: 'pointer',
+    font: 'inherit',
+  },
   roleSwitch: {
     maxWidth: '7.5rem',
     padding: '0.35rem 0.45rem',

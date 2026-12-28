@@ -4,10 +4,12 @@ import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { Banner, Button, Card, TextField } from '@/shared/ui';
+import { homePathForRole } from '@/features/auth/lib/portalRoles';
 import { deleteMyAccount } from '../api/privacyApi';
 
 export function AccountPrivacyPage() {
   const { session, logout } = useAuth();
+  const homeTo = session?.portalRole ? homePathForRole(session.portalRole) : '/';
   const [password, setPassword] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,7 +33,7 @@ export function AccountPrivacyPage() {
   }
 
   return (
-    <PortalShell title="Privacy & account">
+    <PortalShell title="Privacy & account" backTo={homeTo} backLabel="Back to home">
       <Card padding="sm" elevated style={styles.card}>
         <p style={styles.hint}>
           Deleting disables login and clears your name, phone, and email on the account. Trip and payout records stay
