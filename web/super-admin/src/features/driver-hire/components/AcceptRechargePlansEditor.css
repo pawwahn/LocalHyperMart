@@ -66,6 +66,12 @@
   max-width: 5.5rem;
 }
 
+.dh-accept-plans__input--readonly {
+  cursor: default;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-elevated) 55%, var(--border));
+}
+
 .dh-accept-plans__remove {
   border: none;
   background: transparent;

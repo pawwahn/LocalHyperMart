@@ -222,7 +222,8 @@ public class TownController {
         var pricing = townConfigService.resolveDriverHireSubscriptionPricing(townId);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "monthlySubscriptionAmount", pricing.monthly(),
-                "yearlySubscriptionAmount", pricing.yearly())));
+                "yearlySubscriptionAmount", pricing.yearly(),
+                "subscriptionModeEnabled", townConfigService.resolveDriverHireSubscriptionModeEnabled(townId))));
     }
 
     @GetMapping("/api/v1/internal/towns/{townId}/driver-hire-search-radius")
@@ -323,6 +324,7 @@ public class TownController {
             body.put("dutyReminderMinutesBefore", 60);
             body.put("routeAvgSpeedKmh", 65);
             body.put("routeFeasibilityBufferHours", 3);
+            body.put("subscriptionModeEnabled", false);
         } else {
             body.put("monthlySubscriptionAmount", settings.getMonthlySubscriptionAmount());
             body.put("yearlySubscriptionAmount", settings.getYearlySubscriptionAmount());
@@ -337,6 +339,7 @@ public class TownController {
             body.put("routeAvgSpeedKmh", settings.getRouteAvgSpeedKmh());
             body.put("routeFeasibilityBufferHours", settings.getRouteFeasibilityBufferHours());
             body.put("acceptRechargePlans", settings.getAcceptRechargePlans());
+            body.put("subscriptionModeEnabled", settings.isSubscriptionModeEnabled());
         }
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, body));
     }

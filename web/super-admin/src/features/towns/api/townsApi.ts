@@ -313,6 +313,9 @@ export type TownConfigVm = {
   driverHireAcceptRechargePlansUsePlatformDefault?: boolean;
   driverHireAcceptRechargePlans?: DriverHireAcceptRechargePlan[];
   driverHireEffectiveAcceptRechargePlans?: DriverHireAcceptRechargePlan[];
+  driverHireSubscriptionModeUsePlatformDefault?: boolean;
+  driverHireSubscriptionModeEnabled?: boolean | null;
+  driverHireSubscriptionModeEnabledResolved?: boolean;
   driverHireSearchRingKm: number;
   driverHireSearchMaxRadiusKm: number;
   groceryEnabled: boolean;
@@ -483,6 +486,13 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     driverHireEffectiveAcceptRechargePlans: parseAcceptRechargePlans(
       data?.driverHireEffectiveAcceptRechargePlans,
     ),
+    driverHireSubscriptionModeUsePlatformDefault:
+      data?.driverHireSubscriptionModeUsePlatformDefault !== false,
+    driverHireSubscriptionModeEnabled:
+      data?.driverHireSubscriptionModeEnabled == null
+        ? null
+        : data?.driverHireSubscriptionModeEnabled === true,
+    driverHireSubscriptionModeEnabledResolved: data?.driverHireSubscriptionModeEnabledResolved === true,
     driverHireSearchRingKm: Math.max(0, asNum(data?.driverHireSearchRingKm, 5)),
     driverHireSearchMaxRadiusKm: Math.max(0, asNum(data?.driverHireSearchMaxRadiusKm, 50)),
     groceryEnabled: data?.groceryEnabled !== false,
@@ -695,6 +705,22 @@ export async function saveTownDriverHireSearchRadius(
     body: {
       driverHireSearchRingKm: Math.max(0, radii.ringKm),
       driverHireSearchMaxRadiusKm: Math.max(0, radii.maxRadiusKm),
+    },
+  });
+  return parseTownConfigVm(data);
+}
+
+export async function saveTownDriverHireSubscriptionMode(
+  token: string,
+  townId: string,
+  payload: { usePlatformDefault: boolean; enabled: boolean },
+): Promise<TownConfigVm> {
+  const data = await apiRequest<Record<string, unknown>>(`/api/v1/towns/${townId}/config/driver-hire`, {
+    method: 'PATCH',
+    token,
+    body: {
+      driverHireSubscriptionModeUsePlatformDefault: payload.usePlatformDefault,
+      driverHireSubscriptionModeEnabled: payload.enabled,
     },
   });
   return parseTownConfigVm(data);

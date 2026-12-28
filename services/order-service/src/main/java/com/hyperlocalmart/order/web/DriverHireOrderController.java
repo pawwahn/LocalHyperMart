@@ -4,6 +4,7 @@ import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.order.dto.driverhire.*;
 import com.hyperlocalmart.order.security.AuthUserPrincipal;
 import com.hyperlocalmart.order.security.DriverHireAccess;
+import com.hyperlocalmart.order.service.DriverHireDriverStatsService;
 import com.hyperlocalmart.order.service.DriverHireOrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -23,6 +24,7 @@ import java.util.UUID;
 public class DriverHireOrderController {
 
     private final DriverHireOrderService driverHireOrderService;
+    private final DriverHireDriverStatsService driverHireDriverStatsService;
 
     @GetMapping("/drivers")
     public ResponseEntity<ApiResponse<DriverHireAvailableDriversResponse>> drivers(
@@ -113,6 +115,15 @@ public class DriverHireOrderController {
         DriverHireAccess.requireBuyer(principal);
         return ResponseEntity.ok(ApiResponses.ok(
                 httpRequest, driverHireOrderService.refundBookingFee(principal.getUserId(), orderId)));
+    }
+
+    @GetMapping("/driver/stats")
+    public ResponseEntity<ApiResponse<DriverHireDriverStatsResponse>> driverStats(
+                    @AuthenticationPrincipal AuthUserPrincipal principal,
+                    HttpServletRequest httpRequest) {
+        DriverHireAccess.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, driverHireDriverStatsService.stats(principal.getUserId())));
     }
 
     @GetMapping("/driver/invites")

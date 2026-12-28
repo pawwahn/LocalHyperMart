@@ -7,6 +7,7 @@ import com.hyperlocalmart.town.dto.request.PatchTownDriverHireRequest;
 import com.hyperlocalmart.town.dto.request.UpdateTownConfigRequest;
 import com.hyperlocalmart.town.dto.response.TownOperationalConfigResponse;
 import com.hyperlocalmart.town.dto.response.TownShopSettingsResponse;
+import com.hyperlocalmart.town.entity.PlatformDriverHireSettings;
 import com.hyperlocalmart.town.entity.PlatformHomeServicesSettings;
 import com.hyperlocalmart.town.entity.TownConfig;
 import com.hyperlocalmart.town.repository.TownConfigRepository;
@@ -229,7 +230,9 @@ public class TownConfigService {
                 && request.getDriverHireRouteAvgSpeedKmh() == null
                 && request.getDriverHireRouteFeasibilityBufferHours() == null
                 && request.getDriverHireAcceptRechargePlansUsePlatformDefault() == null
-                && request.getDriverHireAcceptRechargePlans() == null) {
+                && request.getDriverHireAcceptRechargePlans() == null
+                && request.getDriverHireSubscriptionModeUsePlatformDefault() == null
+                && request.getDriverHireSubscriptionModeEnabled() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No driver hire pricing fields to update");
         }
         ensureDefaultOperationalConfig(townId);
@@ -300,6 +303,14 @@ public class TownConfigService {
             value.put(
                     "driverHireAcceptRechargePlans",
                     DriverHireAcceptRechargePlanSupport.toConfigMaps(normalized));
+        }
+        if (request.getDriverHireSubscriptionModeUsePlatformDefault() != null) {
+            value.put(
+                    "driverHireSubscriptionModeUsePlatformDefault",
+                    request.getDriverHireSubscriptionModeUsePlatformDefault());
+        }
+        if (request.getDriverHireSubscriptionModeEnabled() != null) {
+            value.put("driverHireSubscriptionModeEnabled", request.getDriverHireSubscriptionModeEnabled());
         }
         config.setConfigValue(new LinkedHashMap<>(value));
         config.setUpdatedAt(Instant.now());
@@ -730,6 +741,9 @@ public class TownConfigService {
                         DriverHireAcceptRechargePlanSupport.readUsePlatformDefault(value))
                 .driverHireAcceptRechargePlans(readDriverHireAcceptRechargePlans(value))
                 .driverHireEffectiveAcceptRechargePlans(resolveDriverHireAcceptRechargePlans(config))
+                .driverHireSubscriptionModeUsePlatformDefault(readSubscriptionModeUsePlatformDefault(value))
+                .driverHireSubscriptionModeEnabled(readNullableBoolean(value, "driverHireSubscriptionModeEnabled"))
+                .driverHireSubscriptionModeEnabledResolved(resolveDriverHireSubscriptionModeEnabled(config))
                 .driverHireSearchRingKm(searchRadiusForOperational(config).ringKm())
                 .driverHireSearchMaxRadiusKm(searchRadiusForOperational(config).maxRadiusKm())
                 .groceryEnabled(readGroceryEnabled(value))
@@ -810,6 +824,42 @@ public class TownConfigService {
             return List.of();
         }
         return DriverHireAcceptRechargePlanSupport.fromConfigValue(value.get("driverHireAcceptRechargePlans"));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean resolveDriverHireSubscriptionModeEnabled(UUID townId) {
+        TownConfig config = townConfigRepository
+                .findFirstByTownIdAndConfigKeyAndEffectiveToIsNullOrderByEffectiveFromDesc(townId, OPERATIONAL_KEY)
+                .orElse(null);
+        return resolveDriverHireSubscriptionModeEnabled(config);
+    }
+
+    private boolean resolveDriverHireSubscriptionModeEnabled(TownConfig config) {
+        Map<String, Object> value = config != null && config.getConfigValue() != null
+                ? config.getConfigValue()
+                : defaultConfigValue();
+        if (!readSubscriptionModeUsePlatformDefault(value)) {
+            Boolean town = readNullableBoolean(value, "driverHireSubscriptionModeEnabled");
+            if (town != null) {
+                return town;
+            }
+        }
+        PlatformDriverHireSettings platform = platformDriverHireSettingsService.get();
+        return platform != null && platform.isSubscriptionModeEnabled();
+    }
+
+    private static boolean readSubscriptionModeUsePlatformDefault(Map<String, Object> value) {
+        if (value == null) {
+            return true;
+        }
+        Object raw = value.get("driverHireSubscriptionModeUsePlatformDefault");
+        if (raw == null) {
+            return true;
+        }
+        if (raw instanceof Boolean b) {
+            return b;
+        }
+        return Boolean.parseBoolean(String.valueOf(raw));
     }
 
   /** Resolved driver search ring step and max radius (km) for hire-a-driver. */

@@ -54,11 +54,13 @@ public class PlatformDriverHireSettingsService {
             BigDecimal routeAvgSpeedKmh,
             BigDecimal routeFeasibilityBufferHours,
             List<DriverHireAcceptRechargePlan> acceptRechargePlans,
+            Boolean subscriptionModeEnabled,
             UUID actorId) {
         PlatformDriverHireSettings row = get();
         if (row == null) {
             row = new PlatformDriverHireSettings();
             row.setId(UUID.randomUUID());
+            row.setSubscriptionModeEnabled(false);
             row.setSecurityDepositAmount(new BigDecimal("1000"));
             row.setNoShowPenaltyAmount(new BigDecimal("500"));
             row.setNoShowGraceMinutes(90);
@@ -69,6 +71,9 @@ public class PlatformDriverHireSettingsService {
         row.setMonthlySubscriptionAmount(monthly);
         row.setYearlySubscriptionAmount(yearly);
         row.setPerRidePlatformFee(perRide);
+        if (subscriptionModeEnabled != null) {
+            row.setSubscriptionModeEnabled(subscriptionModeEnabled);
+        }
         row.setTripOtpSmsEnabled(tripOtpSmsEnabled);
         row.setSearchRingKm(normalizeRadius(searchRingKm, new BigDecimal("5")));
         row.setSearchMaxRadiusKm(normalizeRadius(searchMaxRadiusKm, new BigDecimal("50")));

@@ -2,6 +2,13 @@ import { useMemo } from 'react';
 import type { DriverHireAcceptRechargePlan } from '../api/hireDriversApi';
 import './AcceptRechargePlansEditor.css';
 
+function formatInrPerCredit(amountInr: number, acceptCredits: number): string {
+  if (!(amountInr > 0 && acceptCredits > 0)) return '';
+  const perCredit = amountInr / acceptCredits;
+  if (!Number.isFinite(perCredit)) return '';
+  return Number.isInteger(perCredit) ? String(perCredit) : perCredit.toFixed(2);
+}
+
 export function newAcceptRechargePlanRow(sortOrder: number): DriverHireAcceptRechargePlan {
   return {
     id: crypto.randomUUID(),
@@ -56,6 +63,7 @@ export function AcceptRechargePlansEditor({
               <th>Label</th>
               <th>Pay (₹)</th>
               <th>Credits</th>
+              <th>₹/credit</th>
               <th>Order</th>
               <th>Active</th>
               {!readOnly ? <th aria-label="Actions" /> : null}
@@ -64,7 +72,7 @@ export function AcceptRechargePlansEditor({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={readOnly ? 5 : 6} className="dh-accept-plans__empty">
+                <td colSpan={readOnly ? 6 : 7} className="dh-accept-plans__empty">
                   No plans yet — add a row for drivers to top up.
                 </td>
               </tr>
@@ -102,6 +110,15 @@ export function AcceptRechargePlansEditor({
                       onChange={(e) =>
                         patchRow(row.id, { acceptCredits: Math.max(0, Math.floor(Number(e.target.value) || 0)) })
                       }
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="dh-accept-plans__input dh-accept-plans__input--num dh-accept-plans__input--readonly"
+                      readOnly
+                      tabIndex={-1}
+                      value={formatInrPerCredit(row.amountInr, row.acceptCredits)}
+                      aria-label={`₹ per credit for ${row.label || 'plan'}`}
                     />
                   </td>
                   <td>

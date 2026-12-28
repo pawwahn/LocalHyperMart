@@ -38,6 +38,8 @@ import java.util.stream.Collectors;
 public class HireDriverService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    private static final Instant COMPLIMENTARY_SUBSCRIPTION_UNTIL =
+            Instant.parse("2099-12-31T18:29:59Z");
     /** Phone verified for hire-driver self-registration (OTP consumed; challenge used at register). */
     private static final long REGISTER_CHALLENGE_MINUTES = 45;
 
@@ -50,6 +52,7 @@ public class HireDriverService {
     private final TownPlatformClient townPlatformClient;
     private final PhoneOtpService phoneOtpService;
     private final HireDriverRegisterChallengeRepository registerChallengeRepository;
+    private final HireDriverAcceptWalletService acceptWalletService;
 
     @Transactional
     public void requestRegisterOtp(String phoneRaw) {
@@ -94,6 +97,7 @@ public class HireDriverService {
         userRepository.save(user);
 
         HireDriverProfile profile = newDriverProfile(request, user.getId());
+        applyComplimentarySubscriptionIfModeOff(profile);
         profileRepository.save(profile);
         return toResponse(profile, user.getPhone(), List.of());
     }
@@ -257,9 +261,12 @@ public class HireDriverService {
     public HireDriverProfileResponse setOnline(UUID userId, boolean online) {
         HireDriverProfile profile = requireApprovedProfile(userId);
         expireSubscriptionIfNeeded(profile);
-        if (!hasActiveSubscription(profile)) {
+        if (subscriptionModeEnabled(profile.getTownId()) && !hasActiveSubscription(profile)) {
             throw new BusinessException(
                     ErrorCode.FORBIDDEN, "Active subscription required to go online — renew if yours has ended");
+        }
+        if (!subscriptionModeEnabled(profile.getTownId())) {
+            applyComplimentarySubscriptionIfModeOff(profile);
         }
         profile.setOnlineStatus(online);
         profile.setUpdatedBy(userId);
@@ -387,6 +394,7 @@ public class HireDriverService {
             }
             profile.setApprovalStatus(HireDriverApprovalStatus.APPROVED);
             profile.setRejectionReason(null);
+            applyComplimentarySubscriptionIfModeOff(profile);
         } else {
             profile.setApprovalStatus(HireDriverApprovalStatus.REJECTED);
             profile.setRejectionReason(request.getRejectionReason());
@@ -401,7 +409,9 @@ public class HireDriverService {
     @Transactional
     public List<HireDriverPublicCard> bookableDrivers(UUID townId, LocalDate tripDate) {
         Instant now = Instant.now();
-        List<HireDriverProfile> online = profileRepository.findBookableOnline(townId, now);
+        List<HireDriverProfile> online = subscriptionModeEnabled(townId)
+                ? profileRepository.findBookableOnline(townId, now)
+                : profileRepository.findBookableOnlineWithoutSubscription(townId);
         if (online.isEmpty()) {
             return List.of();
         }
@@ -537,6 +547,8 @@ public class HireDriverService {
                 .perRideFeeAckPlan(profile.getPerRideFeeAckPlan())
                 .subscriptionMonthlyAmount(sub.getMonthlySubscriptionAmount())
                 .subscriptionYearlyAmount(sub.getYearlySubscriptionAmount())
+                .subscriptionModeEnabled(sub.isSubscriptionModeEnabled())
+                .acceptCreditsBalance(acceptWalletService.balance(profile.getUserId()))
                 .approvalStatus(profile.getApprovalStatus().name())
                 .rejectionReason(profile.getRejectionReason())
                 .updatedAt(profile.getUpdatedAt())
@@ -578,7 +590,10 @@ public class HireDriverService {
     }
 
     void expireSubscriptionIfNeeded(HireDriverProfile profile) {
-        if (profile == null || !"ACTIVE".equals(profile.getSubscriptionStatus())) {
+        if (profile == null || !subscriptionModeEnabled(profile.getTownId())) {
+            return;
+        }
+        if (!"ACTIVE".equals(profile.getSubscriptionStatus())) {
             return;
         }
         Instant until = profile.getSubscriptionValidUntil();
@@ -596,6 +611,18 @@ public class HireDriverService {
         }
         Instant until = profile.getSubscriptionValidUntil();
         return until != null && until.isAfter(Instant.now());
+    }
+
+    boolean subscriptionModeEnabled(UUID townId) {
+        return townPlatformClient.resolveDriverHireSubscriptionModeEnabled(townId);
+    }
+
+    private void applyComplimentarySubscriptionIfModeOff(HireDriverProfile profile) {
+        if (profile == null || subscriptionModeEnabled(profile.getTownId())) {
+            return;
+        }
+        profile.setSubscriptionStatus("ACTIVE");
+        profile.setSubscriptionValidUntil(COMPLIMENTARY_SUBSCRIPTION_UNTIL);
     }
 
     private static String maskAadhaar(String raw) {

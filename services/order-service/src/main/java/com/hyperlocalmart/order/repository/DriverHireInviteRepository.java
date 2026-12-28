@@ -45,4 +45,8 @@ public interface DriverHireInviteRepository extends JpaRepository<DriverHireInvi
     int markOthersMissed(@Param("orderId") UUID orderId, @Param("winnerId") UUID winnerId);
 
     boolean existsByOrderIdAndInviteStatus(UUID orderId, DriverHireInviteStatus status);
+
+    long countByDriverUserId(UUID driverUserId);
+
+    long countByDriverUserIdAndInviteStatus(UUID driverUserId, DriverHireInviteStatus inviteStatus);
 }

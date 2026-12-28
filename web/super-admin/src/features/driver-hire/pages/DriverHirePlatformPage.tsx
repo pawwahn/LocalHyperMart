@@ -4,6 +4,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import {
   getPlatformDriverHireSettings,
+  parseDriverHireAcceptRechargePlans,
   savePlatformDriverHireSettings,
   type DriverHireAcceptRechargePlan,
 } from '../api/hireDriversApi';
@@ -15,16 +16,9 @@ const DEFAULT_ACCEPT_PLANS: DriverHireAcceptRechargePlan[] = [
   { id: '00000000-0000-4000-8000-000000000002', label: 'Regular', amountInr: 500, acceptCredits: 12, sortOrder: 2, active: true },
 ];
 
-function plansFromApi(raw: DriverHireAcceptRechargePlan[] | undefined): DriverHireAcceptRechargePlan[] {
-  if (!raw?.length) return [...DEFAULT_ACCEPT_PLANS];
-  return raw.map((p) => ({
-    id: p.id,
-    label: p.label,
-    amountInr: Number(p.amountInr) || 0,
-    acceptCredits: Number(p.acceptCredits) || 0,
-    sortOrder: Number(p.sortOrder) || 0,
-    active: p.active !== false,
-  }));
+function plansFromApi(raw: unknown): DriverHireAcceptRechargePlan[] {
+  const parsed = parseDriverHireAcceptRechargePlans(raw);
+  return parsed.length > 0 ? parsed : [...DEFAULT_ACCEPT_PLANS];
 }
 
 type PanelProps = { embedded?: boolean };
@@ -45,6 +39,7 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
   const [routeAvgSpeedKmh, setRouteAvgSpeedKmh] = useState('65');
   const [routeFeasibilityBufferHours, setRouteFeasibilityBufferHours] = useState('3');
   const [acceptPlans, setAcceptPlans] = useState<DriverHireAcceptRechargePlan[]>(DEFAULT_ACCEPT_PLANS);
+  const [subscriptionModeEnabled, setSubscriptionModeEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,6 +64,7 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
         setRouteAvgSpeedKmh(String(s.routeAvgSpeedKmh ?? 65));
         setRouteFeasibilityBufferHours(String(s.routeFeasibilityBufferHours ?? 3));
         setAcceptPlans(plansFromApi(s.acceptRechargePlans));
+        setSubscriptionModeEnabled(s.subscriptionModeEnabled === true);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'))
       .finally(() => setLoading(false));
@@ -76,11 +72,22 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
 
   async function save() {
     if (!token) return;
+    const normalizedPlans = normalizePlansForApi(acceptPlans);
+    const incompletePlans = acceptPlans.length - normalizedPlans.length;
+    if (incompletePlans > 0) {
+      setError(
+        incompletePlans === 1
+          ? 'Fill in Pay (₹) and Credits on the new plan row, or remove it, before saving.'
+          : `${incompletePlans} plan rows are missing Pay (₹) or Credits — complete or remove them before saving.`,
+      );
+      setNotice(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await savePlatformDriverHireSettings(token, {
+      const saved = await savePlatformDriverHireSettings(token, {
         monthlySubscriptionAmount: Number(monthly),
         yearlySubscriptionAmount: Number(yearly),
         perRidePlatformFee: Number(perRide),
@@ -93,8 +100,14 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
         dutyReminderMinutesBefore: Number(dutyReminderMinutes),
         routeAvgSpeedKmh: Number(routeAvgSpeedKmh),
         routeFeasibilityBufferHours: Number(routeFeasibilityBufferHours),
-        acceptRechargePlans: normalizePlansForApi(acceptPlans),
+        acceptRechargePlans: normalizedPlans,
+        subscriptionModeEnabled,
       });
+      setSubscriptionModeEnabled(saved.subscriptionModeEnabled === true);
+      const savedPlans = parseDriverHireAcceptRechargePlans(saved.acceptRechargePlans);
+      if (savedPlans.length > 0) {
+        setAcceptPlans(savedPlans);
+      }
       setNotice('Saved — driver hire platform settings updated.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
@@ -140,12 +153,64 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
               />
             </SettingsGroup>
 
-            <SettingsGroup title="Revenue" hint="Legacy subscription & per-ride fee; optional if you use accept packs only">
-              <fieldset className="dh-platform__fields dh-platform__fields--triple">
-                <MoneyField label="Monthly subscription" value={monthly} onChange={setMonthly} />
-                <MoneyField label="Yearly subscription" value={yearly} onChange={setYearly} />
-                <MoneyField label="Per completed ride" value={perRide} onChange={setPerRide} />
+            <SettingsGroup
+              title="Subscription & revenue"
+              hint={
+                subscriptionModeEnabled
+                  ? 'Monthly / yearly paywall on — prices below apply'
+                  : 'Off = accept top-up packs only (no subscription paywall)'
+              }
+            >
+              <div className="dh-platform__sms">
+                <div className="dh-platform__smsHead">
+                  <span className="dh-platform__smsTitle">Require monthly / yearly subscription</span>
+                  <button
+                    type="button"
+                    className="dh-platform__switch"
+                    data-on={subscriptionModeEnabled ? 'true' : 'false'}
+                    aria-pressed={subscriptionModeEnabled}
+                    aria-label={subscriptionModeEnabled ? 'Subscription mode on' : 'Subscription mode off'}
+                    onClick={() => setSubscriptionModeEnabled((v) => !v)}
+                  >
+                    <span className="dh-platform__switchKnob" />
+                  </button>
+                </div>
+                <p className="dh-platform__smsHint">
+                  {subscriptionModeEnabled
+                    ? 'Drivers pay subscription (and deposit) before going online. Set monthly / yearly / per-ride fees below.'
+                    : 'No subscription at register or online. After KYC approval, drivers top up accept credits from the pack table above before they can accept hires.'}
+                </p>
+              </div>
+              <fieldset
+                className="dh-platform__fields dh-platform__fields--triple"
+                disabled={!subscriptionModeEnabled}
+                style={{ opacity: subscriptionModeEnabled ? 1 : 0.55 }}
+              >
+                <MoneyField
+                  label="Monthly subscription"
+                  value={monthly}
+                  onChange={setMonthly}
+                  disabled={!subscriptionModeEnabled}
+                />
+                <MoneyField
+                  label="Yearly subscription"
+                  value={yearly}
+                  onChange={setYearly}
+                  disabled={!subscriptionModeEnabled}
+                />
+                <MoneyField
+                  label="Per completed ride"
+                  value={perRide}
+                  onChange={setPerRide}
+                  disabled={!subscriptionModeEnabled}
+                />
               </fieldset>
+              {!subscriptionModeEnabled ? (
+                <p className="dh-platform__note">
+                  Subscription prices are saved but ignored while the toggle is off. Per-ride billing is also off when
+                  you use accept credits.
+                </p>
+              ) : null}
             </SettingsGroup>
 
             <SettingsGroup title="Security & no-show" hint="Deposit + trip-start discipline">
@@ -168,9 +233,11 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
                 />
               </fieldset>
               <p className="dh-platform__note">
-                Security is collected with subscription (topped up if low). Drivers must hold deposit ≥ penalty before
-                accept. Penalty applies when the driver does not start in time. Push covers duty reminder, trip start,
-                final warning, and penalty.
+                {subscriptionModeEnabled
+                  ? 'Security is collected with subscription (topped up if low). Drivers must hold deposit ≥ penalty before accept.'
+                  : 'With subscription off, set deposit to ₹0 unless you still want no-show penalties from a paid top-up balance later.'}{' '}
+                Penalty applies when the driver does not start in time. Push covers duty reminder, trip start, final
+                warning, and penalty.
               </p>
             </SettingsGroup>
 
@@ -205,7 +272,7 @@ export function DriverHirePlatformFeesPanel({ embedded }: PanelProps) {
               <span className="dh-platform__tipsTitle">Quick guide</span>
               <ul>
                 <li>Accept top-up defaults apply in every town unless Town setup overrides the pack table.</li>
-                <li>Town at ₹0 subscription inherits monthly/yearly defaults here.</li>
+                <li>Subscription off → drivers use top-up packs only; turn the toggle on to re-enable monthly/yearly.</li>
                 <li>Search radius can be overridden per town on Town setup.</li>
               </ul>
             </div>
@@ -264,7 +331,17 @@ function SettingsGroup({
   );
 }
 
-function MoneyField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function MoneyField({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
   return (
     <label className="dh-platform__field">
       <span className="dh-platform__label">{label}</span>
@@ -275,6 +352,7 @@ function MoneyField({ label, value, onChange }: { label: string; value: string; 
           value={value}
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
+          disabled={disabled}
         />
       </span>
     </label>

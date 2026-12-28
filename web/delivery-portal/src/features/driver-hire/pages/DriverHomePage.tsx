@@ -8,7 +8,9 @@ import {
   fetchDriverMe,
   fetchSecurityDepositLedger,
   fetchTownDriverHireSubscription,
+  fetchDriverHireActivityStats,
   fetchInvites,
+  type DriverHireActivityStats,
   fetchTrips,
   rejectInvite,
   setOnline,
@@ -24,7 +26,9 @@ import {
 } from '../api/driverHireDriverApi';
 import { openRazorpayCheckout } from '@/shared/lib/razorpayCheckout';
 import { useHireDriverInviteAlert } from '../context/HireDriverInviteAlertContext';
+import { DriverHireActivityMetrics } from '../components/DriverHireActivityMetrics';
 import { DriverKycFilePick } from '../components/DriverKycFilePick';
+import { emptyDriverHireActivityStats } from '../lib/driverHireActivityStats';
 import { DriverPerRideFeeAlert } from '../components/DriverPerRideFeeAlert';
 import { DriverNoShowAcceptAlert } from '../components/DriverNoShowAcceptAlert';
 import { DriverScheduleRiskAlert } from '../components/DriverScheduleRiskAlert';
@@ -59,6 +63,7 @@ export function DriverHomePage() {
   const token = session?.accessToken ?? '';
   const [me, setMe] = useState<DriverProfile | null>(null);
   const [invites, setInvites] = useState<DriverHireTrip[]>([]);
+  const [activityStats, setActivityStats] = useState<DriverHireActivityStats | null>(null);
   const [trips, setTrips] = useState<DriverHireTrip[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -87,10 +92,11 @@ export function DriverHomePage() {
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [profile, inv, tr] = await Promise.all([
+      const [profile, inv, tr, stats] = await Promise.all([
         fetchDriverMe(token),
         fetchInvites(token),
         fetchTrips(token),
+        fetchDriverHireActivityStats(token).catch(() => emptyDriverHireActivityStats()),
       ]);
       let monthly = profile.subscriptionMonthlyAmount ?? 0;
       let yearly = profile.subscriptionYearlyAmount ?? 0;
@@ -109,6 +115,7 @@ export function DriverHomePage() {
       setMe({ ...profile, subscriptionMonthlyAmount: monthly, subscriptionYearlyAmount: yearly });
       setInvites(inv);
       setTrips(tr);
+      setActivityStats(stats);
       if (profile.subscriptionStatus === 'ACTIVE' || (profile.securityDepositBalance ?? 0) > 0) {
         setDepositLedgerLoading(true);
         try {
@@ -135,10 +142,11 @@ export function DriverHomePage() {
   const kycComplete = Boolean(me?.aadhaarMediaId && me?.drivingLicenseMediaId);
   const approved = me?.approvalStatus === 'APPROVED';
   const sub = resolveDriverSubscription(me);
-  const subscriptionActive = sub.inEffect;
+  const subscriptionModeOn = me?.subscriptionModeEnabled === true;
+  const subscriptionActive = subscriptionModeOn ? sub.inEffect : true;
   const canPay = kycComplete && approved;
   const canGoOnline = kycComplete && approved && subscriptionActive;
-  const showPlanPicker = canPay && (sub.needsPayment || sub.renewalDue);
+  const showPlanPicker = subscriptionModeOn && canPay && (sub.needsPayment || sub.renewalDue);
 
   async function toggleOnline() {
     if (!token || !me || !canGoOnline) return;
@@ -305,6 +313,21 @@ export function DriverHomePage() {
       <div style={styles.page}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
+
+      {me && approved && activityStats !== null ? (
+        <DriverHireActivityMetrics
+          stats={activityStats}
+          acceptCreditsBalance={me.acceptCreditsBalance}
+          securityDepositBalance={me.securityDepositBalance}
+          subscriptionModeEnabled={me.subscriptionModeEnabled}
+          displayRating={me.displayRating}
+          lowCreditsFootnote={
+            !subscriptionModeOn && (me.acceptCreditsBalance ?? 0) <= 1
+              ? 'Top up accept credits to accept more hires (in-app top-up coming soon — hub can help meanwhile).'
+              : undefined
+          }
+        />
+      ) : null}
 
       {me ? (
         <section style={styles.card} aria-label="Getting ready">

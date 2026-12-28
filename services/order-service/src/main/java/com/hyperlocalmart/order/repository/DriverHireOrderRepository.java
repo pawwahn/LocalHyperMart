@@ -26,6 +26,11 @@ public interface DriverHireOrderRepository extends JpaRepository<DriverHireOrder
     List<DriverHireOrder> findByAssignedDriverUserIdAndStatusOrderByCompletedAtDesc(
             UUID driverUserId, DriverHireOrderStatus status);
 
+    long countByAssignedDriverUserIdAndStatus(UUID assignedDriverUserId, DriverHireOrderStatus status);
+
+    long countByAssignedDriverUserIdAndStatusIn(
+            UUID assignedDriverUserId, List<DriverHireOrderStatus> statuses);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update DriverHireOrder o

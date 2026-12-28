@@ -19,7 +19,15 @@ export function normalizeDriverProfile(profile: DriverProfile): DriverProfile {
     rateNightPerHour: readRate(bag, 'rateNightPerHour', 'rate_night_per_hour'),
     serviceCharge: readRate(bag, 'serviceCharge', 'service_charge'),
     haltingAvailable: bag.haltingAvailable === true || bag.halting_available === true,
+    subscriptionModeEnabled:
+      bag.subscriptionModeEnabled === true || bag.subscription_mode_enabled === true,
+    acceptCreditsBalance: readInt(bag.acceptCreditsBalance ?? bag.accept_credits_balance),
   };
+}
+
+function readInt(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : Number(raw ?? 0);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 }
 
 export function rateInputValue(amount: number | undefined): string {

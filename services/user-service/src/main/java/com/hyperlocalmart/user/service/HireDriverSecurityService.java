@@ -72,6 +72,37 @@ public class HireDriverSecurityService {
     public HireDriverAcceptDutyEligibilityResponse resolveAcceptDutyEligibility(UUID userId, UUID townId) {
         HireDriverProfile profile = profileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        if (!townPlatformClient.resolveDriverHireSubscriptionModeEnabled(townId)) {
+            BigDecimal penalty = townPlatformClient.resolveDriverHireDutyPolicy(townId).getNoShowPenaltyAmount();
+            if (penalty == null) {
+                penalty = BigDecimal.ZERO;
+            }
+            BigDecimal balance = profile.getSecurityDepositBalance() == null
+                    ? BigDecimal.ZERO
+                    : profile.getSecurityDepositBalance();
+            if (penalty.compareTo(BigDecimal.ZERO) > 0 && balance.compareTo(penalty) < 0) {
+                return HireDriverAcceptDutyEligibilityResponse.builder()
+                        .eligible(false)
+                        .message("Security deposit balance (₹"
+                                + balance.toPlainString()
+                                + ") must cover the no-show penalty (₹"
+                                + penalty.toPlainString()
+                                + ")")
+                        .securityDepositBalance(balance)
+                        .securityDepositRequired(BigDecimal.ZERO)
+                        .topUpDue(BigDecimal.ZERO)
+                        .noShowPenaltyAmount(penalty)
+                        .build();
+            }
+            return HireDriverAcceptDutyEligibilityResponse.builder()
+                    .eligible(true)
+                    .message("OK")
+                    .securityDepositBalance(balance)
+                    .securityDepositRequired(BigDecimal.ZERO)
+                    .topUpDue(BigDecimal.ZERO)
+                    .noShowPenaltyAmount(penalty)
+                    .build();
+        }
         TownPlatformClient.DriverHireDutyPolicy policy = townPlatformClient.resolveDriverHireDutyPolicy(townId);
         BigDecimal required = policy.getSecurityDepositAmount() == null
                 ? BigDecimal.ZERO

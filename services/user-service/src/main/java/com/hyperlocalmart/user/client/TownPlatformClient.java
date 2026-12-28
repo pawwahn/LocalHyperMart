@@ -90,6 +90,7 @@ public class TownPlatformClient {
         BigDecimal monthlySubscriptionAmount;
         BigDecimal yearlySubscriptionAmount;
         BigDecimal perRidePlatformFee;
+        boolean subscriptionModeEnabled;
     }
 
     public HomeServicesPlatformConfig getHomeServicesPlatform() {
@@ -142,6 +143,7 @@ public class TownPlatformClient {
                         .monthlySubscriptionAmount(BigDecimal.ZERO)
                         .yearlySubscriptionAmount(BigDecimal.ZERO)
                         .perRidePlatformFee(BigDecimal.ZERO)
+                        .subscriptionModeEnabled(false)
                         .build();
             }
             Map<String, Object> data = response.getData();
@@ -149,14 +151,35 @@ public class TownPlatformClient {
                     .monthlySubscriptionAmount(money(data.get("monthlySubscriptionAmount")))
                     .yearlySubscriptionAmount(money(data.get("yearlySubscriptionAmount")))
                     .perRidePlatformFee(money(data.get("perRidePlatformFee")))
+                    .subscriptionModeEnabled(bool(data.get("subscriptionModeEnabled")))
                     .build();
         } catch (Exception ex) {
             return DriverHirePlatformConfig.builder()
                     .monthlySubscriptionAmount(BigDecimal.ZERO)
                     .yearlySubscriptionAmount(BigDecimal.ZERO)
                     .perRidePlatformFee(BigDecimal.ZERO)
+                    .subscriptionModeEnabled(false)
                     .build();
         }
+    }
+
+    public boolean resolveDriverHireSubscriptionModeEnabled(UUID townId) {
+        if (townId == null) {
+            return getDriverHirePlatform().isSubscriptionModeEnabled();
+        }
+        try {
+            RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/towns/{townId}/driver-hire-subscription", townId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response != null && response.getData() != null) {
+                return bool(response.getData().get("subscriptionModeEnabled"));
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return getDriverHirePlatform().isSubscriptionModeEnabled();
     }
 
     /** Town-configured driver subscription, with platform defaults when town leaves amount at zero. */
@@ -190,10 +213,15 @@ public class TownPlatformClient {
                     ? platform.getYearlySubscriptionAmount()
                     : BigDecimal.ZERO;
         }
+        boolean subscriptionMode = platform.isSubscriptionModeEnabled();
+        if (townId != null) {
+            subscriptionMode = resolveDriverHireSubscriptionModeEnabled(townId);
+        }
         return DriverHirePlatformConfig.builder()
                 .monthlySubscriptionAmount(monthly)
                 .yearlySubscriptionAmount(yearly)
                 .perRidePlatformFee(platform.getPerRidePlatformFee())
+                .subscriptionModeEnabled(subscriptionMode)
                 .build();
     }
 

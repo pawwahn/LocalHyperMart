@@ -33,4 +33,12 @@ public interface HireDriverProfileRepository extends JpaRepository<HireDriverPro
               and p.subscriptionValidUntil > :now
             """)
     List<HireDriverProfile> findBookableOnline(@Param("townId") UUID townId, @Param("now") Instant now);
+
+    @Query("""
+            select p from HireDriverProfile p
+            where p.townId = :townId
+              and p.approvalStatus = com.hyperlocalmart.user.entity.HireDriverApprovalStatus.APPROVED
+              and p.onlineStatus = true
+            """)
+    List<HireDriverProfile> findBookableOnlineWithoutSubscription(@Param("townId") UUID townId);
 }

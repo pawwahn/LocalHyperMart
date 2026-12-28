@@ -1,6 +1,9 @@
 import { apiRequest } from '@/shared/api/http';
 import { resolveApiBaseUrl } from '@hlm-native';
+import { parseDriverHireActivityStats, type DriverHireActivityStats } from '../lib/driverHireActivityStats';
 import { normalizeDriverProfile } from '../lib/driverProfileRates';
+
+export type { DriverHireActivityStats };
 
 const API_BASE = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
@@ -16,6 +19,9 @@ export type DriverProfile = {
   subscriptionValidUntil?: string | null;
   subscriptionMonthlyAmount?: number;
   subscriptionYearlyAmount?: number;
+  /** When false, no monthly/yearly paywall — accept top-up packs instead. */
+  subscriptionModeEnabled?: boolean;
+  acceptCreditsBalance?: number;
   onlineStatus: boolean;
   ratePerDay: number;
   ratePerHour: number;
@@ -233,6 +239,13 @@ export async function unblockDriverDate(token: string, date: string) {
 export async function setOnline(token: string, online: boolean) {
   const q = new URLSearchParams({ online: String(online) });
   return apiRequest<DriverProfile>(`/api/v1/hire-drivers/me/online?${q}`, { method: 'PUT', token });
+}
+
+export async function fetchDriverHireActivityStats(token: string): Promise<DriverHireActivityStats> {
+  const data = await apiRequest<Record<string, unknown>>('/api/v1/orders/driver-hire/driver/stats', {
+    token,
+  });
+  return parseDriverHireActivityStats(data);
 }
 
 export async function fetchInvites(token: string) {

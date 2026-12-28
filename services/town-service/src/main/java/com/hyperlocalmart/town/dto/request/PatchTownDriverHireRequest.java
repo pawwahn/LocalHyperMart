@@ -49,4 +49,10 @@ public class PatchTownDriverHireRequest {
 
     /** Town-only catalog when usePlatformDefault is false. */
     private List<DriverHireAcceptRechargePlan> driverHireAcceptRechargePlans;
+
+    /** When false, town uses platform flag for subscription mode. */
+    private Boolean driverHireSubscriptionModeUsePlatformDefault;
+
+    /** Town override when usePlatformDefault is false. */
+    private Boolean driverHireSubscriptionModeEnabled;
 }

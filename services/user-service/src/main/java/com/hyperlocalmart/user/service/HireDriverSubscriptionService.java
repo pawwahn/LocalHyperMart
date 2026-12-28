@@ -51,6 +51,11 @@ public class HireDriverSubscriptionService {
             UUID userId, HireDriverSubscriptionPurchaseRequest request) {
         HireDriverProfile profile = profileRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));
+        if (!townPlatformClient.resolveDriverHireSubscriptionModeEnabled(profile.getTownId())) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Subscription billing is off in your town — use accept top-up packs instead");
+        }
         hireDriverService.expireSubscriptionIfNeeded(profile);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));

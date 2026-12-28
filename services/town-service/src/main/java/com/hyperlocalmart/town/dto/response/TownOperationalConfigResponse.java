@@ -116,6 +116,15 @@ public class TownOperationalConfigResponse {
     /** Active plans drivers see in this town (resolved from platform or town override). */
     private List<DriverHireAcceptRechargePlan> driverHireEffectiveAcceptRechargePlans;
 
+    @Builder.Default
+    private boolean driverHireSubscriptionModeUsePlatformDefault = true;
+
+    private Boolean driverHireSubscriptionModeEnabled;
+
+    /** Resolved: drivers must pay subscription to go online when true. */
+    @Builder.Default
+    private boolean driverHireSubscriptionModeEnabledResolved = false;
+
     /** Resolved hire driver search ring step (km). */
     @Builder.Default
     private BigDecimal driverHireSearchRingKm = new BigDecimal("5");

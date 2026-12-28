@@ -9,19 +9,23 @@ import {
   listTowns,
   parseDriverHireAmount,
   saveTownDriverHireAcceptRechargePlans,
+  saveTownDriverHireSubscriptionMode,
   saveTownDriverHireBookingFee,
   saveTownDriverHireSubscriptionAmounts,
   setTownDriverHireEnabled,
   type TownVm,
 } from '@/features/towns/api/townsApi';
 import {
+  fetchAdminDriverHireActivityStats,
   listDriverTownRequests,
   listHireDrivers,
   moderateHireDriver,
   type DriverHireAcceptRechargePlan,
+  type DriverHireActivityStats,
   type HireDriverProfile,
   type HireDriverTownRequest,
 } from '../api/hireDriversApi';
+import { DriverHireActivityMetrics } from '../components/DriverHireActivityMetrics';
 import {
   AcceptRechargePlansEditor,
   newAcceptRechargePlanRow,
@@ -80,6 +84,10 @@ export function HireDriversAdminPage() {
   const [townAcceptPlans, setTownAcceptPlans] = useState<DriverHireAcceptRechargePlan[]>([]);
   const [effectiveAcceptPlans, setEffectiveAcceptPlans] = useState<DriverHireAcceptRechargePlan[]>([]);
   const [acceptPlansBusy, setAcceptPlansBusy] = useState(false);
+  const [subModeUsePlatform, setSubModeUsePlatform] = useState(true);
+  const [subModeTownEnabled, setSubModeTownEnabled] = useState(false);
+  const [subModeResolved, setSubModeResolved] = useState(false);
+  const [subModeBusy, setSubModeBusy] = useState(false);
 
   const [drivers, setDrivers] = useState<HireDriverProfile[]>([]);
   const [driverId, setDriverId] = useState('');
@@ -132,6 +140,9 @@ export function HireDriversAdminPage() {
             : [newAcceptRechargePlanRow(1)],
         );
         setEffectiveAcceptPlans(config.driverHireEffectiveAcceptRechargePlans ?? []);
+        setSubModeUsePlatform(config.driverHireSubscriptionModeUsePlatformDefault !== false);
+        setSubModeTownEnabled(config.driverHireSubscriptionModeEnabled === true);
+        setSubModeResolved(config.driverHireSubscriptionModeEnabledResolved === true);
       })
       .catch((err) => {
         if (cancelled || townIdRef.current !== loadForTown) return;
@@ -242,6 +253,26 @@ export function HireDriversAdminPage() {
       setError(driverHireSaveError(err, 'Could not save booking fee'));
     } finally {
       setFeeBusy(false);
+    }
+  }
+
+  async function saveSubscriptionMode() {
+    if (!token || !townId) return;
+    setSubModeBusy(true);
+    setError(null);
+    try {
+      const saved = await saveTownDriverHireSubscriptionMode(token, townId, {
+        usePlatformDefault: subModeUsePlatform,
+        enabled: subModeTownEnabled,
+      });
+      setSubModeUsePlatform(saved.driverHireSubscriptionModeUsePlatformDefault !== false);
+      setSubModeTownEnabled(saved.driverHireSubscriptionModeEnabled === true);
+      setSubModeResolved(saved.driverHireSubscriptionModeEnabledResolved === true);
+      setToast('Subscription mode saved for this town');
+    } catch (err) {
+      setError(driverHireSaveError(err, 'Could not save subscription mode'));
+    } finally {
+      setSubModeBusy(false);
     }
   }
 
@@ -525,6 +556,56 @@ export function HireDriversAdminPage() {
                 />
               </div>
             )}
+          </section>
+
+          <section style={styles.card}>
+            <div style={styles.cardHead}>
+              <span style={styles.stepNum}>3</span>
+              <div>
+                <h3 style={styles.cardTitle}>Subscription mode</h3>
+                <p style={styles.cardSub}>
+                  Off = drivers use accept packs only. On = monthly/yearly paywall returns (legacy).
+                </p>
+              </div>
+            </div>
+            <div style={styles.row}>
+              <div style={styles.switchBlock}>
+                <span style={styles.switchLabel}>Use platform default</span>
+                <button
+                  type="button"
+                  disabled={subModeBusy}
+                  style={subModeUsePlatform ? styles.switchOn : styles.switchOff}
+                  aria-pressed={subModeUsePlatform}
+                  onClick={() => setSubModeUsePlatform((v) => !v)}
+                >
+                  <span style={styles.knob} data-on={subModeUsePlatform ? '1' : '0'} />
+                  {subModeUsePlatform ? 'On' : 'Off'}
+                </button>
+              </div>
+              {!subModeUsePlatform ? (
+                <div style={styles.switchBlock}>
+                  <span style={styles.switchLabel}>Require subscription in {townName}</span>
+                  <button
+                    type="button"
+                    disabled={subModeBusy}
+                    style={subModeTownEnabled ? styles.switchOn : styles.switchOff}
+                    aria-pressed={subModeTownEnabled}
+                    onClick={() => setSubModeTownEnabled((v) => !v)}
+                  >
+                    <span style={styles.knob} data-on={subModeTownEnabled ? '1' : '0'} />
+                    {subModeTownEnabled ? 'On' : 'Off'}
+                  </button>
+                </div>
+              ) : (
+                <p style={{ ...styles.muted, margin: 0, flex: 1 }}>
+                  Drivers see subscription mode: <strong>{subModeResolved ? 'On' : 'Off'}</strong> (from Platform
+                  fees).
+                </p>
+              )}
+              <Button size="sm" disabled={subModeBusy} onClick={() => void saveSubscriptionMode()}>
+                {subModeBusy ? 'Saving…' : 'Save subscription mode'}
+              </Button>
+            </div>
           </section>
         </>
       ) : null}
@@ -878,6 +959,30 @@ function DriverCard({
 }) {
   const scansReady = Boolean(row.aadhaarMediaId && row.drivingLicenseMediaId);
   const statusTone = approvalTone(row.approvalStatus);
+  const [activityStats, setActivityStats] = useState<DriverHireActivityStats | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+
+  useEffect(() => {
+    if (!token || row.approvalStatus !== 'APPROVED' || !row.userId) {
+      setActivityStats(null);
+      return;
+    }
+    let cancelled = false;
+    setActivityLoading(true);
+    void fetchAdminDriverHireActivityStats(token, row.userId)
+      .then((stats) => {
+        if (!cancelled) setActivityStats(stats);
+      })
+      .catch(() => {
+        if (!cancelled) setActivityStats(null);
+      })
+      .finally(() => {
+        if (!cancelled) setActivityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, row.userId, row.approvalStatus, row.updatedAt]);
 
   return (
     <Card padding="sm" style={detail ? styles.driverCardDetail : styles.driverCard}>
@@ -946,6 +1051,23 @@ function DriverCard({
           </dd>
         </div>
       </dl>
+
+      {row.approvalStatus === 'APPROVED' ? (
+        activityLoading ? (
+          <p style={styles.mutedInline}>Loading hire activity…</p>
+        ) : activityStats ? (
+          <DriverHireActivityMetrics
+            audience="admin"
+            stats={activityStats}
+            acceptCreditsBalance={row.acceptCreditsBalance}
+            securityDepositBalance={row.securityDepositBalance}
+            subscriptionModeEnabled={row.subscriptionModeEnabled}
+            displayRating={row.displayRating}
+          />
+        ) : (
+          <p style={styles.mutedInline}>Hire activity metrics unavailable (refresh or check order service).</p>
+        )
+      ) : null}
 
       <div style={styles.docRow}>
         <DocChip

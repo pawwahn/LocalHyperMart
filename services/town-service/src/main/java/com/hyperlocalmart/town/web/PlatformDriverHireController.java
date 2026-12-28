@@ -50,6 +50,7 @@ public class PlatformDriverHireController {
                         request.getRouteAvgSpeedKmh(),
                         request.getRouteFeasibilityBufferHours(),
                         request.getAcceptRechargePlans(),
+                        request.getSubscriptionModeEnabled(),
                         actorId)));
     }
 
@@ -70,5 +71,7 @@ public class PlatformDriverHireController {
         private BigDecimal routeAvgSpeedKmh;
         private BigDecimal routeFeasibilityBufferHours;
         private List<DriverHireAcceptRechargePlan> acceptRechargePlans;
+        /** When true, monthly/yearly subscription is required to go online. */
+        private Boolean subscriptionModeEnabled;
     }
 }
