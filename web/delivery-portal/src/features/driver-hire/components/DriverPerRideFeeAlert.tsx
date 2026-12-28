@@ -4,6 +4,7 @@ import { Button } from '@/shared/ui';
 type Props = {
   open: boolean;
   perTripFee: number;
+  packMode?: boolean;
   planLabel: string;
   securityDepositRequired: number;
   securityDepositTopUp: number;
@@ -15,6 +16,7 @@ type Props = {
 export function DriverPerRideFeeAlert({
   open,
   perTripFee,
+  packMode,
   planLabel,
   securityDepositRequired,
   securityDepositTopUp,
@@ -38,23 +40,34 @@ export function DriverPerRideFeeAlert({
   return (
     <div style={styles.overlay} role="presentation">
       <div role="alertdialog" aria-modal="true" aria-labelledby="per-ride-title" style={styles.dialog}>
-        <p style={styles.eyebrow}>Before you pay — {planLabel} plan</p>
-        <h2 id="per-ride-title" style={styles.title}>
-          Per-ride charge in your town
-        </h2>
-        <p style={styles.lead}>
-          After a customer gives you the <strong>OTP</strong> and the trip starts, KoyaKart bills you this amount for
-          that ride (separate from your subscription).
+        <p style={styles.eyebrow}>
+          Before you pay — {planLabel} {packMode ? 'top-up' : 'plan'}
         </p>
-        <div style={styles.feeBox}>
-          <span style={styles.feeLabel}>Per ride (town)</span>
-          <span style={styles.feeAmount}>{feeText}</span>
-        </div>
-        {perTripFee <= 0 ? (
-          <p style={styles.note}>Your town admin may set this fee — ask them if you are unsure.</p>
+        <h2 id="per-ride-title" style={styles.title}>
+          {packMode && perTripFee <= 0 ? 'Top-up & security hold' : 'Per-ride charge in your town'}
+        </h2>
+        {packMode && perTripFee <= 0 ? (
+          <p style={styles.lead}>
+            Your town uses <strong>accept top-up packs</strong> only — no monthly subscription and no per-ride platform
+            fee. This payment covers your pack plus any security deposit top-up due.
+          </p>
         ) : (
-          <p style={styles.note}>This amount is set by your town admin.</p>
+          <p style={styles.lead}>
+            After a customer gives you the <strong>OTP</strong> and the trip starts, KoyaKart bills you this amount for
+            that ride (separate from your subscription).
+          </p>
         )}
+        {perTripFee > 0 ? (
+          <>
+            <div style={styles.feeBox}>
+              <span style={styles.feeLabel}>Per ride (town)</span>
+              <span style={styles.feeAmount}>{feeText}</span>
+            </div>
+            <p style={styles.note}>This amount is set by your town admin.</p>
+          </>
+        ) : !packMode ? (
+          <p style={styles.note}>Your town admin may set this fee — ask them if you are unsure.</p>
+        ) : null}
         {securityDepositRequired > 0 ? (
           <div style={styles.feeBox}>
             <span style={styles.feeLabel}>Refundable security</span>

@@ -1023,9 +1023,12 @@ public class TownConfigService {
         return n;
     }
 
-    /** Town per-trip driver fee, or platform default when town override is zero. */
+    /** Town per-trip driver fee when subscription billing is on; zero in accept top-up (pack) mode. */
     @Transactional(readOnly = true)
     public BigDecimal resolveDriverHirePerTripFee(UUID townId) {
+        if (!resolveDriverHireSubscriptionModeEnabled(townId)) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
         TownOperationalConfigResponse cfg = getOperationalConfig(townId);
         return resolveDriverHirePerTripFee(cfg);
     }
@@ -1077,7 +1080,7 @@ public class TownConfigService {
                 .driverHireEnabled(cfg.isDriverHireEnabled())
                 .driverHireBookingFee(cfg.getDriverHireBookingFee())
                 .driverHireDriverBookingFee(cfg.getDriverHireDriverBookingFee())
-                .driverHireDriverPerTripFee(resolveDriverHirePerTripFee(cfg))
+                .driverHireDriverPerTripFee(resolveDriverHirePerTripFee(townId))
                 .driverHireMonthlySubscriptionAmount(driverSub.monthly())
                 .driverHireYearlySubscriptionAmount(driverSub.yearly())
                 .driverHireSubscriptionModeEnabled(resolveDriverHireSubscriptionModeEnabled(townId))

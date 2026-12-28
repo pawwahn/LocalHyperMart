@@ -166,6 +166,8 @@ export function DriverHomePage() {
   const showAcceptPlanPicker =
     packMode && canPay && (!packBillingReady || (me?.acceptCreditsBalance ?? 0) <= 1);
   const selectedAcceptPlan = acceptPlans.find((p) => p.id === selectedAcceptPlanId) ?? null;
+  /** Per-ride platform fee applies only when monthly/yearly subscription billing is on. */
+  const effectivePerTripFee = subscriptionModeOn ? perTripFee : 0;
 
   async function toggleOnline() {
     if (!token || !me || !canGoOnline) return;
@@ -559,7 +561,8 @@ export function DriverHomePage() {
 
           <DriverPerRideFeeAlert
             open={showPerRideAlert}
-            perTripFee={perTripFee}
+            perTripFee={effectivePerTripFee}
+            packMode={packMode}
             planLabel={
               showAcceptPlanPicker && selectedAcceptPlan
                 ? selectedAcceptPlan.label ?? 'Top-up'
