@@ -32,6 +32,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/hire-drivers/register-otp/verify").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/hire-drivers/town-requests").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/service-technicians/apply").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-technicians/register-otp/request").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-technicians/register-otp/verify").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/referrals/validate").permitAll()
                         .requestMatchers("/api/v1/internal/**").permitAll()
                         .requestMatchers("/actuator/**").permitAll()

@@ -47,4 +47,10 @@ public class ServiceTechnicianApplyRequest {
 
     @Size(max = 500)
     private String addressText;
+
+    /** Set when OTP was verified on an earlier step (see register-otp/verify). */
+    private UUID registerChallengeId;
+
+    /** Optional one-step verify when register-otp/verify was not used. */
+    private String otp;
 }

@@ -77,7 +77,7 @@ See **[DRIVER_HIRE_FCM_VERIFY.md](./DRIVER_HIRE_FCM_VERIFY.md)** — device toke
 
 By default SMS is still **stubbed** (`HLM_SMS_ENABLED=false`). Only event codes with a **DLT content template id** in config are sent via [SMSGatewayHub](https://www.smsgatewayhub.com/) when enabled.
 
-**User-service OTP** (buyer login/register, hire-driver self-registration on delivery portal, password reset) is separate: set `SMS_GATEWAY_ENABLED=true` and `SMS_GATEWAY_HUB_API_KEY` on **user-service**. Hire-driver register uses DLT template **KYKDRG** (`SMS_DLT_TEMPLATE_HIRE_DRIVER_REGISTER`, default `1777179705773793592`). Local dev without SMS: set `PASSWORD_RESET_OTP_FIXED_CODE=111111` and user-service logs the OTP when the gateway is disabled.
+**User-service OTP** (buyer login/register, hire-driver and technician self-registration on delivery portal, password reset) is separate: set `SMS_GATEWAY_ENABLED=true` and `SMS_GATEWAY_HUB_API_KEY` on **user-service**. Hire-driver register uses DLT template **KYKDRG** (`SMS_DLT_TEMPLATE_HIRE_DRIVER_REGISTER`, default `1777179705773793592`). Technician / InstaAssist self-register uses **KYKSVC** (`SMS_DLT_TEMPLATE_SERVICE_TECHNICIAN_REGISTER`, default `1777179846225973119`); override `SMS_MESSAGE_TEMPLATE_SERVICE_TECHNICIAN_REGISTER` if portal text differs. Local dev without SMS: set `PASSWORD_RESET_OTP_FIXED_CODE=111111` and user-service logs the OTP when the gateway is disabled.
 
 **Driver hire trip start** (`DRIVER_HIRE_TRIP_OTP`) uses the approved text:
 

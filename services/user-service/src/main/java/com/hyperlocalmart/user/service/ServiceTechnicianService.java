@@ -12,10 +12,13 @@ import com.hyperlocalmart.user.dto.request.UpdateServiceTechnicianAdminRequest;
 import com.hyperlocalmart.user.dto.response.ServiceTechnicianAvailableCard;
 import com.hyperlocalmart.user.dto.response.ServiceTechnicianProfileResponse;
 import com.hyperlocalmart.user.entity.*;
+import com.hyperlocalmart.user.dto.response.ServiceTechnicianRegisterOtpVerifyResponse;
 import com.hyperlocalmart.user.repository.RoleRepository;
 import com.hyperlocalmart.user.repository.ServiceTechnicianProfileRepository;
+import com.hyperlocalmart.user.repository.ServiceTechnicianRegisterChallengeRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
 import com.hyperlocalmart.user.repository.UserRoleRepository;
+import com.hyperlocalmart.user.security.HireDriverRegisterRateLimiter;
 import com.hyperlocalmart.user.sms.PhoneNumberSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -39,6 +43,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ServiceTechnicianService {
 
+    private static final long REGISTER_CHALLENGE_MINUTES = 45;
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
@@ -47,6 +53,37 @@ public class ServiceTechnicianService {
     private final TownPlatformClient townPlatformClient;
     private final NotificationClient notificationClient;
     private final AdminAuditClient adminAuditClient;
+    private final PhoneOtpService phoneOtpService;
+    private final ServiceTechnicianRegisterChallengeRepository registerChallengeRepository;
+    private final HireDriverRegisterRateLimiter registerRateLimiter;
+
+    @Transactional
+    public void requestRegisterOtp(String phoneRaw) {
+        registerRateLimiter.check(phoneRaw);
+        String phone = PhoneNumberSupport.normalizePhone(phoneRaw);
+        ensureNoExistingTechnicianApplicationForPhone(phone);
+        phoneOtpService.issueAndSend(phone, PhoneOtpPurpose.SERVICE_TECHNICIAN_REGISTER, null);
+    }
+
+    @Transactional
+    public ServiceTechnicianRegisterOtpVerifyResponse verifyRegisterOtp(String phoneRaw, String otp) {
+        registerRateLimiter.check(phoneRaw);
+        String phone = PhoneNumberSupport.normalizePhone(phoneRaw);
+        ensureNoExistingTechnicianApplicationForPhone(phone);
+        phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.SERVICE_TECHNICIAN_REGISTER, otp);
+
+        Instant expiresAt = Instant.now().plus(REGISTER_CHALLENGE_MINUTES, ChronoUnit.MINUTES);
+        ServiceTechnicianRegisterChallenge challenge = ServiceTechnicianRegisterChallenge.builder()
+                .phone(phone)
+                .expiresAt(expiresAt)
+                .build();
+        registerChallengeRepository.save(challenge);
+
+        return ServiceTechnicianRegisterOtpVerifyResponse.builder()
+                .registerChallengeId(challenge.getId())
+                .validForMinutes(REGISTER_CHALLENGE_MINUTES)
+                .build();
+    }
 
     @Transactional
     public ServiceTechnicianProfileResponse adminCreate(UUID actorId, CreateServiceTechnicianAdminRequest request) {
@@ -105,6 +142,10 @@ public class ServiceTechnicianService {
 
     @Transactional
     public ServiceTechnicianProfileResponse apply(ServiceTechnicianApplyRequest request) {
+        registerRateLimiter.check(request.getPhone());
+        String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
+        assertApplyPhoneVerified(request, phone);
+
         CreateServiceTechnicianAdminRequest create = new CreateServiceTechnicianAdminRequest();
         create.setPhone(request.getPhone());
         create.setPassword(request.getPassword());
@@ -116,7 +157,6 @@ public class ServiceTechnicianService {
         create.setIfsc(request.getIfsc());
         create.setUpiPhone(request.getUpiPhone());
         create.setUpiApps(request.getUpiApps());
-        String phone = PhoneNumberSupport.normalizePhone(request.getPhone());
         userRepository.findWithRolesByPhone(phone).ifPresent(existing -> {
             if (existing.getPasswordHash() == null
                     || !passwordEncoder.matches(request.getPassword(), existing.getPasswordHash())) {
@@ -167,6 +207,9 @@ public class ServiceTechnicianService {
                 .build();
         profile.setCreatedBy(user.getId());
         profile.setUpdatedBy(user.getId());
+        if (user.getPhoneVerifiedAt() == null) {
+            user.setPhoneVerifiedAt(Instant.now());
+        }
         userRepository.save(user);
         profileRepository.save(profile);
         notifyStaffOfApplication(profile);
@@ -527,6 +570,40 @@ public class ServiceTechnicianService {
                 .filter(p -> p.getSkills() != null && p.getSkills().contains(skill))
                 .map(this::toAvailableCard)
                 .toList();
+    }
+
+    private void ensureNoExistingTechnicianApplicationForPhone(String phone) {
+        userRepository.findWithRolesByPhone(phone).ifPresent(user -> {
+            if (profileRepository.existsByUserId(user.getId())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "This phone already has a technician application");
+            }
+        });
+    }
+
+    private void assertApplyPhoneVerified(ServiceTechnicianApplyRequest request, String phone) {
+        if (request.getRegisterChallengeId() != null) {
+            consumeRegisterChallenge(request.getRegisterChallengeId(), phone);
+            return;
+        }
+        if (StringUtils.hasText(request.getOtp())) {
+            phoneOtpService.verifyForPurpose(phone, PhoneOtpPurpose.SERVICE_TECHNICIAN_REGISTER, request.getOtp());
+            return;
+        }
+        throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Verify your phone with OTP before submitting");
+    }
+
+    private void consumeRegisterChallenge(UUID challengeId, String phone) {
+        ServiceTechnicianRegisterChallenge challenge = registerChallengeRepository.findById(challengeId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.VALIDATION_ERROR, "Phone verification expired — verify OTP again"));
+        if (!challenge.getPhone().equals(phone)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Phone verification does not match");
+        }
+        if (!challenge.isUsable()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Phone verification expired — verify OTP again");
+        }
+        challenge.setUsedAt(Instant.now());
+        registerChallengeRepository.save(challenge);
     }
 
     private User resolveOrCreateUser(CreateServiceTechnicianAdminRequest request) {

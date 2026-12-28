@@ -171,6 +171,7 @@ public class PhoneOtpService {
         return switch (purpose) {
             case PASSWORD_RESET -> smsProperties.getMessageTemplatePasswordReset();
             case HIRE_DRIVER_REGISTER -> smsProperties.getMessageTemplateHireDriverRegister();
+            case SERVICE_TECHNICIAN_REGISTER -> smsProperties.getMessageTemplateServiceTechnicianRegister();
             case REGISTER, LOGIN, ACTIVATE -> smsProperties.getMessageTemplateLogin();
         };
     }
@@ -179,6 +180,7 @@ public class PhoneOtpService {
         return switch (purpose) {
             case PASSWORD_RESET -> smsProperties.getDltTemplateIdPasswordReset();
             case HIRE_DRIVER_REGISTER -> smsProperties.getDltTemplateIdHireDriverRegister();
+            case SERVICE_TECHNICIAN_REGISTER -> smsProperties.getDltTemplateIdServiceTechnicianRegister();
             case REGISTER, LOGIN, ACTIVATE -> smsProperties.getDltTemplateIdLogin();
         };
     }

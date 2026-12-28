@@ -3,7 +3,10 @@ package com.hyperlocalmart.user.web;
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.user.dto.request.ServiceTechnicianApplyRequest;
 import com.hyperlocalmart.user.dto.request.ServiceTechnicianOnlineRequest;
+import com.hyperlocalmart.user.dto.request.ServiceTechnicianRegisterOtpRequest;
+import com.hyperlocalmart.user.dto.request.ServiceTechnicianRegisterOtpVerifyRequest;
 import com.hyperlocalmart.user.dto.response.ServiceTechnicianProfileResponse;
+import com.hyperlocalmart.user.dto.response.ServiceTechnicianRegisterOtpVerifyResponse;
 import com.hyperlocalmart.user.security.AuthUserPrincipal;
 import com.hyperlocalmart.user.security.ServiceTechnicianRoleAuth;
 import com.hyperlocalmart.user.service.ServiceTechnicianService;
@@ -26,6 +29,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class ServiceTechnicianController {
 
     private final ServiceTechnicianService serviceTechnicianService;
+
+    @PostMapping("/register-otp/request")
+    public ResponseEntity<ApiResponse<Void>> requestRegisterOtp(
+            @Valid @RequestBody ServiceTechnicianRegisterOtpRequest request,
+            HttpServletRequest httpRequest) {
+        serviceTechnicianService.requestRegisterOtp(request.getPhone());
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, "OTP sent", null));
+    }
+
+    @PostMapping("/register-otp/verify")
+    public ResponseEntity<ApiResponse<ServiceTechnicianRegisterOtpVerifyResponse>> verifyRegisterOtp(
+            @Valid @RequestBody ServiceTechnicianRegisterOtpVerifyRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest,
+                serviceTechnicianService.verifyRegisterOtp(request.getPhone(), request.getOtp())));
+    }
 
     @PostMapping("/apply")
     public ResponseEntity<ApiResponse<ServiceTechnicianProfileResponse>> apply(

@@ -28,6 +28,7 @@ public class SmsGatewayHubProperties {
     private String dltTemplateIdLogin = "";
     private String dltTemplateIdPasswordReset = "";
     private String dltTemplateIdHireDriverRegister = "";
+    private String dltTemplateIdServiceTechnicianRegister = "";
 
     /**
      * Must match DLT-registered text. Use {@code {{otp}}} for the code substitution.
@@ -38,4 +39,7 @@ public class SmsGatewayHubProperties {
 
     private String messageTemplateHireDriverRegister =
             "Your OTP to register as a driver in Koyakart app is {{otp}}. Do not share with others - Team Koyakart";
+
+    private String messageTemplateServiceTechnicianRegister =
+            "Your OTP to register as a service technician in Koyakart app is {{otp}}. Do not share with others - Team Koyakart";
 }

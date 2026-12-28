@@ -3,9 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { BrandMark } from '@hlm-brand';
 import { LoginThemeCorner } from '@hlm-theme';
 import { LegalLinks } from '@hlm-legal';
+import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
 import { Banner, Button, TextField } from '@/shared/ui';
 import { listActiveTownsForRegistration, type PublicTownVm } from '@/features/towns/api/publicTownsApi';
-import { applyAsTechnician, HOME_SERVICE_SKILLS, UPI_APPS } from '../api/technicianApi';
+import {
+  applyAsTechnician,
+  HOME_SERVICE_SKILLS,
+  requestTechnicianRegisterOtp,
+  UPI_APPS,
+  verifyTechnicianRegisterOtp,
+} from '../api/technicianApi';
 
 export function TechnicianRegisterPage() {
   const navigate = useNavigate();
@@ -25,6 +32,13 @@ export function TechnicianRegisterPage() {
   const [upiPhone, setUpiPhone] = useState('');
   const [upiApps, setUpiApps] = useState<string[]>([]);
   const [addressText, setAddressText] = useState('');
+  const [registerOtp, setRegisterOtp] = useState('');
+  const [registerOtpSent, setRegisterOtpSent] = useState(false);
+  const [registerOtpVerified, setRegisterOtpVerified] = useState(false);
+  const [registerChallengeId, setRegisterChallengeId] = useState<string | null>(null);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const registerOtpCooldown = useOtpSendCooldown(60_000);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +125,10 @@ export function TechnicianRegisterPage() {
       setError('Add UPI phone and an app, or bank account and IFSC');
       return;
     }
+    if (!registerOtpVerified || !registerChallengeId) {
+      setError('Send OTP, verify your mobile, then submit');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -126,6 +144,7 @@ export function TechnicianRegisterPage() {
         upiPhone: upiDigits || undefined,
         upiApps: upiApps.length ? upiApps : undefined,
         addressText: addressText.trim() || undefined,
+        registerChallengeId,
       });
       setDone(true);
     } catch (err) {
@@ -180,6 +199,85 @@ export function TechnicianRegisterPage() {
                 minLength={8}
                 autoComplete="new-password"
               />
+            </div>
+            <div style={styles.otpRow}>
+              <TextField
+                compact
+                label="SMS code"
+                value={registerOtp}
+                onChange={(e) => {
+                  setRegisterOtp(e.target.value);
+                  setRegisterOtpVerified(false);
+                  setRegisterChallengeId(null);
+                }}
+                inputMode="numeric"
+                maxLength={8}
+                placeholder="6-digit code"
+                autoComplete="one-time-code"
+              />
+              <Button
+                type="button"
+                size="md"
+                disabled={
+                  sendingOtp ||
+                  registerOtpCooldown.onCooldown ||
+                  !/^[6-9]\d{9}$/.test(phone.trim())
+                }
+                onClick={() => {
+                  if (registerOtpCooldown.onCooldown) return;
+                  setSendingOtp(true);
+                  setError(null);
+                  void requestTechnicianRegisterOtp(phone.trim())
+                    .then(() => {
+                      setRegisterOtpSent(true);
+                      setRegisterOtpVerified(false);
+                      setRegisterChallengeId(null);
+                      registerOtpCooldown.start();
+                    })
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : 'Could not send OTP'),
+                    )
+                    .finally(() => setSendingOtp(false));
+                }}
+              >
+                {otpSendButtonLabel({
+                  sending: sendingOtp,
+                  onCooldown: registerOtpCooldown.onCooldown,
+                  remainingSec: registerOtpCooldown.remainingSec,
+                })}
+              </Button>
+              <Button
+                type="button"
+                size="md"
+                variant="secondary"
+                disabled={
+                  verifyingOtp ||
+                  !registerOtpSent ||
+                  registerOtp.trim().length < 4 ||
+                  registerOtpVerified ||
+                  !/^[6-9]\d{9}$/.test(phone.trim())
+                }
+                onClick={() => {
+                  setVerifyingOtp(true);
+                  setError(null);
+                  void verifyTechnicianRegisterOtp(phone.trim(), registerOtp.trim())
+                    .then((res) => {
+                      setRegisterChallengeId(res.registerChallengeId);
+                      setRegisterOtpVerified(true);
+                    })
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : 'OTP verification failed'),
+                    )
+                    .finally(() => setVerifyingOtp(false));
+                }}
+              >
+                {verifyingOtp ? 'Verifying…' : registerOtpVerified ? 'Verified ✓' : 'Verify'}
+              </Button>
+            </div>
+            {registerOtpVerified ? (
+              <Banner tone="success">Phone verified — finish KYC and submit.</Banner>
+            ) : null}
+            <div style={styles.grid}>
               <label style={styles.selectLabel}>
                 <span>Town</span>
                 <select
@@ -344,4 +442,10 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 700,
   },
   hint: { margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 },
+  otpRow: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto auto',
+    gap: '0.45rem',
+    alignItems: 'end',
+  },
 };

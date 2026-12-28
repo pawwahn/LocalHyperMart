@@ -30,7 +30,9 @@ public final class PublicRouteMatcher {
                 || path.equals("/api/v1/hire-drivers/register-otp/request")
                 || path.equals("/api/v1/hire-drivers/register-otp/verify")
                 || path.equals("/api/v1/hire-drivers/town-requests")
-                || path.equals("/api/v1/service-technicians/apply"))) {
+                || path.equals("/api/v1/service-technicians/apply")
+                || path.equals("/api/v1/service-technicians/register-otp/request")
+                || path.equals("/api/v1/service-technicians/register-otp/verify"))) {
             return true;
         }
         if (method == HttpMethod.GET && (path.equals("/api/v1/towns") || path.equals("/api/v1/towns/"))) {

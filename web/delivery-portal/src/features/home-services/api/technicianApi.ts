@@ -74,6 +74,23 @@ export type HomeServiceJob = {
   completeOtpRequested?: boolean;
 };
 
+export async function requestTechnicianRegisterOtp(phone: string) {
+  await apiRequest<null>('/api/v1/service-technicians/register-otp/request', {
+    method: 'POST',
+    body: { phone },
+  });
+}
+
+export async function verifyTechnicianRegisterOtp(
+  phone: string,
+  otp: string,
+): Promise<{ registerChallengeId: string; validForMinutes: number }> {
+  return apiRequest('/api/v1/service-technicians/register-otp/verify', {
+    method: 'POST',
+    body: { phone, otp },
+  });
+}
+
 export async function applyAsTechnician(body: {
   phone: string;
   password: string;
@@ -86,6 +103,7 @@ export async function applyAsTechnician(body: {
   upiPhone?: string;
   upiApps?: string[];
   addressText?: string;
+  registerChallengeId?: string;
 }) {
   return apiRequest<TechnicianProfile>('/api/v1/service-technicians/apply', {
     method: 'POST',

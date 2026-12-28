@@ -107,6 +107,10 @@ class PublicRouteMatcherTest {
     @Test
     void technicianApply_isPublic() {
         assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/service-technicians/apply")).isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/service-technicians/register-otp/request"))
+                .isTrue();
+        assertThat(PublicRouteMatcher.isPublic(HttpMethod.POST, "/api/v1/service-technicians/register-otp/verify"))
+                .isTrue();
         assertThat(PublicRouteMatcher.isPublic(HttpMethod.GET, "/api/v1/service-technicians/me")).isFalse();
     }
 
