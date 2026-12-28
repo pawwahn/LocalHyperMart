@@ -15,6 +15,7 @@ const BY_CATEGORY: Record<string, string> = {
   WALLET_STORE_CREDIT: 'Wallet — store credit',
   WALLET_REDEEMED: 'Wallet — checkout spend',
   WALLET_RESTORED: 'Wallet — store credit',
+  WALLET_DRIVER_HIRE_REFUND: 'Hire driver',
   WALLET_OTHER_CREDIT: 'Wallet',
   WALLET_OTHER_DEBIT: 'Wallet',
   HUB_COD_REMITTANCE: 'COD delivery',

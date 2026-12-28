@@ -1,6 +1,12 @@
 import type { FinanceLedgerEntry, FinanceLedgerReport } from './api/financeLedgerApi';
 
-export type WalletMetricKey = 'scratch' | 'referral' | 'storeCredit' | 'gifted' | 'spent';
+export type WalletMetricKey =
+  | 'scratch'
+  | 'referral'
+  | 'storeCredit'
+  | 'hireRefund'
+  | 'gifted'
+  | 'spent';
 
 export type WalletMetricMeta = {
   title: string;
@@ -20,9 +26,13 @@ export const WALLET_METRIC_META: Record<WalletMetricKey, WalletMetricMeta> = {
     title: 'Store credit',
     lead: 'Wallet credit when a shop or buyer cancelled items (instead of refunding that line to the bank).',
   },
+  hireRefund: {
+    title: 'Hire booking refunds',
+    lead: 'Chauffeur booking fees moved to the buyer wallet when no driver accepted — not a bank/Razorpay refund.',
+  },
   gifted: {
     title: 'Gifted (all wallet credits)',
-    lead: 'Every rupee added to buyer wallets in this period — scratch, referral, and store credit combined.',
+    lead: 'Every rupee added to buyer wallets in this period (scratch, referral, store credit, hire refunds, and other credits).',
   },
   spent: {
     title: 'Spent at checkout',
@@ -58,6 +68,8 @@ export function filterWalletMetricRows(key: WalletMetricKey, rows: FinanceLedger
       );
     case 'storeCredit':
       return rows.filter((e) => isWalletOut(e) && e.category === 'WALLET_STORE_CREDIT');
+    case 'hireRefund':
+      return rows.filter((e) => isWalletOut(e) && e.category === 'WALLET_DRIVER_HIRE_REFUND');
     case 'gifted':
       return rows.filter((e) => isWalletOut(e));
     case 'spent':
@@ -84,6 +96,8 @@ export function movementLabel(e: FinanceLedgerEntry): string {
       return 'Referral reward';
     case 'WALLET_STORE_CREDIT':
       return 'Store credit after cancel';
+    case 'WALLET_DRIVER_HIRE_REFUND':
+      return 'Hire booking fee refund';
     case 'WALLET_REDEEMED':
       return 'Used on an order';
     case 'WALLET_RESTORED':

@@ -526,9 +526,17 @@ export function FinanceLedgerPage() {
               />
               <SummaryCard
                 compact
+                label="Hire refunds"
+                value={money(report?.walletDriverHireRefund)}
+                help="Booking fee to wallet when hire not accepted · tap for list"
+                tone="out"
+                onClick={() => setWalletMetricOpen('hireRefund')}
+              />
+              <SummaryCard
+                compact
                 label="Gifted"
                 value={money(report?.walletGranted)}
-                help="Scratch + referral + store credit · tap for list"
+                help="All wallet credits in period · tap for list"
                 tone="out"
                 onClick={() => setWalletMetricOpen('gifted')}
               />

@@ -54,6 +54,8 @@ public class PlatformFinanceLedgerResponse {
     private BigDecimal walletScratchUsed;
     private BigDecimal walletReferral;
     private BigDecimal walletStoreCredit;
+    /** Chauffeur booking fees credited to buyer wallet (not a Razorpay refund). */
+    private BigDecimal walletDriverHireRefund;
 
     @Builder.Default
     private List<CategoryTotal> categoryTotals = new ArrayList<>();

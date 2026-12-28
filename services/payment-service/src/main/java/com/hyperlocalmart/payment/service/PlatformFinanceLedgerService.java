@@ -197,6 +197,7 @@ public class PlatformFinanceLedgerService {
         BigDecimal walletScratch = BigDecimal.ZERO;
         BigDecimal walletReferral = BigDecimal.ZERO;
         BigDecimal walletStoreCredit = BigDecimal.ZERO;
+        BigDecimal walletDriverHireRefund = BigDecimal.ZERO;
 
         Map<String, PlatformFinanceLedgerResponse.CategoryTotal> categoryMap = new LinkedHashMap<>();
         Map<UUID, PlatformFinanceLedgerResponse.TownCashTotal> townMap = new LinkedHashMap<>();
@@ -245,6 +246,8 @@ public class PlatformFinanceLedgerService {
                         walletReferral = walletReferral.add(amt);
                     } else if ("WALLET_STORE_CREDIT".equals(row.getCategory())) {
                         walletStoreCredit = walletStoreCredit.add(amt);
+                    } else if ("WALLET_DRIVER_HIRE_REFUND".equals(row.getCategory())) {
+                        walletDriverHireRefund = walletDriverHireRefund.add(amt);
                     }
                 } else {
                     walletRedeemed = walletRedeemed.add(amt);
@@ -322,6 +325,7 @@ public class PlatformFinanceLedgerService {
                 .walletScratchUsed(scale(scratchUsedInPeriod(start, endExclusive)))
                 .walletReferral(scale(walletReferral))
                 .walletStoreCredit(scale(walletStoreCredit))
+                .walletDriverHireRefund(scale(walletDriverHireRefund))
                 .entryCount(allRows.size())
                 .truncated(truncated)
                 .complianceNote(COMPLIANCE_NOTE)
@@ -635,6 +639,12 @@ public class PlatformFinanceLedgerService {
             category = "WALLET_STORE_CREDIT";
             label = "Store credit after cancel";
             narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Credit added because an item was cancelled.");
+        } else if (credit && "DRIVER_HIRE_REFUND".equals(ref)) {
+            category = "WALLET_DRIVER_HIRE_REFUND";
+            label = "Hire booking fee refund";
+            narrative = firstNonBlank(
+                    sanitizeWalletNote(tx.getNote()),
+                    "Booking fee returned to buyer wallet when no driver accepted.");
         } else if (!credit && "ORDER_CHECKOUT".equals(ref)) {
             category = "WALLET_REDEEMED";
             label = "Used on order";
