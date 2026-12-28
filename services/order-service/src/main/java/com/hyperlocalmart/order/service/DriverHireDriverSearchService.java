@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -59,6 +60,9 @@ public class DriverHireDriverSearchService {
             }
         }
         merged = dedupePreferNearest(merged);
+        if (hasGeoAnchor(anchorCtx)) {
+            merged = filterWithinRadius(merged, radius);
+        }
         if (Boolean.TRUE.equals(haltingRequired)) {
             merged = new ArrayList<>(merged.stream().filter(HireDriverCard::haltingAvailable).toList());
         }
@@ -114,9 +118,16 @@ public class DriverHireDriverSearchService {
             hireDriverClient.bookable(serviceTownId, day).stream().map(HireDriverCard::userId).forEach(allowed::add);
             return allowed;
         }
+        Map<UUID, TownDriverHireGeoRow> geoByTown = geoByTown();
+        double maxKm = ctx.searchRadiusKm().doubleValue();
         Set<UUID> townIds = townsWithinRadius(serviceTownId, ctx);
         for (UUID townId : townIds) {
-            hireDriverClient.bookable(townId, day).stream().map(HireDriverCard::userId).forEach(allowed::add);
+            for (HireDriverCard card : hireDriverClient.bookable(townId, day)) {
+                HireDriverCard enriched = enrich(card, geoByTown, ctx, serviceTownId);
+                if (withinRadiusKm(enriched, maxKm)) {
+                    allowed.add(enriched.userId());
+                }
+            }
         }
         return allowed;
     }
@@ -236,6 +247,18 @@ public class DriverHireDriverSearchService {
                 homeTownId,
                 homeName,
                 distanceKm);
+    }
+
+    private static List<HireDriverCard> filterWithinRadius(List<HireDriverCard> drivers, BigDecimal radiusKm) {
+        double maxKm = radiusKm.doubleValue();
+        return drivers.stream().filter(card -> withinRadiusKm(card, maxKm)).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static boolean withinRadiusKm(HireDriverCard card, double maxKm) {
+        if (card.distanceKm() == null) {
+            return false;
+        }
+        return card.distanceKm() <= maxKm + 0.001;
     }
 
     private static List<HireDriverCard> dedupePreferNearest(List<HireDriverCard> merged) {
