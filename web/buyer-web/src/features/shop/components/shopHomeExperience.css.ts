@@ -3,7 +3,8 @@
 export const SHOP_HOME_EXPERIENCE_CSS = `
   .hlm-shop-home-shell {
     --hlm-shop-home-bg: #e9ecf3;
-    --hlm-shop-chrome-h: 6.75rem;
+    /* Must be <= shop header height or sticky top inserts a gap above search on mobile Chrome. */
+    --hlm-shop-chrome-h: 5.45rem;
     --hlm-shop-sticky-top: calc(env(safe-area-inset-top, 0px) + var(--hlm-shop-chrome-h));
     background:
       radial-gradient(95% 50% at 12% -8%, color-mix(in srgb, var(--highlight, #f59e0b) 14%, #fff) 0%, transparent 48%),
@@ -73,12 +74,16 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
 
   @media (max-width: 719px) {
     .hlm-shop-home-shell.hlm-buyer-shell {
-      gap: 0;
-      padding-top: 0.2rem;
+      gap: 0 !important;
+      padding-top: 0.2rem !important;
     }
 
     .hlm-shop-home-shell > header {
-      padding-bottom: 0;
+      padding-bottom: 0 !important;
+    }
+
+    .hlm-shop-home-shell > main {
+      margin-top: 0;
     }
 
     .hlm-shop-home-shell .hlm-shop-chrome-card {

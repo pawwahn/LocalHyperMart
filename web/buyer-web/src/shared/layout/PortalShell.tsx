@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { HeaderIconButton } from '@hlm-theme';
@@ -157,10 +157,33 @@ export function PortalShell({
     }
   }
 
+  const shellRef = useRef<HTMLDivElement>(null);
   const shellClass = ['hlm-buyer-shell', shellClassName].filter(Boolean).join(' ');
+
+  /** Sticky search `top` must match shop header height or Chrome inserts a blank band above search. */
+  useEffect(() => {
+    if (!shopChrome) return;
+    const shell = shellRef.current;
+    if (!shell) return;
+    const header = shell.querySelector('header');
+    if (!header) return;
+    const sync = () => {
+      const h = header.getBoundingClientRect().height;
+      shell.style.setProperty('--hlm-shop-sticky-top', `calc(env(safe-area-inset-top, 0px) + ${h}px)`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(header);
+    window.addEventListener('resize', sync);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', sync);
+    };
+  }, [shopChrome, townLabel, session, buyerName, deliveryWindowLabel]);
 
   return (
     <div
+      ref={shellRef}
       className={shellClass}
       style={{
         ...styles.page,
@@ -493,7 +516,7 @@ const styles: Record<string, CSSProperties> = {
     top: 0,
     zIndex: 40,
     margin: '0 calc(-1 * var(--shell-pad))',
-    padding: '0 var(--shell-pad) 0.45rem',
+    padding: '0 var(--shell-pad) 0',
     background: 'color-mix(in srgb, var(--bg-elevated) 94%, transparent)',
     backdropFilter: 'blur(14px)',
     WebkitBackdropFilter: 'blur(14px)',

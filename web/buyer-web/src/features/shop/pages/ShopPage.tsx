@@ -644,6 +644,7 @@ export function ShopPage({ browseOnly = false }: Props) {
       hideTitle
       shopChrome
       shellClassName={browseOnly ? 'hlm-categories-browse-shell' : 'hlm-shop-home-shell'}
+      shellStyle={{ gap: 0, paddingTop: '0.2rem' }}
       showDeliveryBanner={false}
       cartCount={cart?.itemCount ?? 0}
       cartTotalLabel={cart?.payableLabel}
