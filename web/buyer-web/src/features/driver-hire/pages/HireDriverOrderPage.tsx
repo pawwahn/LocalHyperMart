@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -657,83 +658,155 @@ function InviteMoreSheet(props: {
   onSubmit: () => void;
   busy: boolean;
 }) {
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15,23,42,0.45)',
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-        padding: 16,
-        zIndex: 40,
-      }}
-    >
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') props.onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [props.onClose]);
+
+  return createPortal(
+    <div style={inviteSheetStyles.backdrop} role="presentation" onClick={props.onClose}>
       <div
-        style={{
-          background: 'var(--bg-elevated)',
-          borderRadius: 20,
-          padding: '0.85rem',
-          width: '100%',
-          maxWidth: 480,
-        }}
+        style={inviteSheetStyles.sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="invite-more-drivers-title"
+        onClick={(event) => event.stopPropagation()}
       >
-        <h3 style={{ margin: '0 0 0.35rem', fontSize: '1rem', fontWeight: 800 }}>Ping more drivers</h3>
-        <p style={{ margin: '0 0 0.65rem', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+        <div style={inviteSheetStyles.handle} aria-hidden />
+        <h3 id="invite-more-drivers-title" style={inviteSheetStyles.title}>
+          Ping more drivers
+        </h3>
+        <p style={inviteSheetStyles.sub}>
           Round {props.round}/{props.limit} ended. Pick more drivers to alert.
         </p>
-        <div style={{ maxHeight: 220, overflow: 'auto', display: 'grid', gap: '0.35rem' }}>
-          {props.drivers.map((d) => {
-            const on = props.picked.has(d.userId);
-            return (
-              <button
-                key={d.userId}
-                type="button"
-                onClick={() => props.onToggle(d.userId)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  padding: '0.5rem 0.55rem',
-                  borderRadius: 12,
-                  border: on ? `1.5px solid ${YELLOW}` : '1px solid var(--border)',
-                  background: on ? `color-mix(in srgb, ${YELLOW} 12%, var(--bg-elevated))` : 'var(--bg-muted)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                }}
-              >
-                <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                  {d.displayName} · ★ {d.displayRating.toFixed(1)}
-                </span>
-                <span style={{ fontSize: '0.75rem', fontWeight: 800 }}>{on ? '✓' : ''}</span>
-              </button>
-            );
-          })}
+        <div style={inviteSheetStyles.list}>
+          {props.drivers.length === 0 ? (
+            <p style={inviteSheetStyles.empty}>Loading drivers nearby…</p>
+          ) : (
+            props.drivers.map((d) => {
+              const on = props.picked.has(d.userId);
+              return (
+                <button
+                  key={d.userId}
+                  type="button"
+                  onClick={() => props.onToggle(d.userId)}
+                  style={{
+                    ...inviteSheetStyles.driverRow,
+                    border: on ? `1.5px solid ${YELLOW}` : '1px solid var(--border)',
+                    background: on
+                      ? `color-mix(in srgb, ${YELLOW} 12%, var(--bg-elevated))`
+                      : 'var(--bg-muted)',
+                  }}
+                >
+                  <span style={inviteSheetStyles.driverName}>
+                    {d.displayName} · ★ {d.displayRating.toFixed(1)}
+                  </span>
+                  <span style={inviteSheetStyles.driverPick}>{on ? '✓' : ''}</span>
+                </button>
+              );
+            })
+          )}
         </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: '0.65rem' }}>
-          <button type="button" onClick={props.onClose} style={{ flex: 1, padding: '0.65rem', borderRadius: 12, border: '1px solid var(--border)' }}>
+        <div style={inviteSheetStyles.actions}>
+          <button type="button" onClick={props.onClose} style={inviteSheetStyles.laterBtn}>
             Later
           </button>
           <button
             type="button"
             disabled={props.busy || props.picked.size === 0}
             onClick={props.onSubmit}
-            style={{
-              flex: 2,
-              padding: '0.65rem',
-              borderRadius: 12,
-              border: 'none',
-              fontWeight: 800,
-              background: YELLOW,
-              color: '#111',
-            }}
+            style={inviteSheetStyles.alertBtn}
           >
             Alert selected
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
+
+const inviteSheetStyles: Record<string, CSSProperties> = {
+  backdrop: {
+    position: 'fixed',
+    inset: 0,
+    zIndex: 100,
+    background: 'rgba(15, 23, 42, 0.55)',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 'var(--shell-max)',
+    margin: '0 auto',
+    background: 'var(--bg-elevated)',
+    borderRadius: '18px 18px 0 0',
+    padding:
+      '0.35rem var(--shell-pad) calc(env(safe-area-inset-bottom, 0px) + 0.85rem)',
+    boxShadow: '0 -8px 32px rgba(16, 24, 40, 0.14)',
+    maxHeight: 'min(78dvh, 560px)',
+    display: 'grid',
+    gridTemplateRows: 'auto auto 1fr auto',
+    gap: '0.55rem',
+    boxSizing: 'border-box',
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 999,
+    background: 'color-mix(in srgb, var(--border) 90%, transparent)',
+    margin: '0.1rem auto 0',
+  },
+  title: { margin: 0, fontSize: '1rem', fontWeight: 800 },
+  sub: { margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45 },
+  list: {
+    minHeight: 0,
+    overflow: 'auto',
+    display: 'grid',
+    gap: '0.35rem',
+    alignContent: 'start',
+  },
+  empty: { margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' },
+  driverRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    padding: '0.55rem 0.6rem',
+    borderRadius: 12,
+    textAlign: 'left',
+    cursor: 'pointer',
+    font: 'inherit',
+  },
+  driverName: { fontWeight: 700, fontSize: '0.85rem' },
+  driverPick: { fontSize: '0.75rem', fontWeight: 800 },
+  actions: { display: 'flex', gap: 8, paddingTop: '0.15rem' },
+  laterBtn: {
+    flex: 1,
+    padding: '0.7rem',
+    borderRadius: 12,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+    fontWeight: 700,
+    cursor: 'pointer',
+  },
+  alertBtn: {
+    flex: 2,
+    padding: '0.7rem',
+    borderRadius: 12,
+    border: 'none',
+    fontWeight: 800,
+    background: YELLOW,
+    color: '#111',
+    cursor: 'pointer',
+  },
+};

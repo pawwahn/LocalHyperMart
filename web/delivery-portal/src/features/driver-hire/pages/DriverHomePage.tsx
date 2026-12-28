@@ -63,7 +63,7 @@ const TRIP_CARD_CSS = `
 
 export function DriverHomePage() {
   const { session } = useAuth();
-  const { inviteAlertVersion } = useHireDriverInviteAlert();
+  const { inviteAlertVersion, dismissInvite } = useHireDriverInviteAlert();
   const token = session?.accessToken ?? '';
   const [me, setMe] = useState<DriverProfile | null>(null);
   const [invites, setInvites] = useState<DriverHireTrip[]>([]);
@@ -344,6 +344,7 @@ export function DriverHomePage() {
     setError(null);
     try {
       await acceptInvite(token, acceptTarget.id);
+      dismissInvite(acceptTarget.id);
       setAcceptTarget(null);
       setTripTab('trips');
       setNotice('Trip accepted — that day is blocked on your calendar (red). Buyers will not see you for that date.');
@@ -356,6 +357,7 @@ export function DriverHomePage() {
   async function reject(orderId: string) {
     if (!token) return;
     await rejectInvite(token, orderId);
+    dismissInvite(orderId);
     await reload();
   }
 

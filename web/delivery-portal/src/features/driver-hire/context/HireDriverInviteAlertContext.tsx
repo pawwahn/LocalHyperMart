@@ -26,6 +26,8 @@ type HireDriverInviteAlertValue = {
   inviteAlertVersion: number;
   soundReady: boolean;
   enableSound: () => Promise<boolean>;
+  /** Stop alert/dialog for an invite handled on the home screen (accept or decline). */
+  dismissInvite: (orderId: string) => void;
 };
 
 const HireDriverInviteAlertContext = createContext<HireDriverInviteAlertValue | null>(null);
@@ -33,7 +35,12 @@ const HireDriverInviteAlertContext = createContext<HireDriverInviteAlertValue | 
 export function useHireDriverInviteAlert(): HireDriverInviteAlertValue {
   const ctx = useContext(HireDriverInviteAlertContext);
   if (!ctx) {
-    return { inviteAlertVersion: 0, soundReady: false, enableSound: async () => false };
+    return {
+      inviteAlertVersion: 0,
+      soundReady: false,
+      enableSound: async () => false,
+      dismissInvite: () => {},
+    };
   }
   return ctx;
 }
@@ -74,6 +81,20 @@ export function HireDriverInviteAlertProvider({ children }: { children: ReactNod
       setDialogTrip(null);
     }
   }, [showNext]);
+
+  const dismissInvite = useCallback(
+    (orderId: string) => {
+      queue.current = queue.current.filter((t) => t.id !== orderId);
+      if (dialogTrip?.id !== orderId) return;
+      stopAssignmentAlertLoop();
+      if (queue.current.length > 0) {
+        showNext();
+      } else {
+        setDialogTrip(null);
+      }
+    },
+    [dialogTrip, showNext],
+  );
 
   const fireNewInvites = useCallback(
     (rows: DriverHireTrip[]) => {
@@ -156,6 +177,7 @@ export function HireDriverInviteAlertProvider({ children }: { children: ReactNod
     inviteAlertVersion,
     soundReady,
     enableSound,
+    dismissInvite,
   };
 
   return (
