@@ -22,17 +22,70 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
     display: grid;
     gap: 0.45rem;
     position: sticky;
-    top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+    top: calc(env(safe-area-inset-top, 0px) + var(--hlm-shop-sticky-top, 5.5rem));
     z-index: 12;
-    padding-bottom: 0.15rem;
+    padding-bottom: 0.55rem;
     background: linear-gradient(
       180deg,
-      color-mix(in srgb, var(--hlm-shop-home-bg) 88%, transparent) 0%,
-      transparent 100%
+      #fff 0%,
+      color-mix(in srgb, var(--hlm-shop-home-bg) 94%, #fff) 55%,
+      color-mix(in srgb, var(--hlm-shop-home-bg) 78%, transparent) 100%
     );
     margin: 0 calc(-1 * var(--shell-pad, 0.85rem));
     padding-left: var(--shell-pad, 0.85rem);
     padding-right: var(--shell-pad, 0.85rem);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  .hlm-shop-home-discovery {
+    display: grid;
+    gap: 0.38rem;
+    min-width: 0;
+    padding-top: 0.05rem;
+  }
+
+  .hlm-shop-home-discovery--home {
+    gap: 0.42rem;
+    padding-top: 0.12rem;
+  }
+
+  .hlm-shop-home-recent {
+    min-width: 0;
+  }
+
+  .hlm-shop-home-shell .hlm-shop-home-discovery .hlm-cat-browse-hints {
+    margin-top: 0;
+    gap: 0.42rem;
+  }
+
+  .hlm-shop-home-shell .hlm-shop-home-discovery .hlm-cat-browse-hint {
+    min-height: 32px;
+    padding: 0.26rem 0.72rem;
+    font-size: 0.74rem;
+  }
+
+  .hlm-shop-home-shell .hlm-shop-home-recent-chip {
+    min-height: 32px;
+  }
+
+  @media (max-width: 719px) {
+    .hlm-shop-home-shell .hlm-kbd-hint {
+      display: none;
+    }
+
+    .hlm-shop-home-search-shell {
+      min-height: 54px !important;
+      border-radius: 20px !important;
+    }
+
+    .hlm-shop-home-feed {
+      gap: 0.82rem;
+    }
+
+    .hlm-shop-home-spotlight {
+      gap: 0.65rem;
+    }
   }
 
   @media (min-width: 720px) {
@@ -42,6 +95,9 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
       margin: 0;
       padding-left: 0;
       padding-right: 0;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      padding-bottom: 0.15rem;
     }
   }
 

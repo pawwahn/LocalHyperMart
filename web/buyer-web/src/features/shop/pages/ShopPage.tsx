@@ -735,39 +735,46 @@ export function ShopPage({ browseOnly = false }: Props) {
             </button>
           ) : null}
         </div>
-      </div>
-      {!inCategory && !searching && recentSearches.length > 0 ? (
-        <div style={styles.recentBlock}>
-          <span style={styles.recentLabel}>Recent</span>
-          <div style={styles.hints} aria-label="Recent searches">
-            {recentSearches.map((term) => (
-              <span key={term} style={styles.recentChip}>
-                <button type="button" style={styles.recentTerm} onClick={() => setQuery(term)}>
-                  {term}
+        {!inCategory && !searching ? (
+          <div className={browseOnly ? 'hlm-shop-home-discovery' : 'hlm-shop-home-discovery hlm-shop-home-discovery--home'}>
+            {recentSearches.length > 0 ? (
+              <div className="hlm-shop-home-recent" style={styles.recentBlock}>
+                <span style={styles.recentLabel}>Recent</span>
+                <div style={styles.hints} aria-label="Recent searches">
+                  {recentSearches.map((term) => (
+                    <span key={term} className="hlm-shop-home-recent-chip" style={styles.recentChip}>
+                      <button type="button" style={styles.recentTerm} onClick={() => setQuery(term)}>
+                        {term}
+                      </button>
+                      <button
+                        type="button"
+                        style={styles.recentForget}
+                        aria-label={`Remove ${term}`}
+                        onClick={() => forgetRecent(term)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="hlm-cat-browse-hints" aria-label="Popular searches">
+              {SEARCH_HINTS.map((hint) => (
+                <button
+                  key={hint}
+                  type="button"
+                  className="hlm-cat-browse-hint"
+                  style={{ '--hint-accent': BROWSE_HINT_TINTS[hint] ?? 'var(--accent)' } as CSSProperties}
+                  onClick={() => setQuery(hint)}
+                >
+                  {hint}
                 </button>
-                <button type="button" style={styles.recentForget} aria-label={`Remove ${term}`} onClick={() => forgetRecent(term)}>
-                  ×
-                </button>
-              </span>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      ) : null}
-      {!inCategory && !searching ? (
-        <div className="hlm-cat-browse-hints" aria-label="Popular searches">
-          {SEARCH_HINTS.map((hint) => (
-            <button
-              key={hint}
-              type="button"
-              className="hlm-cat-browse-hint"
-              style={{ '--hint-accent': BROWSE_HINT_TINTS[hint] ?? 'var(--accent)' } as CSSProperties}
-              onClick={() => setQuery(hint)}
-            >
-              {hint}
-            </button>
-          ))}
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       {voiceError ? <Banner tone="warning">{voiceError}</Banner> : null}
       {listening ? <Banner tone="info">Listening… say something like “milk” or “rice”</Banner> : null}
 
@@ -1202,7 +1209,7 @@ const styles: Record<string, CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: '0.45rem',
-    marginTop: '-0.15rem',
+    marginTop: 0,
     background: 'var(--bg-elevated)',
     border: '1px solid color-mix(in srgb, var(--border) 90%, transparent)',
     borderRadius: 12,
