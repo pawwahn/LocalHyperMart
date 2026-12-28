@@ -3,6 +3,8 @@
 export const SHOP_HOME_EXPERIENCE_CSS = `
   .hlm-shop-home-shell {
     --hlm-shop-home-bg: #e9ecf3;
+    --hlm-shop-chrome-h: 6.75rem;
+    --hlm-shop-sticky-top: calc(env(safe-area-inset-top, 0px) + var(--hlm-shop-chrome-h));
     background:
       radial-gradient(95% 50% at 12% -8%, color-mix(in srgb, var(--highlight, #f59e0b) 14%, #fff) 0%, transparent 48%),
       radial-gradient(85% 45% at 88% -4%, color-mix(in srgb, var(--accent) 16%, #fff) 0%, transparent 52%),
@@ -22,7 +24,7 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
     display: grid;
     gap: 0.45rem;
     position: sticky;
-    top: calc(env(safe-area-inset-top, 0px) + var(--hlm-shop-sticky-top, 5.5rem));
+    top: var(--hlm-shop-sticky-top);
     z-index: 12;
     padding-bottom: 0.55rem;
     background: linear-gradient(
@@ -70,6 +72,36 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
   }
 
   @media (max-width: 719px) {
+    .hlm-shop-home-shell.hlm-buyer-shell {
+      gap: 0;
+      padding-top: 0.2rem;
+    }
+
+    .hlm-shop-home-shell > header {
+      padding-bottom: 0;
+    }
+
+    .hlm-shop-home-shell .hlm-shop-chrome-card {
+      border-radius: 18px 18px 0 0 !important;
+      border-bottom: none;
+      box-shadow: none;
+      padding-bottom: 0.35rem;
+    }
+
+    .hlm-shop-home-top {
+      margin-top: 0;
+      padding-top: 0.15rem;
+      padding-bottom: 0.5rem;
+      gap: 0.38rem;
+      background: #fff;
+      border-radius: 0 0 18px 18px;
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.92) inset,
+        0 12px 30px rgba(15, 23, 42, 0.07);
+      border: 1px solid color-mix(in srgb, var(--accent) 9%, transparent);
+      border-top: none;
+    }
+
     .hlm-shop-home-shell .hlm-kbd-hint {
       display: none;
     }
