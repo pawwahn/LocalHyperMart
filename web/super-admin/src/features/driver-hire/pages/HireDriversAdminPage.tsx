@@ -16,6 +16,9 @@ import {
   type TownVm,
 } from '@/features/towns/api/townsApi';
 import {
+  activateHireDriver,
+  deactivateHireDriver,
+  deleteHireDriver,
   fetchAdminDriverHireActivityStats,
   listDriverTownRequests,
   listHireDrivers,
@@ -36,7 +39,9 @@ import { DriverHirePlatformFeesPanel } from './DriverHirePlatformPage';
 import { DriverFulfillmentPanel } from '../components/DriverFulfillmentPanel';
 
 type ApprovalFilter = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
-type DriverBrowseFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ONLINE' | 'UNPAID';
+type DriverBrowseFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ONLINE' | 'UNPAID' | 'DEACTIVATED';
+
+const ALL_TOWNS_VALUE = '__ALL__';
 type ServiceTab = 'setup' | 'drivers' | 'fulfillment' | 'kyc' | 'town-requests' | 'platform';
 
 const DRIVER_BROWSE_FILTERS: { id: DriverBrowseFilter; label: string }[] = [
@@ -46,6 +51,7 @@ const DRIVER_BROWSE_FILTERS: { id: DriverBrowseFilter; label: string }[] = [
   { id: 'REJECTED', label: 'Rejected' },
   { id: 'ONLINE', label: 'Online' },
   { id: 'UNPAID', label: 'Unpaid sub' },
+  { id: 'DEACTIVATED', label: 'Deactivated' },
 ];
 
 const SERVICE_TABS: { id: ServiceTab; label: string }[] = [
@@ -93,6 +99,7 @@ export function HireDriversAdminPage() {
   const [driverId, setDriverId] = useState('');
   const [driverSearch, setDriverSearch] = useState('');
   const [driverBrowseFilter, setDriverBrowseFilter] = useState<DriverBrowseFilter>('ALL');
+  const [driversAllTowns, setDriversAllTowns] = useState(false);
   const [kycFilter, setKycFilter] = useState<ApprovalFilter>('PENDING');
   const [kycAllTowns, setKycAllTowns] = useState(false);
 
@@ -154,7 +161,7 @@ export function HireDriversAdminPage() {
   }, [token, townId, tab]);
 
   const loadDrivers = useCallback(async () => {
-    if (!token || !townId) {
+    if (!token || (!driversAllTowns && !townId)) {
       setDrivers([]);
       setLoading(false);
       return;
@@ -162,7 +169,7 @@ export function HireDriversAdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const list = await listHireDrivers(token, townId, undefined);
+      const list = await listHireDrivers(token, driversAllTowns ? undefined : townId, undefined);
       setDrivers(list);
       setDriverId((prev) => (list.some((d) => d.id === prev) ? prev : list[0]?.id ?? ''));
     } catch (e) {
@@ -171,7 +178,7 @@ export function HireDriversAdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, townId]);
+  }, [token, townId, driversAllTowns]);
 
   const loadKyc = useCallback(async () => {
     if (!token) {
@@ -344,7 +351,63 @@ export function HireDriversAdminPage() {
     else if (tab === 'town-requests') void loadTownRequests();
   }
 
-  const townName = towns.find((t) => t.id === townId)?.displayName ?? 'this town';
+  const townName = driversAllTowns
+    ? 'All towns'
+    : (towns.find((t) => t.id === townId)?.displayName ?? 'this town');
+
+  function townLabelForDriver(driverTownId: string) {
+    return towns.find((t) => t.id === driverTownId)?.displayName ?? 'Unknown town';
+  }
+
+  async function deactivateDriver(row: HireDriverProfile) {
+    if (!token) return;
+    if (!window.confirm(`Deactivate ${row.displayName}? They cannot sign in until you activate again.`)) return;
+    setBusyId(row.id);
+    setError(null);
+    try {
+      await deactivateHireDriver(token, row.id);
+      await loadDrivers();
+      setToast(`${row.displayName} deactivated`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Deactivate failed');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function activateDriver(row: HireDriverProfile) {
+    if (!token) return;
+    setBusyId(row.id);
+    setError(null);
+    try {
+      await activateHireDriver(token, row.id);
+      await loadDrivers();
+      setToast(`${row.displayName} activated`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Activate failed');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeDriver(row: HireDriverProfile) {
+    if (!token) return;
+    const typed = window.prompt(
+      `Delete ${row.displayName}? Type DELETE to confirm. This frees their phone for a new registration.`,
+    );
+    if (typed?.trim().toUpperCase() !== 'DELETE') return;
+    setBusyId(row.id);
+    setError(null);
+    try {
+      await deleteHireDriver(token, row.id);
+      await loadDrivers();
+      setToast(`${row.displayName} removed`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Delete failed');
+    } finally {
+      setBusyId(null);
+    }
+  }
   const filteredBrowseDrivers = useMemo(
     () => filterHireDriverRows(drivers, driverSearch, driverBrowseFilter),
     [drivers, driverSearch, driverBrowseFilter],
@@ -617,13 +680,27 @@ export function HireDriversAdminPage() {
               <span style={styles.stepNum}>1</span>
               <div>
                 <h3 style={styles.cardTitle}>Town</h3>
-                <p style={styles.cardSub}>Drivers registered in this town. Approve pending ones from the KYC queue tab.</p>
+                <p style={styles.cardSub}>
+                  Pick a town or all towns. Approve pending drivers from the KYC queue tab.
+                </p>
               </div>
             </div>
             <div style={styles.row}>
               <label style={styles.fieldGrow}>
                 Town
-                <select style={styles.input} value={townId} onChange={(e) => setTownId(e.target.value)}>
+                <select
+                  style={styles.input}
+                  value={driversAllTowns ? ALL_TOWNS_VALUE : townId}
+                  onChange={(e) => {
+                    if (e.target.value === ALL_TOWNS_VALUE) {
+                      setDriversAllTowns(true);
+                    } else {
+                      setDriversAllTowns(false);
+                      setTownId(e.target.value);
+                    }
+                  }}
+                >
+                  <option value={ALL_TOWNS_VALUE}>All towns</option>
                   {towns.map((town) => (
                     <option key={town.id} value={town.id}>
                       {town.displayName}
@@ -646,7 +723,7 @@ export function HireDriversAdminPage() {
             <LoadingBlock label="Loading drivers…" />
           ) : drivers.length === 0 ? (
             <section style={styles.card}>
-              <p style={styles.muted}>No hire drivers in {townName} yet. They register from the delivery portal.</p>
+              <p style={styles.muted}>No hire drivers in {townName} yet. They register from the driver app.</p>
             </section>
           ) : (
             <section style={styles.card}>
@@ -709,6 +786,7 @@ export function HireDriversAdminPage() {
                       <DriverListRow
                         key={row.id}
                         row={row}
+                        townLabel={driversAllTowns ? townLabelForDriver(row.townId) : undefined}
                         selected={row.id === (selectedDriver?.id ?? '')}
                         onSelect={() => setDriverId(row.id)}
                       />
@@ -719,12 +797,19 @@ export function HireDriversAdminPage() {
                   {selectedDriver ? (
                     <DriverCard
                       row={selectedDriver}
-                      townName={townName}
+                      townName={
+                        driversAllTowns
+                          ? townLabelForDriver(selectedDriver.townId)
+                          : townName
+                      }
                       token={token}
                       busy={busyId === selectedDriver.id}
                       detail
                       onApprove={() => void act(selectedDriver, true)}
                       onReject={() => void act(selectedDriver, false)}
+                      onDeactivate={() => void deactivateDriver(selectedDriver)}
+                      onActivate={() => void activateDriver(selectedDriver)}
+                      onDelete={() => void removeDriver(selectedDriver)}
                     />
                   ) : (
                     <div style={styles.detailPlaceholder}>
@@ -891,6 +976,7 @@ function filterHireDriverRows(
     if (filter === 'REJECTED' && row.approvalStatus !== 'REJECTED') return false;
     if (filter === 'ONLINE' && !row.onlineStatus) return false;
     if (filter === 'UNPAID' && row.subscriptionStatus !== 'PENDING_PAYMENT') return false;
+    if (filter === 'DEACTIVATED' && row.accountStatus !== 'DISABLED') return false;
     if (!q) return true;
     const hay = `${row.displayName} ${row.phone ?? ''} ${row.aadhaarMasked} ${row.drivingLicenseNumber}`.toLowerCase();
     return hay.includes(q);
@@ -904,10 +990,12 @@ function countForBrowseFilter(rows: HireDriverProfile[], filter: DriverBrowseFil
 
 function DriverListRow({
   row,
+  townLabel,
   selected,
   onSelect,
 }: {
   row: HireDriverProfile;
+  townLabel?: string;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -927,11 +1015,15 @@ function DriverListRow({
         <span style={styles.driverListName}>{row.displayName}</span>
         <span style={styles.driverListSub}>
           {row.phone ?? '—'}
+          {townLabel ? <span> · {townLabel}</span> : null}
           {row.onlineStatus ? <span style={styles.driverListOnline}> · online</span> : null}
         </span>
       </span>
       <span style={styles.driverListBadges}>
         <span style={{ ...styles.miniStatus, ...tone }}>{row.approvalStatus}</span>
+        {row.accountStatus === 'DISABLED' ? (
+          <span style={{ ...styles.miniStatus, ...styles.toneWait }}>OFF</span>
+        ) : null}
         {row.subscriptionStatus === 'PENDING_PAYMENT' ? (
           <span style={{ ...styles.miniStatus, ...styles.toneWait }}>UNPAID</span>
         ) : null}
@@ -948,6 +1040,9 @@ function DriverCard({
   detail,
   onApprove,
   onReject,
+  onDeactivate,
+  onActivate,
+  onDelete,
 }: {
   row: HireDriverProfile;
   townName: string;
@@ -956,6 +1051,9 @@ function DriverCard({
   detail?: boolean;
   onApprove: () => void;
   onReject: () => void;
+  onDeactivate?: () => void;
+  onActivate?: () => void;
+  onDelete?: () => void;
 }) {
   const scansReady = Boolean(row.aadhaarMediaId && row.drivingLicenseMediaId);
   const statusTone = approvalTone(row.approvalStatus);
@@ -1006,7 +1104,15 @@ function DriverCard({
         <span style={{ ...styles.statusChip, ...statusTone }}>{row.approvalStatus}</span>
       </div>
 
+      {row.accountStatus === 'DISABLED' ? (
+        <p style={styles.warnInline}>Account deactivated — driver cannot sign in.</p>
+      ) : null}
+
       <dl style={styles.dl}>
+        <div style={styles.dlRow}>
+          <dt style={styles.dt}>Login</dt>
+          <dd style={styles.dd}>{row.accountStatus ?? 'ACTIVE'}</dd>
+        </div>
         <div style={styles.dlRow}>
           <dt style={styles.dt}>IDs</dt>
           <dd style={styles.dd}>
@@ -1109,6 +1215,25 @@ function DriverCard({
         </div>
       ) : row.rejectionReason ? (
         <p style={styles.rejection}>Reason: {row.rejectionReason}</p>
+      ) : null}
+
+      {row.approvalStatus !== 'PENDING' && (onDeactivate || onActivate || onDelete) ? (
+        <div style={styles.actions}>
+          {row.accountStatus === 'DISABLED' && onActivate ? (
+            <Button size="sm" disabled={busy} onClick={onActivate}>
+              Activate
+            </Button>
+          ) : onDeactivate ? (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={onDeactivate}>
+              Deactivate
+            </Button>
+          ) : null}
+          {onDelete ? (
+            <Button size="sm" variant="danger" disabled={busy} onClick={onDelete}>
+              Delete
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </Card>
   );
@@ -1330,6 +1455,7 @@ const styles: Record<string, CSSProperties> = {
   },
   muted: { margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45 },
   warn: { margin: 0, fontSize: '0.78rem', color: '#b45309', fontWeight: 700 },
+  warnInline: { margin: '0 0 0.35rem', fontSize: '0.78rem', color: '#b45309', fontWeight: 700 },
   vendorPickRow: { display: 'flex', flexWrap: 'wrap', gap: '0.4rem' },
   vendorPickOn: {
     flex: '1 1 11rem',

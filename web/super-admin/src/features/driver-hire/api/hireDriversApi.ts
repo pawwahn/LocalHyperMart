@@ -30,6 +30,7 @@ export type HireDriverProfile = {
   securityDepositBalance?: number;
   subscriptionModeEnabled?: boolean;
   displayRating?: number | null;
+  accountStatus?: string;
 };
 
 export type DriverHireAcceptRechargePlan = {
@@ -148,7 +149,33 @@ function normalizeHireDriverProfile(raw: HireDriverProfile): HireDriverProfile {
     subscriptionModeEnabled:
       bag.subscriptionModeEnabled === true || bag.subscription_mode_enabled === true,
     displayRating: numField(bag.displayRating ?? bag.display_rating) ?? null,
+    accountStatus:
+      bag.accountStatus != null
+        ? String(bag.accountStatus)
+        : bag.account_status != null
+          ? String(bag.account_status)
+          : 'ACTIVE',
   };
+}
+
+export async function deactivateHireDriver(token: string, profileId: string) {
+  const profile = await apiRequest<HireDriverProfile>(`/api/v1/admin/hire-drivers/${profileId}/deactivate`, {
+    method: 'POST',
+    token,
+  });
+  return normalizeHireDriverProfile(profile);
+}
+
+export async function activateHireDriver(token: string, profileId: string) {
+  const profile = await apiRequest<HireDriverProfile>(`/api/v1/admin/hire-drivers/${profileId}/activate`, {
+    method: 'POST',
+    token,
+  });
+  return normalizeHireDriverProfile(profile);
+}
+
+export async function deleteHireDriver(token: string, profileId: string) {
+  await apiRequest<null>(`/api/v1/admin/hire-drivers/${profileId}`, { method: 'DELETE', token });
 }
 
 export async function fetchAdminDriverHireActivityStats(

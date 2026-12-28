@@ -39,6 +39,8 @@ public class HireDriverProfileResponse {
     /** Accept credits for top-up billing (1 credit per trip accept when enabled). */
     private int acceptCreditsBalance;
     private String approvalStatus;
+    /** Login account: ACTIVE, DISABLED, or DELETED (admin-removed). */
+    private String accountStatus;
     private String rejectionReason;
     /** Last profile change — KYC upload and moderation both update this. */
     private Instant updatedAt;

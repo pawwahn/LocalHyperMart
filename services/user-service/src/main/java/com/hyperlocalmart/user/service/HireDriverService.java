@@ -17,6 +17,7 @@ import com.hyperlocalmart.user.repository.HireDriverProfileRepository;
 import com.hyperlocalmart.user.repository.HireDriverRegisterChallengeRepository;
 import com.hyperlocalmart.user.repository.RoleRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
+import com.hyperlocalmart.user.security.HashUtils;
 import com.hyperlocalmart.user.security.HireDriverRegisterRateLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -99,7 +100,7 @@ public class HireDriverService {
         HireDriverProfile profile = newDriverProfile(request, user.getId());
         applyComplimentarySubscriptionIfModeOff(profile);
         profileRepository.save(profile);
-        return toResponse(profile, user.getPhone(), List.of());
+        return toResponse(profile, user, List.of());
     }
 
     private void ensureNoExistingDriverProfileForPhone(String phone) {
@@ -212,7 +213,7 @@ public class HireDriverService {
         expireSubscriptionIfNeeded(profile);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     /** Record driver acceptance of per-ride town fee before subscription payment. */
@@ -227,7 +228,7 @@ public class HireDriverService {
         profileRepository.save(profile);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     @Transactional
@@ -254,7 +255,7 @@ public class HireDriverService {
         profile.setUpdatedBy(userId);
         profileRepository.save(profile);
         User user = userRepository.findById(userId).orElseThrow();
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     @Transactional
@@ -272,7 +273,7 @@ public class HireDriverService {
         profile.setUpdatedBy(userId);
         profileRepository.save(profile);
         User user = userRepository.findById(userId).orElseThrow();
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     @Transactional
@@ -322,7 +323,7 @@ public class HireDriverService {
                     .build());
         }
         User user = userRepository.findById(userId).orElseThrow();
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     @Transactional
@@ -339,7 +340,7 @@ public class HireDriverService {
             blockedDateRepository.delete(row);
         }
         User user = userRepository.findById(userId).orElseThrow();
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -359,12 +360,15 @@ public class HireDriverService {
         } else {
             rows = profileRepository.findByTownIdAndApprovalStatusOrderByDisplayNameAsc(townId, status);
         }
-        Map<UUID, String> phones = new HashMap<>();
-        for (HireDriverProfile p : rows) {
-            userRepository.findById(p.getUserId()).ifPresent(u -> phones.put(u.getId(), u.getPhone()));
-        }
         return rows.stream()
-                .map(p -> toResponse(p, phones.get(p.getUserId()), blockedRows(p.getId())))
+                .map(p -> {
+                    User user = userRepository.findById(p.getUserId()).orElse(null);
+                    if (user == null || user.getAccountDeletedAt() != null) {
+                        return null;
+                    }
+                    return toResponse(p, user, blockedRows(p.getId()));
+                })
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -380,7 +384,7 @@ public class HireDriverService {
         profile.setUpdatedBy(userId);
         profileRepository.save(profile);
         User user = userRepository.findById(userId).orElseThrow();
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
     }
 
     @Transactional
@@ -403,7 +407,91 @@ public class HireDriverService {
         profile.setUpdatedBy(actorId);
         profileRepository.save(profile);
         User user = userRepository.findById(profile.getUserId()).orElseThrow();
-        return toResponse(profile, user.getPhone(), blockedRows(profile.getId()));
+        return toResponse(profile, user, blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public HireDriverProfileResponse adminDeactivateAccount(UUID profileId, UUID actorId) {
+        HireDriverProfile profile = requireProfileForAccountChange(profileId);
+        User user = loadHireDriverUser(profile.getUserId());
+        user.setStatus(UserStatus.DISABLED);
+        userRepository.save(user);
+        profile.setOnlineStatus(false);
+        profile.setUpdatedBy(actorId);
+        profileRepository.save(profile);
+        return toResponse(profile, user, blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public HireDriverProfileResponse adminActivateAccount(UUID profileId, UUID actorId) {
+        HireDriverProfile profile = requireProfileForAccountChange(profileId);
+        if (profile.getApprovalStatus() != HireDriverApprovalStatus.APPROVED) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Only approved drivers can be activated — approve KYC first");
+        }
+        User user = loadHireDriverUser(profile.getUserId());
+        user.setStatus(UserStatus.ACTIVE);
+        user.setFailedLoginCount(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+        profile.setUpdatedBy(actorId);
+        profileRepository.save(profile);
+        return toResponse(profile, user, blockedRows(profile.getId()));
+    }
+
+    @Transactional
+    public void adminDeleteDriver(UUID profileId, UUID actorId) {
+        HireDriverProfile profile = requireProfileForAccountChange(profileId);
+        User user = loadHireDriverUser(profile.getUserId());
+        assertHireDriverDeletable(user);
+        Instant now = Instant.now();
+        profile.setOnlineStatus(false);
+        profile.setApprovalStatus(HireDriverApprovalStatus.REJECTED);
+        profile.setRejectionReason("Removed by admin");
+        profile.setUpdatedBy(actorId);
+        profileRepository.save(profile);
+        user.setPhone(deletedPhoneMarker(user.getId()));
+        user.setEmail(null);
+        user.setFirstName("Deleted");
+        user.setLastName("Driver");
+        user.setPasswordHash(passwordEncoder.encode(HashUtils.randomToken()));
+        user.setDefaultTownId(null);
+        user.setStatus(UserStatus.DISABLED);
+        user.setAccountDeletedAt(now);
+        user.setFailedLoginCount(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+    }
+
+    private HireDriverProfile requireProfileForAccountChange(UUID profileId) {
+        return profileRepository.findById(profileId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver not found"));
+    }
+
+    private User loadHireDriverUser(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver login not found"));
+        if (user.getAccountDeletedAt() != null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Driver was already removed");
+        }
+        return user;
+    }
+
+    private void assertHireDriverDeletable(User user) {
+        boolean staff = user.getUserRoles().stream()
+                .map(UserRole::getRole)
+                .map(Role::getName)
+                .anyMatch(name -> name == RoleName.SUPER_ADMIN
+                        || name == RoleName.APP_ADMIN_WRITE
+                        || name == RoleName.APP_ADMIN_READ);
+        if (staff) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Cannot delete platform admin accounts");
+        }
+    }
+
+    private static String deletedPhoneMarker(UUID userId) {
+        String hex = userId.toString().replace("-", "");
+        return "DEL" + hex.substring(hex.length() - 12);
     }
 
     @Transactional
@@ -516,7 +604,8 @@ public class HireDriverService {
                 .build();
     }
 
-    private HireDriverProfileResponse toResponse(HireDriverProfile profile, String phone, List<HireDriverBlockedDate> blockedRows) {
+    private HireDriverProfileResponse toResponse(HireDriverProfile profile, User user, List<HireDriverBlockedDate> blockedRows) {
+        String phone = user == null ? null : user.getPhone();
         List<LocalDate> blocked = blockedRows.stream().map(HireDriverBlockedDate::getBlockDate).toList();
         List<HireDriverBlockedDateView> blockedDetails = blockedRows.stream()
                 .map(row -> HireDriverBlockedDateView.builder()
@@ -550,6 +639,7 @@ public class HireDriverService {
                 .subscriptionModeEnabled(sub.isSubscriptionModeEnabled())
                 .acceptCreditsBalance(acceptWalletService.balance(profile.getUserId()))
                 .approvalStatus(profile.getApprovalStatus().name())
+                .accountStatus(accountStatusLabel(user))
                 .rejectionReason(profile.getRejectionReason())
                 .updatedAt(profile.getUpdatedAt())
                 .onlineStatus(profile.isOnlineStatus())
@@ -587,6 +677,16 @@ public class HireDriverService {
             return;
         }
         blockedDateRepository.deleteByProfileIdAndBookingOrderId(profile.getId(), bookingOrderId);
+    }
+
+    private static String accountStatusLabel(User user) {
+        if (user == null) {
+            return UserStatus.DISABLED.name();
+        }
+        if (user.getAccountDeletedAt() != null) {
+            return "DELETED";
+        }
+        return user.getStatus().name();
     }
 
     void expireSubscriptionIfNeeded(HireDriverProfile profile) {

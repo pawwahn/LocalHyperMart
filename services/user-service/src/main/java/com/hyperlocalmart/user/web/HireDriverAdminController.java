@@ -59,4 +59,44 @@ public class HireDriverAdminController {
         return ResponseEntity.ok(ApiResponses.ok(
                 httpRequest, hireDriverService.moderate(profileId, principal.getUserId(), request)));
     }
+
+    @PostMapping("/{profileId}/deactivate")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> deactivate(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID profileId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminAuth.requireWrite(principal == null ? null : principal.getRoles());
+        requirePrincipal(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, hireDriverService.adminDeactivateAccount(profileId, principal.getUserId())));
+    }
+
+    @PostMapping("/{profileId}/activate")
+    public ResponseEntity<ApiResponse<HireDriverProfileResponse>> activate(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID profileId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminAuth.requireWrite(principal == null ? null : principal.getRoles());
+        requirePrincipal(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, hireDriverService.adminActivateAccount(profileId, principal.getUserId())));
+    }
+
+    @DeleteMapping("/{profileId}")
+    public ResponseEntity<ApiResponse<Void>> delete(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID profileId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminAuth.requireWrite(principal == null ? null : principal.getRoles());
+        requirePrincipal(principal);
+        hireDriverService.adminDeleteDriver(profileId, principal.getUserId());
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, "Driver removed", null));
+    }
+
+    private static void requirePrincipal(AuthUserPrincipal principal) {
+        if (principal == null) {
+            throw new com.hyperlocalmart.common.exception.BusinessException(
+                    com.hyperlocalmart.common.exception.ErrorCode.UNAUTHORIZED, "Login required");
+        }
+    }
 }
