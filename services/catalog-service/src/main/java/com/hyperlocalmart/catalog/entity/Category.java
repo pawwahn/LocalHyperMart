@@ -35,6 +35,11 @@ public class Category extends BaseAuditEntity {
     @JoinColumn(name = "parent_id")
     private Category parent;
 
+    /** Shop home aisle — only for top-level categories (parent is null). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_line_id")
+    private CategoryLine categoryLine;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private CatalogItemStatus status;

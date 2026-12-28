@@ -142,6 +142,47 @@ function aisleSlot(name: string): { aisle: number; order: number } | null {
 }
 
 export function groupCategoriesIntoAisles(categories: CategoryView[]): AisleGroup[] {
+  const withLine = categories.filter((c) => c.categoryLineId && c.categoryLineName);
+  if (withLine.length > 0) {
+    const byLine = new Map<
+      string,
+      { title: string; tagline?: string | null; sort: number; categories: CategoryView[] }
+    >();
+    const unassigned: CategoryView[] = [];
+    for (const cat of categories) {
+      if (!cat.categoryLineId || !cat.categoryLineName) {
+        unassigned.push(cat);
+        continue;
+      }
+      const key = cat.categoryLineId;
+      let bucket = byLine.get(key);
+      if (!bucket) {
+        bucket = {
+          title: cat.categoryLineName,
+          tagline: cat.categoryLineTagline,
+          sort: cat.categoryLineSortOrder ?? 999,
+          categories: [],
+        };
+        byLine.set(key, bucket);
+      }
+      bucket.categories.push(cat);
+    }
+    const groups: AisleGroup[] = [...byLine.values()]
+      .sort((a, b) => a.sort - b.sort || a.title.localeCompare(b.title))
+      .map((g) => ({
+        title: g.title,
+        categories: g.categories.sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+        ),
+      }))
+      .filter((g) => g.categories.length > 0);
+    if (unassigned.length > 0) {
+      unassigned.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      groups.push({ title: 'More', categories: unassigned });
+    }
+    return groups;
+  }
+
   const buckets: CategoryView[][] = AISLE_KEYS.map(() => []);
   const more: CategoryView[] = [];
   const hidden = new Set(['vegetables', 'groceries', 'dairy', 'snacks']);

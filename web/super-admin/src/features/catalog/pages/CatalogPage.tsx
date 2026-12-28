@@ -13,21 +13,26 @@ import {
 } from '@hlm-catalog';
 import {
   createCategory,
+  createCategoryLine,
   createMasterItem,
   deleteCategory,
+  deleteCategoryLine,
   deleteMasterItem,
   fetchMasterItem,
   listCategories,
+  listCategoryLines,
   listMasterItemsPage,
   listMasterItemVendorUsages,
   listUnits,
   setMasterItemImages,
   setCategoryImage,
   updateCategory,
+  updateCategoryLine,
   updateMasterItem,
   uploadCatalogImage,
   setCategoryPaused,
   setAllCategoriesPaused,
+  type CategoryLineVm,
   type CategoryVm,
   type MasterItemVendorUsageVm,
   type MasterItemVm,
@@ -36,6 +41,14 @@ import {
 } from '../api/catalogApi';
 import { CategoryTownVisibilityDialog } from '../components/CategoryTownVisibilityDialog';
 import { CategoryItemsDialog } from '../components/CategoryItemsDialog';
+import {
+  categoriesToCsv,
+  categoryLinesToCsv,
+  downloadCsv,
+  fetchAllMasterItemsForExport,
+  masterItemsToCsv,
+  printCatalogTablePdf,
+} from '../lib/catalogExport';
 
 const PAGE_SIZE = 25;
 const CAT_PAGE_SIZE = 15;
@@ -188,7 +201,7 @@ function mergeItemTaxFromPrior(prev: MasterItemVm[], incoming: MasterItemVm[]): 
   });
 }
 
-type Tab = 'items' | 'categories' | 'subcategories' | 'history';
+type Tab = 'items' | 'lines' | 'categories' | 'subcategories' | 'history';
 type ItemSortKey = 'name' | 'category' | 'unit' | 'mrp';
 type CatSortKey = 'name' | 'parent' | 'description' | 'items';
 type SortDir = 'asc' | 'desc';
@@ -207,6 +220,7 @@ export function CatalogPage() {
   const [tab, setTab] = useState<Tab>('items');
   const [items, setItems] = useState<MasterItemVm[]>([]);
   const [categories, setCategories] = useState<CategoryVm[]>([]);
+  const [categoryLines, setCategoryLines] = useState<CategoryLineVm[]>([]);
   const [units, setUnits] = useState<UnitVm[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -248,6 +262,16 @@ export function CatalogPage() {
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
   const [catParentId, setCatParentId] = useState('');
+  const [catLineId, setCatLineId] = useState('');
+  const [lineName, setLineName] = useState('');
+  const [lineTagline, setLineTagline] = useState('');
+  const [lineSort, setLineSort] = useState('');
+  const [lineAccent, setLineAccent] = useState('');
+  const [lineEmoji, setLineEmoji] = useState('');
+  const [lineQuery, setLineQuery] = useState('');
+  const [editingLine, setEditingLine] = useState<CategoryLineVm | null>(null);
+  const [pendingLineDelete, setPendingLineDelete] = useState<CategoryLineVm | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<CategoryVm | null>(null);
   const [deleteAlert, setDeleteAlert] = useState<string | null>(null);
   const [pendingItemDelete, setPendingItemDelete] = useState<MasterItemVm | null>(null);
@@ -264,6 +288,7 @@ export function CatalogPage() {
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editParentId, setEditParentId] = useState('');
+  const [editCatLineId, setEditCatLineId] = useState('');
   const [editingItem, setEditingItem] = useState<MasterItemVm | null>(null);
   const [editItemName, setEditItemName] = useState('');
   const [editItemSearchNames, setEditItemSearchNames] = useState('');
@@ -409,6 +434,28 @@ export function CatalogPage() {
       })),
     [units],
   );
+  const lineOptions = useMemo(
+    () =>
+      [...categoryLines]
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+        .map((line) => ({
+          value: line.id,
+          label: line.name,
+          searchText: `${line.name} ${line.tagline ?? ''}`,
+        })),
+    [categoryLines],
+  );
+  const filteredLines = useMemo(() => {
+    const needle = lineQuery.trim().toLowerCase();
+    const list = needle
+      ? categoryLines.filter(
+          (line) =>
+            line.name.toLowerCase().includes(needle) ||
+            (line.tagline ?? '').toLowerCase().includes(needle),
+        )
+      : categoryLines;
+    return [...list].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  }, [categoryLines, lineQuery]);
 
   useEffect(() => {
     if (catPage > catTotalPages - 1) setCatPage(Math.max(0, catTotalPages - 1));
@@ -422,8 +469,9 @@ export function CatalogPage() {
     if (!token) return;
     const errors: string[] = [];
     try {
-      const cats = await listCategories(token);
+      const [cats, lines] = await Promise.all([listCategories(token), listCategoryLines(token)]);
       setCategories(cats);
+      setCategoryLines(lines);
       setItemCategoryId((prev) => {
         if (prev) return prev;
         const firstLeaf = cats.find((c) => c.parentId) ?? cats[0];
@@ -624,6 +672,8 @@ export function CatalogPage() {
         name,
         description: catDesc.trim() || undefined,
         parentId: showingSubs ? catParentId : null,
+        categoryLineId: !showingSubs && catLineId ? catLineId : null,
+        applyCategoryLine: !showingSubs,
       });
       setHistoryRefresh((n) => n + 1);
       setNotice(
@@ -633,7 +683,10 @@ export function CatalogPage() {
       );
       setCatName('');
       setCatDesc('');
-      if (!showingSubs) setCatParentId('');
+      if (!showingSubs) {
+        setCatParentId('');
+        setCatLineId('');
+      }
       setCatPage(0);
       await loadLookups();
       setItemCategoryId(created.id);
@@ -767,11 +820,213 @@ export function CatalogPage() {
     }
   }
 
+  async function onCreateLine(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    const name = lineName.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const sortOrder = lineSort.trim() ? Number(lineSort) : undefined;
+      await createCategoryLine(token, {
+        name,
+        tagline: lineTagline.trim() || undefined,
+        sortOrder: sortOrder != null && Number.isFinite(sortOrder) ? sortOrder : undefined,
+        accentColor: lineAccent.trim() || undefined,
+        iconEmoji: lineEmoji.trim() || undefined,
+      });
+      setHistoryRefresh((n) => n + 1);
+      setNotice(`Category line “${name}” created`);
+      setLineName('');
+      setLineTagline('');
+      setLineSort('');
+      setLineAccent('');
+      setLineEmoji('');
+      await loadLookups();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Create category line failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSaveLine(e: FormEvent) {
+    e.preventDefault();
+    if (!editingLine || !token) return;
+    const name = lineName.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const sortOrder = lineSort.trim() ? Number(lineSort) : editingLine.sortOrder;
+      await updateCategoryLine(token, editingLine.id, {
+        name,
+        tagline: lineTagline.trim() || undefined,
+        sortOrder: Number.isFinite(sortOrder) ? sortOrder : editingLine.sortOrder,
+        accentColor: lineAccent.trim() || undefined,
+        iconEmoji: lineEmoji.trim() || undefined,
+      });
+      setHistoryRefresh((n) => n + 1);
+      setNotice(`Category line “${name}” updated`);
+      setEditingLine(null);
+      await loadLookups();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Update category line failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onConfirmDeleteLine() {
+    if (!pendingLineDelete || !token) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteCategoryLine(token, pendingLineDelete.id);
+      setHistoryRefresh((n) => n + 1);
+      setNotice(`Category line “${pendingLineDelete.name}” deleted`);
+      setPendingLineDelete(null);
+      await loadLookups();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Delete category line failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEditLine(line: CategoryLineVm) {
+    setEditingLine(line);
+    setLineName(line.name);
+    setLineTagline(line.tagline ?? '');
+    setLineSort(String(line.sortOrder));
+    setLineAccent(line.accentColor ?? '');
+    setLineEmoji(line.iconEmoji ?? '');
+  }
+
+  async function exportItemsExcel() {
+    if (!token) return;
+    setExportBusy(true);
+    setError(null);
+    try {
+      const rows = await fetchAllMasterItemsForExport(token, {
+        q,
+        categoryId: filterSubCategoryId || filterCategoryId || undefined,
+        unitId: filterUnitId || undefined,
+        gstPercent: filterGstPercent ? Number(filterGstPercent) : undefined,
+        hasImages: filterHasImages === 'yes' ? true : filterHasImages === 'no' ? false : undefined,
+        sort: itemSort,
+        dir: itemDir,
+      });
+      downloadCsv(`master-items-${new Date().toISOString().slice(0, 10)}.csv`, masterItemsToCsv(rows, categories));
+      setNotice(`Exported ${rows.length} items to Excel (CSV)`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function exportItemsPdf() {
+    if (!token) return;
+    setExportBusy(true);
+    try {
+      const rows = await fetchAllMasterItemsForExport(token, {
+        q,
+        categoryId: filterSubCategoryId || filterCategoryId || undefined,
+        unitId: filterUnitId || undefined,
+        gstPercent: filterGstPercent ? Number(filterGstPercent) : undefined,
+        hasImages: filterHasImages === 'yes' ? true : filterHasImages === 'no' ? false : undefined,
+        sort: itemSort,
+        dir: itemDir,
+      });
+      printCatalogTablePdf(
+        `Master items (${rows.length})`,
+        ['Name', 'Category', 'Unit', 'MRP', 'GST %', 'Status'],
+        rows.slice(0, 800).map((i) => [
+          i.name,
+          i.parentCategoryName ? `${i.parentCategoryName} › ${i.categoryName ?? ''}` : i.categoryName ?? '',
+          i.unitName ?? '',
+          i.mrp != null ? String(i.mrp) : '',
+          i.gstPercent != null ? String(i.gstPercent) : '',
+          i.status,
+        ]),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  function exportCategoriesExcel() {
+    const mode = showingSubs ? 'subcategories' : 'categories';
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadCsv(
+      `${mode}-${stamp}.csv`,
+      categoriesToCsv(filteredCategories, mode),
+    );
+    setNotice(`Exported ${filteredCategories.length} ${mode} to Excel (CSV)`);
+  }
+
+  function exportCategoriesPdf() {
+    const title = showingSubs
+      ? `Sub-categories (${filteredCategories.length})`
+      : `Categories (${filteredCategories.length})`;
+    if (showingSubs) {
+      printCatalogTablePdf(
+        title,
+        ['Name', 'Category', 'Line', 'Items'],
+        filteredCategories.map((c) => [
+          c.name,
+          c.parentName ?? '',
+          c.categoryLineName ?? '',
+          String(c.itemCount ?? 0),
+        ]),
+      );
+      return;
+    }
+    printCatalogTablePdf(
+      title,
+      ['Name', 'Category line', 'Items', 'Status'],
+      filteredCategories.map((c) => [
+        c.name,
+        c.categoryLineName ?? '',
+        String(c.itemCount ?? 0),
+        c.status ?? 'ACTIVE',
+      ]),
+    );
+  }
+
+  function exportLinesExcel() {
+    downloadCsv(
+      `category-lines-${new Date().toISOString().slice(0, 10)}.csv`,
+      categoryLinesToCsv(filteredLines),
+    );
+    setNotice(`Exported ${filteredLines.length} category lines to Excel (CSV)`);
+  }
+
+  function exportLinesPdf() {
+    printCatalogTablePdf(
+      `Category lines (${filteredLines.length})`,
+      ['Name', 'Tagline', 'Sort', 'Categories'],
+      filteredLines.map((line) => [
+        line.name,
+        line.tagline ?? '',
+        String(line.sortOrder),
+        String(line.categoryCount ?? 0),
+      ]),
+    );
+  }
+
   function openEdit(cat: CategoryVm) {
     setEditing(cat);
     setEditName(cat.name);
     setEditDesc(scrubCompetitorBranding(cat.description ?? ''));
     setEditParentId(cat.parentId ?? '');
+    setEditCatLineId(cat.categoryLineId ?? '');
     setError(null);
   }
 
@@ -839,6 +1094,8 @@ export function CatalogPage() {
         description: editDesc.trim() || undefined,
         parentId: editParentId || null,
         applyParent: true,
+        categoryLineId: !editParentId ? editCatLineId || null : null,
+        applyCategoryLine: !editParentId,
       });
       setHistoryRefresh((n) => n + 1);
       setNotice(
@@ -1130,6 +1387,15 @@ export function CatalogPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'lines'}
+          style={tab === 'lines' ? styles.tabActive : styles.tab}
+          onClick={() => setTab('lines')}
+        >
+          Category lines
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'categories'}
           style={tab === 'categories' ? styles.tabActive : styles.tab}
           onClick={() => {
@@ -1198,6 +1464,26 @@ export function CatalogPage() {
                 >
                   Add item
                 </button>
+              </div>
+              <div style={styles.bulkActions}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={exportBusy || loading}
+                  onClick={() => void exportItemsExcel()}
+                >
+                  Download Excel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={exportBusy || loading}
+                  onClick={() => void exportItemsPdf()}
+                >
+                  Download PDF
+                </Button>
               </div>
                 <label style={styles.sortInline}>
                   Sort
@@ -1449,6 +1735,140 @@ export function CatalogPage() {
             />
           </section>
         </div>
+      ) : tab === 'lines' ? (
+        <div style={styles.itemsPage}>
+          <section style={styles.sectionCard} aria-labelledby="catalog-add-line-heading">
+            <div style={styles.addStripHead}>
+              <h2 id="catalog-add-line-heading" style={styles.addTitle}>
+                Add category line
+              </h2>
+            </div>
+            <form
+              style={{
+                ...styles.catFormInline,
+                gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1.2fr) 72px 88px 56px minmax(140px, auto)',
+              }}
+              onSubmit={(e) => void onCreateLine(e)}
+            >
+              <TextField
+                label="Name"
+                value={lineName}
+                onChange={(e) => setLineName(e.target.value)}
+                placeholder="e.g. Fresh items"
+              />
+              <TextField
+                label="Tagline"
+                value={lineTagline}
+                onChange={(e) => setLineTagline(e.target.value)}
+                placeholder="Farm to your door"
+              />
+              <TextField
+                label="Sort"
+                value={lineSort}
+                onChange={(e) => setLineSort(e.target.value)}
+                placeholder="10"
+              />
+              <TextField
+                label="Accent"
+                value={lineAccent}
+                onChange={(e) => setLineAccent(e.target.value)}
+                placeholder="#009111"
+              />
+              <TextField
+                label="Icon"
+                value={lineEmoji}
+                onChange={(e) => setLineEmoji(e.target.value)}
+                placeholder="🥬"
+              />
+              <div style={styles.addCreateWrap}>
+                <Button type="submit" size="sm" disabled={busy || !lineName.trim() || !canWriteConfig}>
+                  Create line
+                </Button>
+              </div>
+            </form>
+          </section>
+          <section style={styles.listSection} aria-labelledby="catalog-lines-heading">
+            <div style={styles.toolbar}>
+              <div style={styles.toolbarTop}>
+                <h2 id="catalog-lines-heading" style={styles.h2}>
+                  Category lines
+                  <span style={styles.countInline}>{filteredLines.length}</span>
+                </h2>
+                <div style={styles.bulkActions}>
+                  <Button type="button" size="sm" variant="ghost" disabled={exportBusy} onClick={exportLinesExcel}>
+                    Download Excel
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" disabled={exportBusy} onClick={exportLinesPdf}>
+                    Download PDF
+                  </Button>
+                </div>
+              </div>
+              <TextField
+                label="Search"
+                value={lineQuery}
+                onChange={(e) => setLineQuery(e.target.value)}
+                placeholder="Search category lines"
+                aria-label="Search category lines"
+              />
+            </div>
+            <div style={styles.tableWrap}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Name</th>
+                    <th style={styles.th}>Tagline</th>
+                    <th style={styles.th}>Sort</th>
+                    <th style={styles.th}>Categories</th>
+                    <th style={styles.thRight}> </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLines.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={styles.empty}>
+                        {lineQuery.trim() ? 'No category lines match.' : 'No category lines yet.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredLines.map((line) => (
+                      <tr key={line.id}>
+                        <td style={styles.td}>
+                          <strong>
+                            {line.iconEmoji ? `${line.iconEmoji} ` : ''}
+                            {line.name}
+                          </strong>
+                        </td>
+                        <td style={styles.tdMuted}>{line.tagline || '—'}</td>
+                        <td style={styles.tdMuted}>{line.sortOrder}</td>
+                        <td style={styles.tdMuted}>{line.categoryCount ?? 0}</td>
+                        <td style={styles.tdRight}>
+                          <div style={styles.rowActions}>
+                            <button
+                              type="button"
+                              style={styles.editLink}
+                              disabled={busy || !canWriteConfig}
+                              onClick={() => openEditLine(line)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              style={styles.deleteLink}
+                              disabled={busy || !canWriteConfig}
+                              onClick={() => setPendingLineDelete(line)}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       ) : tab === 'categories' || tab === 'subcategories' ? (
         <div style={styles.itemsPage}>
           <section style={styles.sectionCard} aria-labelledby="catalog-add-category-heading">
@@ -1462,7 +1882,7 @@ export function CatalogPage() {
                 ...styles.catFormInline,
                 gridTemplateColumns: showingSubs
                   ? 'minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(160px, auto)'
-                  : 'minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(160px, auto)',
+                  : 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(160px, auto)',
               }}
               onSubmit={(e) => void onCreateCategory(e)}
             >
@@ -1483,7 +1903,17 @@ export function CatalogPage() {
                   onChange={setCatParentId}
                   placeholder="Choose category"
                 />
-              ) : null}
+              ) : (
+                <SearchSelect
+                  compact
+                  label="Category line"
+                  noun="category lines"
+                  value={catLineId}
+                  options={[{ value: '', label: 'No line' }, ...lineOptions]}
+                  onChange={setCatLineId}
+                  placeholder="Choose line"
+                />
+              )}
               <TextField
                 label="Description"
                 value={catDesc}
@@ -1545,7 +1975,27 @@ export function CatalogPage() {
                 </select>
               </label>
               <div style={styles.bulkActions}>
+                <div style={styles.bulkActions}>
                 <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={exportBusy}
+                  onClick={exportCategoriesExcel}
+                >
+                  Download Excel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={exportBusy}
+                  onClick={exportCategoriesPdf}
+                >
+                  Download PDF
+                </Button>
+              </div>
+              <Button
                   type="button"
                   size="sm"
                   variant="ghost"
@@ -1598,6 +2048,7 @@ export function CatalogPage() {
                       onSort={toggleCatSort}
                     />
                   ) : null}
+                  <th style={styles.th}>Category line</th>
                   <SortTh
                     label="Description"
                     column="description"
@@ -1620,7 +2071,7 @@ export function CatalogPage() {
               <tbody>
                 {pagedCategories.length === 0 ? (
                   <tr>
-                    <td colSpan={showingSubs ? 7 : 6} style={styles.empty}>
+                    <td colSpan={showingSubs ? 8 : 7} style={styles.empty}>
                       {catQuery.trim()
                         ? showingSubs
                           ? 'No sub-categories match.'
@@ -1648,6 +2099,7 @@ export function CatalogPage() {
                         <strong>{c.name}</strong>
                       </td>
                       {showingSubs ? <td style={styles.tdMuted}>{c.parentName || '—'}</td> : null}
+                      <td style={styles.tdMuted}>{c.categoryLineName || '—'}</td>
                       <td style={styles.tdMuted}>
                         {scrubCompetitorBranding(c.description || '') || '—'}
                       </td>
@@ -2312,6 +2764,62 @@ export function CatalogPage() {
         </div>
       ) : null}
 
+      {editingLine ? (
+        <div
+          style={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !busy) setEditingLine(null);
+          }}
+        >
+          <form
+            style={styles.editDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-line-title"
+            onSubmit={(e) => void onSaveLine(e)}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <h2 id="edit-line-title" style={styles.editTitle}>
+              Edit category line
+            </h2>
+            <div style={styles.editRow}>
+              <TextField label="Name" value={lineName} onChange={(e) => setLineName(e.target.value)} />
+              <TextField label="Tagline" value={lineTagline} onChange={(e) => setLineTagline(e.target.value)} />
+              <TextField label="Sort order" value={lineSort} onChange={(e) => setLineSort(e.target.value)} />
+              <TextField label="Accent color" value={lineAccent} onChange={(e) => setLineAccent(e.target.value)} />
+              <TextField label="Icon" value={lineEmoji} onChange={(e) => setLineEmoji(e.target.value)} />
+            </div>
+            <div style={styles.editActions}>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditingLine(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy || !lineName.trim()}>
+                {busy ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingLineDelete)}
+        title="Delete category line?"
+        description={
+          pendingLineDelete
+            ? `“${pendingLineDelete.name}” will be removed. Reassign its categories first.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        danger
+        busy={busy}
+        onConfirm={() => void onConfirmDeleteLine()}
+        onClose={() => {
+          if (!busy) setPendingLineDelete(null);
+        }}
+      />
+
       {editing ? (
         <div
           style={styles.modalBackdrop}
@@ -2346,9 +2854,23 @@ export function CatalogPage() {
                   { value: '', label: 'Top-level category' },
                   ...parentCategoryOptions.filter((opt) => opt.value !== editing?.id),
                 ]}
-                onChange={setEditParentId}
+                onChange={(id) => {
+                  setEditParentId(id);
+                  if (id) setEditCatLineId('');
+                }}
                 placeholder="Top-level category"
               />
+              {!editParentId ? (
+                <SearchSelect
+                  compact
+                  label="Category line"
+                  noun="category lines"
+                  value={editCatLineId}
+                  options={[{ value: '', label: 'No line' }, ...lineOptions]}
+                  onChange={setEditCatLineId}
+                  placeholder="Choose line"
+                />
+              ) : null}
               <TextField
                 label="Description"
                 value={editDesc}

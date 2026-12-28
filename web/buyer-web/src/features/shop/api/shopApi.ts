@@ -429,6 +429,10 @@ export type CategoryView = {
   imageUrl?: string | null;
   parentId?: string | null;
   parentName?: string | null;
+  categoryLineId?: string | null;
+  categoryLineName?: string | null;
+  categoryLineTagline?: string | null;
+  categoryLineSortOrder?: number | null;
 };
 
 export async function fetchCategories(townId?: string): Promise<CategoryView[]> {

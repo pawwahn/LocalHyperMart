@@ -24,4 +24,10 @@ public class CreateCategoryRequest {
      * Omit both to keep the current parent (rename-only clients).
      */
     private Boolean applyParent;
+
+    /** Top-level category only — which home aisle line this category belongs to. */
+    private UUID categoryLineId;
+
+    /** On update, line is applied when this is true or categoryLineId is set. */
+    private Boolean applyCategoryLine;
 }

@@ -28,6 +28,10 @@ export type CategoryVm = {
   description?: string | null;
   parentId?: string | null;
   parentName?: string | null;
+  categoryLineId?: string | null;
+  categoryLineName?: string | null;
+  categoryLineTagline?: string | null;
+  categoryLineSortOrder?: number | null;
   status?: string;
   imageUrl?: string | null;
   imageMediaId?: string | null;
@@ -98,7 +102,63 @@ export type CreateCategoryInput = {
   description?: string;
   parentId?: string | null;
   applyParent?: boolean;
+  categoryLineId?: string | null;
+  applyCategoryLine?: boolean;
 };
+
+export type CategoryLineVm = {
+  id: string;
+  name: string;
+  tagline?: string | null;
+  sortOrder: number;
+  accentColor?: string | null;
+  iconEmoji?: string | null;
+  status?: string;
+  categoryCount?: number;
+};
+
+export type CreateCategoryLineInput = {
+  name: string;
+  tagline?: string;
+  sortOrder?: number;
+  accentColor?: string;
+  iconEmoji?: string;
+};
+
+export async function listCategoryLines(token: string): Promise<CategoryLineVm[]> {
+  const data = await apiRequest<{ items: CategoryLineVm[] }>('/api/v1/catalog/category-lines', { token });
+  return data.items ?? [];
+}
+
+export async function createCategoryLine(
+  token: string,
+  input: CreateCategoryLineInput,
+): Promise<CategoryLineVm> {
+  return apiRequest<CategoryLineVm>('/api/v1/catalog/category-lines', {
+    method: 'POST',
+    token,
+    body: input,
+  });
+}
+
+export async function updateCategoryLine(
+  token: string,
+  lineId: string,
+  input: CreateCategoryLineInput,
+): Promise<CategoryLineVm> {
+  return apiRequest<CategoryLineVm>(`/api/v1/catalog/category-lines/${lineId}`, {
+    method: 'PATCH',
+    token,
+    body: input,
+  });
+}
+
+export async function deleteCategoryLine(token: string, lineId: string): Promise<void> {
+  await apiRequest<{ deleted: boolean }>(`/api/v1/catalog/category-lines/${lineId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
 
 function mapMaster(i: MasterItemDto): MasterItemVm {
   const raw = i as MasterItemDto & { hsn_code?: string; gst_percent?: number; cess_percent?: number };

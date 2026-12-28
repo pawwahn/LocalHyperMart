@@ -15,7 +15,13 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     @Query("SELECT c FROM Category c LEFT JOIN FETCH c.parent WHERE c.status = :status ORDER BY c.name ASC")
     List<Category> findByStatusOrderByNameAsc(@Param("status") CatalogItemStatus status);
 
-    @Query("SELECT c FROM Category c LEFT JOIN FETCH c.parent ORDER BY c.name ASC")
+    @Query("""
+            SELECT c FROM Category c
+            LEFT JOIN FETCH c.parent p
+            LEFT JOIN FETCH p.categoryLine
+            LEFT JOIN FETCH c.categoryLine
+            ORDER BY c.name ASC
+            """)
     List<Category> findAllByOrderByNameAsc();
 
     boolean existsByNameIgnoreCase(String name);
@@ -25,6 +31,10 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     boolean existsByParent_Id(UUID parentId);
 
     List<Category> findByParent_Id(UUID parentId);
+
+    long countByCategoryLine_Id(UUID categoryLineId);
+
+    long countByCategoryLine_IdAndParentIsNull(UUID categoryLineId);
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Category c SET c.status = :status, c.updatedBy = :updatedBy")

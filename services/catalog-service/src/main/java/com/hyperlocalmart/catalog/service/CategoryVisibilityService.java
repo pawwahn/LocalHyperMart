@@ -245,12 +245,20 @@ public class CategoryVisibilityService {
 
     static CategoryResponse toCategory(Category category, long hiddenTownCount, long liveTownCount, long itemCount) {
         Category parent = category.getParent();
+        var line = category.getParent() == null ? category.getCategoryLine() : null;
+        if (line == null && parent != null) {
+            line = parent.getCategoryLine();
+        }
         return CategoryResponse.builder()
                 .id(category.getId())
                 .name(category.getName())
                 .description(SearchNames.scrubCompetitorBranding(category.getDescription()))
                 .parentId(parent == null ? null : parent.getId())
                 .parentName(parent == null ? null : parent.getName())
+                .categoryLineId(line == null ? null : line.getId())
+                .categoryLineName(line == null ? null : line.getName())
+                .categoryLineTagline(line == null ? null : line.getTagline())
+                .categoryLineSortOrder(line == null ? null : line.getSortOrder())
                 .imageMediaId(category.getImageMediaId())
                 .imageUrl(category.getImageUrl())
                 .status(category.getStatus() == null ? CatalogItemStatus.ACTIVE.name() : category.getStatus().name())

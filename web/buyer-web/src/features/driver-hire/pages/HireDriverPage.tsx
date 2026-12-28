@@ -38,6 +38,7 @@ import {
   tripTypeLabel,
 } from '@/features/driver-hire/lib/driverHireTripType';
 import { RouteGeoInput } from '@/features/driver-hire/components/RouteGeoInput';
+import { ConfirmDialog } from '@/features/shop/components/ConfirmDialog';
 import { evaluateScheduleRisk } from '@/features/driver-hire/lib/driverHireScheduleRisk';
 import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
 import {
@@ -1908,6 +1909,7 @@ export function HireDriverPage() {
   const [needHalting, setNeedHalting] = useState<'no' | 'yes'>('no');
   const [tripType, setTripType] = useState<DriverHireTripType>('ROUND_TRIP');
   const [oneWayAlertOpen, setOneWayAlertOpen] = useState(false);
+  const [walletConfirmOpen, setWalletConfirmOpen] = useState(false);
 
   const tripStartIso = useMemo(() => {
     if (!tripDate || !tripTime) return '';
@@ -2246,7 +2248,7 @@ export function HireDriverPage() {
     tripStartInPast,
   ]);
 
-  const onBook = async () => {
+  const executeBook = async () => {
     if (!session?.accessToken || !townId) return;
     if (!canAttemptBook) {
       setError('Pick at least one driver and set when you need them.');
@@ -2329,7 +2331,26 @@ export function HireDriverPage() {
       setError(e instanceof Error ? e.message : 'Booking failed');
     } finally {
       setBusy(false);
+      setWalletConfirmOpen(false);
     }
+  };
+
+  const onBook = () => {
+    if (!session?.accessToken || !townId) return;
+    if (!canAttemptBook) {
+      setError('Pick at least one driver and set when you need them.');
+      return;
+    }
+    if (!pickup.trim() || !drop.trim()) {
+      setError('Enter pickup and drop before booking.');
+      document.querySelector('.hlm-dh-route')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (!readyToBook) {
+      if (bookBlocker) setError(bookBlocker);
+      return;
+    }
+    setWalletConfirmOpen(true);
   };
 
   const shellProps = {
@@ -2378,6 +2399,20 @@ export function HireDriverPage() {
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={walletConfirmOpen}
+        title="Booking fee & wallet"
+        description={`You pay ${money(driverHireBookingFee)} now to alert the drivers you picked.`}
+        note="If no driver is found, that amount is added to your KoyaKart wallet and can be used anytime."
+        confirmLabel={`Pay ${money(driverHireBookingFee)} & alert drivers`}
+        cancelLabel="Go back"
+        busy={busy}
+        onClose={() => {
+          if (!busy) setWalletConfirmOpen(false);
+        }}
+        onConfirm={() => void executeBook()}
+      />
 
       {oneWayAlertOpen ? (
         <div className="hlm-dh-oneway-backdrop" role="dialog" aria-modal aria-labelledby="dh-oneway-title">

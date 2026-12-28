@@ -24,11 +24,13 @@ import com.hyperlocalmart.catalog.dto.response.BulkSyncVendorListingsResponse;
 import com.hyperlocalmart.catalog.dto.response.VendorListingResponse;
 import com.hyperlocalmart.catalog.entity.CatalogItemStatus;
 import com.hyperlocalmart.catalog.entity.Category;
+import com.hyperlocalmart.catalog.entity.CategoryLine;
 import com.hyperlocalmart.catalog.entity.MasterItem;
 import com.hyperlocalmart.catalog.entity.MasterItemImage;
 import com.hyperlocalmart.catalog.entity.Unit;
 import com.hyperlocalmart.catalog.entity.VendorListing;
 import com.hyperlocalmart.catalog.entity.VendorListingImage;
+import com.hyperlocalmart.catalog.repository.CategoryLineRepository;
 import com.hyperlocalmart.catalog.repository.CategoryRepository;
 import com.hyperlocalmart.catalog.repository.MasterItemImageRepository;
 import com.hyperlocalmart.catalog.repository.MasterItemRepository;
@@ -66,6 +68,7 @@ public class VendorListingService {
     private final com.hyperlocalmart.catalog.repository.FoodMenuItemRepository foodMenuItemRepository;
     private final com.hyperlocalmart.catalog.repository.RecipeIngredientRepository recipeIngredientRepository;
     private final CategoryRepository categoryRepository;
+    private final CategoryLineRepository categoryLineRepository;
     private final UnitRepository unitRepository;
     private final VendorShopClient vendorShopClient;
     private final AdminAuditClient adminAuditClient;
@@ -352,6 +355,7 @@ public class VendorListingService {
                 .description(blankToNull(
                         SearchNames.scrubCompetitorBranding(request.getDescription())))
                 .parent(parent)
+                .categoryLine(parent == null ? resolveCategoryLine(request.getCategoryLineId()) : null)
                 .status(CatalogItemStatus.ACTIVE)
                 .build();
         category.setCreatedBy(actorUserId);
@@ -415,7 +419,15 @@ public class VendorListingService {
         category.setDescription(blankToNull(
                 SearchNames.scrubCompetitorBranding(request.getDescription())));
         if (Boolean.TRUE.equals(request.getApplyParent()) || request.getParentId() != null) {
-            category.setParent(resolveParentCategory(request.getParentId(), categoryId));
+            Category parent = resolveParentCategory(request.getParentId(), categoryId);
+            category.setParent(parent);
+            if (parent != null) {
+                category.setCategoryLine(null);
+            }
+        }
+        if (category.getParent() == null
+                && (Boolean.TRUE.equals(request.getApplyCategoryLine()) || request.getCategoryLineId() != null)) {
+            category.setCategoryLine(resolveCategoryLine(request.getCategoryLineId()));
         }
         category.setUpdatedBy(actorUserId);
         Category saved = categoryRepository.save(category);
@@ -479,6 +491,14 @@ public class VendorListingService {
                     "Move sub-categories first before making this a sub-category");
         }
         return parent;
+    }
+
+    private CategoryLine resolveCategoryLine(UUID lineId) {
+        if (lineId == null) {
+            return null;
+        }
+        return categoryLineRepository.findById(lineId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Category line not found"));
     }
 
     static String normalizeCategoryName(String raw) {

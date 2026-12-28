@@ -211,6 +211,10 @@ export function PickerTimeField({
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
     onChange(e.target.value);
+    const el = e.currentTarget;
+    requestAnimationFrame(() => {
+      el.blur();
+    });
   }
 
   function blockTextEntry(e: KeyboardEvent<HTMLInputElement>) {
