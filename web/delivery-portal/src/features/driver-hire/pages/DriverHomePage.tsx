@@ -81,6 +81,7 @@ export function DriverHomePage() {
   const [acceptPlans, setAcceptPlans] = useState<DriverHireAcceptRechargePlanVm[]>([]);
   const [selectedAcceptPlanId, setSelectedAcceptPlanId] = useState<string | null>(null);
   const [showAcceptCheckout, setShowAcceptCheckout] = useState(false);
+  const [topUpAgainOpen, setTopUpAgainOpen] = useState(false);
   const [perRideAcked, setPerRideAcked] = useState(false);
   const [showPerRideAlert, setShowPerRideAlert] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
@@ -165,6 +166,8 @@ export function DriverHomePage() {
   const showSubscriptionPlanPicker = subscriptionModeOn && canPay && (sub.needsPayment || sub.renewalDue);
   const showAcceptPlanPicker =
     packMode && canPay && (!packBillingReady || (me?.acceptCreditsBalance ?? 0) <= 1);
+  const showAcceptTopUpUi =
+    showAcceptPlanPicker || (topUpAgainOpen && packMode && canPay);
   const selectedAcceptPlan = acceptPlans.find((p) => p.id === selectedAcceptPlanId) ?? null;
   /** Per-ride platform fee applies only when monthly/yearly subscription billing is on. */
   const effectivePerTripFee = subscriptionModeOn ? perTripFee : 0;
@@ -199,7 +202,7 @@ export function DriverHomePage() {
 
   async function acknowledgePerRide() {
     if (!token) return;
-    const ackPlan = showAcceptPlanPicker ? selectedAcceptPlanId : selectedPlan;
+    const ackPlan = showAcceptTopUpUi ? selectedAcceptPlanId : selectedPlan;
     if (!ackPlan) return;
     setError(null);
     try {
@@ -262,7 +265,7 @@ export function DriverHomePage() {
   }
 
   const readyToPaySubscription = showSubscriptionPlanPicker && selectedPlan !== null && perRideAcked;
-  const readyToPayAcceptTopUp = showAcceptPlanPicker && selectedAcceptPlanId !== null && perRideAcked;
+  const readyToPayAcceptTopUp = showAcceptTopUpUi && selectedAcceptPlanId !== null && perRideAcked;
 
   async function payAcceptTopUp() {
     if (!token || !canPay || !perRideAcked || !selectedAcceptPlanId || !selectedAcceptPlan) return;
@@ -297,6 +300,7 @@ export function DriverHomePage() {
         setSelectedAcceptPlanId(null);
         setPerRideAcked(false);
         setShowAcceptCheckout(false);
+        setTopUpAgainOpen(false);
         setNotice('Top-up confirmed — credits and security deposit are updated on your profile.');
         await reload();
       }
@@ -522,11 +526,44 @@ export function DriverHomePage() {
             </div>
           ) : null}
 
-          {showAcceptPlanPicker ? (
+          {packMode && canPay && packBillingReady && !showAcceptPlanPicker ? (
+            <section style={styles.topUpAgainCard} aria-label="Top up again">
+              <div style={styles.topUpAgainHead}>
+                <div>
+                  <h3 style={styles.topUpAgainTitle}>Top up again</h3>
+                  <p style={styles.topUpAgainLead}>
+                    You have <strong>{me?.acceptCreditsBalance ?? 0}</strong> accept credit
+                    {(me?.acceptCreditsBalance ?? 0) === 1 ? '' : 's'} — add more anytime. New credits stack on your
+                    wallet{depositTopUpDue > 0 ? '; security top-up is included if still due.' : '.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  style={styles.topUpAgainToggle}
+                  aria-expanded={topUpAgainOpen}
+                  onClick={() => {
+                    setTopUpAgainOpen((open) => {
+                      if (open) {
+                        setSelectedAcceptPlanId(null);
+                        setPerRideAcked(false);
+                        setShowAcceptCheckout(false);
+                      }
+                      return !open;
+                    });
+                  }}
+                >
+                  {topUpAgainOpen ? 'Close' : 'Add credits'}
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {showAcceptTopUpUi ? (
             <div style={{ ...styles.payBlock, ...styles.packPayBlock }}>
               <p style={styles.payHint}>
-                Choose an accept top-up plan — confirm per-ride charges — then pay. Security deposit top-up is included
-                when required.
+                {showAcceptPlanPicker
+                  ? 'Choose an accept top-up plan — confirm terms — then pay. Security deposit top-up is included when required.'
+                  : 'Pick a pack — confirm — then pay. Credits are added to your current balance.'}
               </p>
               {acceptPlans.length === 0 ? (
                 <Banner tone="warning">Top-up plans are not configured for your town yet — contact hub or admin.</Banner>
@@ -556,6 +593,11 @@ export function DriverHomePage() {
               {readyToPayAcceptTopUp && selectedAcceptPlan ? (
                 <p style={styles.planReady}>{selectedAcceptPlan.label ?? 'Plan'} selected — review breakdown and pay.</p>
               ) : null}
+              {topUpAgainOpen && !showAcceptPlanPicker && readyToPayAcceptTopUp ? (
+                <Button fullWidth size="lg" style={styles.paySubBtn} disabled={payBusy} onClick={() => setShowAcceptCheckout(true)}>
+                  {payBusy ? 'Confirming payment…' : 'Review payment breakdown'}
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
@@ -564,7 +606,7 @@ export function DriverHomePage() {
             perTripFee={effectivePerTripFee}
             packMode={packMode}
             planLabel={
-              showAcceptPlanPicker && selectedAcceptPlan
+              showAcceptTopUpUi && selectedAcceptPlan
                 ? selectedAcceptPlan.label ?? 'Top-up'
                 : selectedPlan === 'YEARLY'
                   ? 'Yearly'
@@ -656,7 +698,7 @@ export function DriverHomePage() {
                 ? me.onlineStatus
                   ? styles.onlineOn
                   : styles.onlineOff
-                : readyToPaySubscription || readyToPayAcceptTopUp
+                : readyToPaySubscription || (readyToPayAcceptTopUp && showAcceptPlanPicker)
                   ? styles.paySubBtn
                   : undefined
             }
@@ -1155,6 +1197,37 @@ const styles: Record<string, CSSProperties> = {
     color: 'var(--accent-hover)',
   },
   packPlanMeta: { gridColumn: '1', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 },
+  topUpAgainCard: {
+    padding: '0.75rem 0.85rem',
+    borderRadius: 16,
+    border: '1px solid color-mix(in srgb, var(--accent) 30%, var(--border))',
+    background:
+      'linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--bg-elevated)), var(--bg-elevated))',
+    boxShadow: '0 10px 28px color-mix(in srgb, var(--text) 6%, transparent)',
+  },
+  topUpAgainHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  topUpAgainTitle: { margin: 0, fontSize: '0.9rem', fontWeight: 900, letterSpacing: '-0.01em' },
+  topUpAgainLead: {
+    margin: '0.25rem 0 0',
+    fontSize: '0.72rem',
+    color: 'var(--text-muted)',
+    lineHeight: 1.4,
+    fontWeight: 600,
+    maxWidth: '28rem',
+  },
+  topUpAgainToggle: {
+    flexShrink: 0,
+    border: '1px solid color-mix(in srgb, var(--accent) 45%, var(--border))',
+    borderRadius: 999,
+    padding: '0.4rem 0.85rem',
+    fontSize: '0.72rem',
+    fontWeight: 800,
+    cursor: 'pointer',
+    font: 'inherit',
+    color: 'var(--accent-hover)',
+    background: 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
+    boxShadow: '0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent)',
+  },
   onlineOn: { background: '#0f766e', boxShadow: '0 4px 14px rgba(15, 118, 110, 0.35)' },
   onlineOff: { background: '#334155' },
   tripPanel: {
