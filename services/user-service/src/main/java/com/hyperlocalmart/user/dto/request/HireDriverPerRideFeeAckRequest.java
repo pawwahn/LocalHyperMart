@@ -6,7 +6,7 @@ import lombok.Data;
 @Data
 public class HireDriverPerRideFeeAckRequest {
 
-    /** MONTHLY or YEARLY — must match the subscription plan about to be paid. */
+    /** MONTHLY, YEARLY, or accept top-up plan UUID — must match the plan about to be paid. */
     @NotBlank
     private String plan;
 }

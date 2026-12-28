@@ -78,7 +78,7 @@ public class HireDriverProfile extends BaseAuditEntity {
     @Column(name = "per_ride_fee_acknowledged_at")
     private Instant perRideFeeAcknowledgedAt;
 
-    @Column(name = "per_ride_fee_ack_plan", length = 16)
+    @Column(name = "per_ride_fee_ack_plan", length = 64)
     private String perRideFeeAckPlan;
 
     @Enumerated(EnumType.STRING)
