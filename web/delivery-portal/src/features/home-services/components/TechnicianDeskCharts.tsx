@@ -15,7 +15,7 @@ export function InviteOutcomeDonut({
   let offset = 0;
   const arcs =
     total <= 0
-      ? [{ dash: c, gap: 0, color: '#2a3544', offset: 0 }]
+      ? [{ dash: c, gap: 0, color: '#e8ecf2', offset: 0 }]
       : segments
           .filter((s) => s.value > 0)
           .map((s) => {
@@ -28,7 +28,7 @@ export function InviteOutcomeDonut({
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#1e2836" strokeWidth={14} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#e8ecf2" strokeWidth={14} />
       {arcs.map((a, i) => (
         <circle
           key={i}
@@ -44,10 +44,10 @@ export function InviteOutcomeDonut({
           transform={`rotate(-90 ${cx} ${cy})`}
         />
       ))}
-      <text x={cx} y={cy - 4} textAnchor="middle" fill="#f4f7fb" fontSize="17" fontWeight="700">
+      <text x={cx} y={cy - 4} textAnchor="middle" fill="#1a2332" fontSize="17" fontWeight="700">
         {total}
       </text>
-      <text x={cx} y={cy + 12} textAnchor="middle" fill="#8b9cb3" fontSize="9" fontWeight="600">
+      <text x={cx} y={cy + 12} textAnchor="middle" fill="#5c6b7f" fontSize="9" fontWeight="600">
         invites
       </text>
     </svg>
@@ -63,7 +63,7 @@ export function AcceptRateRing({ percent, size = 88 }: { percent: number; size?:
   const filled = (p / 100) * c;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#243040" strokeWidth={9} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#e8ecf2" strokeWidth={9} />
       <circle
         cx={cx}
         cy={cy}
@@ -81,7 +81,7 @@ export function AcceptRateRing({ percent, size = 88 }: { percent: number; size?:
           <stop offset="100%" stopColor="#c9a44a" />
         </linearGradient>
       </defs>
-      <text x={cx} y={cy + 5} textAnchor="middle" fill="#f4f7fb" fontSize="16" fontWeight="800">
+      <text x={cx} y={cy + 5} textAnchor="middle" fill="#1a2332" fontSize="16" fontWeight="800">
         {p}%
       </text>
     </svg>

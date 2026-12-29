@@ -12,19 +12,19 @@ function money(n: number) {
 
 export function HomeServiceTechnicianMetrics({ stats }: { stats: HomeServiceTechnicianStats }) {
   const donutSegments = [
-    { label: 'Accepted', value: stats.invitesAccepted, color: '#6dd4a0' },
-    { label: 'Open', value: stats.invitesPending, color: '#5ec4c4' },
-    { label: 'Declined', value: stats.invitesDeclined, color: '#e8836b' },
-    { label: 'Ignored', value: stats.invitesIgnored, color: '#8b9cb3' },
-    { label: 'Missed', value: stats.invitesMissed, color: '#9b8cff' },
+    { label: 'Accepted', value: stats.invitesAccepted, color: '#1a9d62' },
+    { label: 'Open', value: stats.invitesPending, color: '#1d8a8a' },
+    { label: 'Declined', value: stats.invitesDeclined, color: '#c45c42' },
+    { label: 'Ignored', value: stats.invitesIgnored, color: '#94a3b8' },
+    { label: 'Missed', value: stats.invitesMissed, color: '#6b5cce' },
   ];
 
   const barRows = [
-    { label: 'Received', value: stats.invitesReceived, color: '#8b9cb3' },
-    { label: 'Accepted', value: stats.invitesAccepted, color: '#6dd4a0' },
-    { label: 'Declined', value: stats.invitesDeclined, color: '#e8836b' },
-    { label: 'Ignored', value: stats.invitesIgnored, color: '#64748b' },
-    { label: 'Missed', value: stats.invitesMissed, color: '#9b8cff' },
+    { label: 'Received', value: stats.invitesReceived, color: '#94a3b8' },
+    { label: 'Accepted', value: stats.invitesAccepted, color: '#1a9d62' },
+    { label: 'Declined', value: stats.invitesDeclined, color: '#c45c42' },
+    { label: 'Ignored', value: stats.invitesIgnored, color: '#cbd5e1' },
+    { label: 'Missed', value: stats.invitesMissed, color: '#6b5cce' },
   ];
 
   const acceptPct =
