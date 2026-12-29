@@ -29,6 +29,7 @@ import {
   hireOvernightNights,
   type DriverHireFareEstimateOpts,
 } from '@/features/driver-hire/lib/driverHireFareEstimate';
+import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
 
 export function HireDriverOrderPage() {
   const { orderId = '' } = useParams();
@@ -728,6 +729,7 @@ function InviteMoreSheet(props: {
           ) : (
             props.drivers.map((d) => {
               const on = props.picked.has(d.userId);
+              const maskedName = maskBuyerDriverName(d.displayName);
               const rates = driverRateRows(d);
               const est =
                 showTripEst && tripStartIso && returnEndIso
@@ -748,7 +750,7 @@ function InviteMoreSheet(props: {
                 >
                   <div style={inviteSheetStyles.driverHead}>
                     <div style={inviteSheetStyles.driverIdentity}>
-                      <span style={inviteSheetStyles.driverName}>{d.displayName}</span>
+                      <span style={inviteSheetStyles.driverName}>{maskedName}</span>
                       <span style={inviteSheetStyles.driverRating}>★ {d.displayRating.toFixed(1)}</span>
                     </div>
                     <div style={inviteSheetStyles.driverHeadRight}>
@@ -769,7 +771,7 @@ function InviteMoreSheet(props: {
                     </div>
                   </div>
                   {rates.length > 0 ? (
-                    <div style={inviteSheetStyles.rateGrid} aria-label={`Rate card for ${d.displayName}`}>
+                    <div style={inviteSheetStyles.rateGrid} aria-label={`Rate card for ${maskedName}`}>
                       {rates.map((row) => (
                         <div
                           key={row.key}
