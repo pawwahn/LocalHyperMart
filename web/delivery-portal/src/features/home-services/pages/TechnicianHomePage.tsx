@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { TechnicianShell } from '../layout/TechnicianShell';
 import { useAuth } from '@/shared/auth/AuthContext';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner } from '@/shared/ui';
 import { useTechnicianInviteAlert } from '../context/TechnicianInviteAlertContext';
 import { TechnicianJobBrief } from '../components/TechnicianJobBrief';
 import { HomeServiceTechnicianMetrics } from '../components/HomeServiceTechnicianMetrics';
@@ -131,37 +131,36 @@ export function TechnicianHomePage() {
 
       {approved && stats ? <HomeServiceTechnicianMetrics stats={stats} /> : null}
 
-      <Card padding="sm" style={styles.statusRow}>
+      <div className={me?.onlineStatus ? 'td-online is-on' : 'td-online'}>
         <div>
-          <div style={styles.statusTitle}>{me?.onlineStatus ? 'Online' : 'Offline'}</div>
-          <div style={styles.statusHint}>
+          <div className="td-online-title">{me?.onlineStatus ? 'Online for work' : 'Offline'}</div>
+          <div className="td-online-hint">
             {(me?.skills ?? []).join(' · ') || 'No skills'}
             {approved ? '' : ' · waiting approval'}
           </div>
         </div>
-        <Button
+        <button
           type="button"
-          size="sm"
+          className={me?.onlineStatus ? 'td-btn td-btn--ghost' : 'td-btn td-btn--primary'}
           disabled={!approved || busyId === 'online'}
-          variant={me?.onlineStatus ? 'secondary' : 'primary'}
           onClick={() => void toggleOnline()}
         >
           {me?.onlineStatus ? 'Go offline' : 'Go online'}
-        </Button>
-      </Card>
-
-      <div style={styles.tabs} role="tablist">
-        <button type="button" style={tab === 'invites' ? styles.tabOn : styles.tab} onClick={() => setTab('invites')}>
-          Invites {invites.length}
         </button>
-        <button type="button" style={tab === 'jobs' ? styles.tabOn : styles.tab} onClick={() => setTab('jobs')}>
-          Jobs {jobs.length}
+      </div>
+
+      <div className="td-seg" role="tablist">
+        <button type="button" className={tab === 'invites' ? 'on' : undefined} onClick={() => setTab('invites')}>
+          Invites · {invites.length}
+        </button>
+        <button type="button" className={tab === 'jobs' ? 'on' : undefined} onClick={() => setTab('jobs')}>
+          Jobs · {jobs.length}
         </button>
       </div>
 
       {tab === 'invites' ? (
         invites.length === 0 ? (
-          <p style={styles.empty}>No open invites. Stay online to receive work alerts with your net pay.</p>
+          <p className="td-empty">No open invites. Stay online — alerts show your net pay before you accept.</p>
         ) : (
           <div style={styles.list}>
             {invites.map((job) => (
@@ -176,7 +175,7 @@ export function TechnicianHomePage() {
           </div>
         )
       ) : jobs.length === 0 ? (
-        <p style={styles.empty}>No assigned jobs yet.</p>
+        <p className="td-empty">No assigned jobs yet.</p>
       ) : (
         <div style={styles.list}>
           {jobs.map((job) => (
@@ -226,29 +225,29 @@ function JobCard({
   const [endOtp, setEndOtp] = useState('');
   const status = (job.status || '').toUpperCase();
   return (
-    <Card padding="sm" style={styles.job}>
-      <div style={styles.jobHead}>
-        <span style={styles.pill}>{job.statusLabel || job.status}</span>
-      </div>
-      <TechnicianJobBrief job={job} invite={invite} />
+    <article className="td-job">
+      <span className="td-pill">{job.statusLabel || job.status}</span>
+      <TechnicianJobBrief job={job} invite={invite} pro />
       {invite ? (
         canAcceptInvite ? (
-          <div style={styles.actions}>
-            <Button type="button" size="sm" disabled={busy} onClick={onAccept}>
+          <div className="td-job-actions">
+            <button type="button" className="td-btn td-btn--primary" disabled={busy} onClick={onAccept}>
               Accept · {payIfAccept(job)}
-            </Button>
-            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onDecline}>
+            </button>
+            <button type="button" className="td-btn td-btn--ghost" disabled={busy} onClick={onDecline}>
               Reject
-            </Button>
+            </button>
           </div>
         ) : (
-          <p style={styles.busyNote}>You already have a visit that day — accept is not available for this alert.</p>
+          <p className="td-empty" style={{ padding: '0.5rem', margin: 0 }}>
+            You already have a visit that day — accept is not available for this alert.
+          </p>
         )
       ) : null}
       {!invite && onAction ? (
         <JobActionPanel job={job} status={status} busy={busy} startOtp={startOtp} endOtp={endOtp} setStartOtp={setStartOtp} setEndOtp={setEndOtp} onAction={onAction} />
       ) : null}
-    </Card>
+    </article>
   );
 }
 
@@ -273,29 +272,28 @@ function JobActionPanel({
 }) {
   if (status === 'ASSIGNED') {
     return (
-      <div style={styles.actions}>
-        <Button type="button" size="sm" disabled={busy} onClick={() => void onAction('en-route')}>
+      <div className="td-job-actions">
+        <button type="button" className="td-btn td-btn--primary" disabled={busy} onClick={() => void onAction('en-route')}>
           On the way
-        </Button>
+        </button>
       </div>
     );
   }
   if (status === 'EN_ROUTE') {
     return (
-      <div style={styles.otpBox}>
-        <p style={styles.otpHint}>
+      <div className="td-otp">
+        <p>
           At the door, ask the customer to tap <strong>Ask for code</strong> on their booking, then type the 4-digit code
           they read aloud.
         </p>
         {job.startOtpRequested ? (
-          <p style={styles.otpReady}>Customer requested a start code — ask them to read it from their booking.</p>
+          <p style={{ color: 'var(--td-gold)' }}>Customer requested a start code — ask them to read it from their booking.</p>
         ) : (
-          <p style={styles.otpWait}>Waiting for customer to request a code…</p>
+          <p>Waiting for customer to request a code…</p>
         )}
-        <label style={styles.otpField}>
-          <span style={styles.otpFieldLabel}>Customer start code</span>
+        <label>
+          <span>Customer start code</span>
           <input
-            style={styles.otpInput}
             inputMode="numeric"
             maxLength={4}
             autoComplete="one-time-code"
@@ -304,28 +302,32 @@ function JobActionPanel({
             onChange={(e) => setStartOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
           />
         </label>
-        <Button type="button" size="sm" disabled={busy || startOtp.length < 4} onClick={() => void onAction('start', { otp: startOtp })}>
+        <button
+          type="button"
+          className="td-btn td-btn--primary"
+          disabled={busy || startOtp.length < 4}
+          onClick={() => void onAction('start', { otp: startOtp })}
+        >
           Start visit
-        </Button>
+        </button>
       </div>
     );
   }
   if (status === 'IN_PROGRESS' || status === 'STARTED') {
     return (
-      <div style={styles.otpBox}>
-        <p style={styles.otpHint}>
+      <div className="td-otp">
+        <p>
           When work is done, the customer taps <strong>Ask for code</strong> on their booking and reads the end code
           aloud. Type what they say to close the job.
         </p>
         {job.completeOtpRequested ? (
-          <p style={styles.otpReady}>Customer requested an end code — ask them to read it from their booking.</p>
+          <p style={{ color: 'var(--td-gold)' }}>Customer requested an end code — ask them to read it from their booking.</p>
         ) : (
-          <p style={styles.otpWait}>Waiting for customer to request end code…</p>
+          <p>Waiting for customer to request end code…</p>
         )}
-        <label style={styles.otpField}>
-          <span style={styles.otpFieldLabel}>Customer end code</span>
+        <label>
+          <span>Customer end code</span>
           <input
-            style={styles.otpInput}
             inputMode="numeric"
             maxLength={4}
             autoComplete="one-time-code"
@@ -334,9 +336,14 @@ function JobActionPanel({
             onChange={(e) => setEndOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
           />
         </label>
-        <Button type="button" size="sm" disabled={busy || endOtp.length < 4} onClick={() => void onAction('complete', { otp: endOtp })}>
+        <button
+          type="button"
+          className="td-btn td-btn--primary"
+          disabled={busy || endOtp.length < 4}
+          onClick={() => void onAction('complete', { otp: endOtp })}
+        >
           Complete job
-        </Button>
+        </button>
       </div>
     );
   }
@@ -344,67 +351,5 @@ function JobActionPanel({
 }
 
 const styles: Record<string, CSSProperties> = {
-  statusRow: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '0.5rem',
-    marginBottom: '0.5rem',
-  },
-  statusTitle: { fontWeight: 800, fontSize: '0.95rem' },
-  statusHint: { fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 650 },
-  tabs: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', margin: '0.35rem 0 0.5rem' },
-  tab: {
-    minHeight: 40,
-    borderRadius: 10,
-    border: '1px solid var(--border)',
-    background: 'var(--bg-elevated)',
-    fontWeight: 800,
-    cursor: 'pointer',
-  },
-  tabOn: {
-    minHeight: 40,
-    borderRadius: 10,
-    border: '1px solid var(--accent)',
-    background: 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
-    fontWeight: 800,
-    cursor: 'pointer',
-    color: 'var(--accent-hover)',
-  },
-  empty: { margin: '0.4rem 0', fontSize: '0.86rem', color: 'var(--text-muted)', fontWeight: 650 },
   list: { display: 'grid', gap: '0.45rem' },
-  job: { display: 'grid', gap: '0.35rem' },
-  jobHead: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.4rem' },
-  pill: {
-    fontSize: '0.68rem',
-    fontWeight: 800,
-    padding: '0.15rem 0.4rem',
-    borderRadius: 999,
-    background: 'color-mix(in srgb, var(--accent) 12%, var(--bg))',
-  },
-  actions: { display: 'flex', gap: '0.4rem', marginTop: '0.1rem' },
-  busyNote: { margin: '0.15rem 0 0', fontSize: '0.78rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
-  otpBox: { display: 'grid', gap: '0.35rem', marginTop: '0.15rem' },
-  otpHint: { margin: 0, fontSize: '0.76rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 650 },
-  otpReady: {
-    margin: 0,
-    fontSize: '0.78rem',
-    fontWeight: 800,
-    lineHeight: 1.35,
-    textAlign: 'center',
-    color: 'var(--accent-hover)',
-  },
-  otpWait: { margin: 0, fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center' },
-  otpField: { display: 'grid', gap: '0.2rem' },
-  otpFieldLabel: { fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' },
-  otpInput: {
-    minHeight: 40,
-    borderRadius: 10,
-    border: '1px solid var(--border)',
-    padding: '0.35rem 0.5rem',
-    fontSize: '1rem',
-    fontWeight: 800,
-    letterSpacing: '0.12em',
-    textAlign: 'center',
-  },
 };

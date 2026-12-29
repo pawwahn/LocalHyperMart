@@ -14,12 +14,45 @@ import {
 type Props = {
   job: HomeServiceJob;
   invite?: boolean;
+  /** Dark field-desk styling (technician home only). */
+  pro?: boolean;
 };
 
-export function TechnicianJobBrief({ job, invite = false }: Props) {
+export function TechnicianJobBrief({ job, invite = false, pro = false }: Props) {
   const duration = durationLabel(job);
   const pct = Number(job.labourCommissionPercent ?? 0);
   const quoteJob = (job.pricingKind || '').toUpperCase() === 'VISIT_THEN_QUOTE';
+
+  if (pro) {
+    return (
+      <div className="td-brief">
+        <div className="td-brief-head">
+          <span className="td-brief-kicker">{categoryLabel(job)}</span>
+          <span className="td-brief-order">{job.orderNumber}</span>
+        </div>
+        <strong className="td-brief-work">{job.subJobName}</strong>
+        <p className="td-brief-detail">
+          {(job.workItems ?? []).filter(Boolean).join(', ') || categoryHint(job)}
+        </p>
+        <div className="td-brief-facts">
+          <FactPro label="Date" value={slotDateLabel(job)} />
+          <FactPro label="Arrival" value={slotTimeLabel(job)} />
+          <FactPro label="Duration" value={duration || 'See slot'} />
+          <FactPro label={invite ? 'Area' : 'Address'} value={placeHint(job, invite)} />
+          {!invite && job.contactPhone ? <FactPro label="Phone" value={job.contactPhone} /> : null}
+          <FactPro label="Payment" value={paymentHint(job)} />
+        </div>
+        <div className="td-brief-pay">
+          <span>{invite ? 'If you accept, you get' : 'You get'}</span>
+          <strong>{payIfAccept(job)}</strong>
+          <em>
+            Work {money(job.visitOrFixedAmount)} · {pct}% commission {money(job.labourCommissionAmount)}
+            {quoteJob ? ' · extra labour after quote' : ''}
+          </em>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.wrap}>
@@ -49,6 +82,15 @@ export function TechnicianJobBrief({ job, invite = false }: Props) {
           {quoteJob ? ' · extra labour after quote' : ''}
         </span>
       </div>
+    </div>
+  );
+}
+
+function FactPro({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="td-brief-fact">
+      <span>{label}</span>
+      <b>{value}</b>
     </div>
   );
 }
