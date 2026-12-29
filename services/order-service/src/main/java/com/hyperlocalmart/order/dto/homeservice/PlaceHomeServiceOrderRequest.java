@@ -37,4 +37,7 @@ public class PlaceHomeServiceOrderRequest {
 
     /** Selected issue / type / task option codes. */
     private java.util.List<String> optionCodes;
+
+    /** Apply buyer KoyaKart wallet toward booking (online pay only). Default true when omitted. */
+    private Boolean useWallet;
 }

@@ -59,6 +59,8 @@ export type HomeServiceOrder = {
   codFee?: number | null;
   amountCollected?: number;
   buyerPayable?: number;
+  walletAppliedAmount?: number;
+  onlineAmountDue?: number;
   addressText: string;
   contactName?: string | null;
   contactPhone?: string | null;
@@ -114,6 +116,7 @@ export async function placeHomeServiceOrder(
     paymentGateway?: string;
     contactPhone?: string;
     optionCodes?: string[];
+    useWallet?: boolean;
   },
 ): Promise<HomeServiceOrder> {
   return apiRequest<HomeServiceOrder>('/api/v1/orders/home-services', {

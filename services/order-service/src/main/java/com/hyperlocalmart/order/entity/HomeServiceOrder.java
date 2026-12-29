@@ -100,6 +100,10 @@ public class HomeServiceOrder extends BaseAuditEntity {
     @Builder.Default
     private BigDecimal amountCollected = BigDecimal.ZERO;
 
+    @Column(name = "wallet_applied_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal walletAppliedAmount = BigDecimal.ZERO;
+
     @Column(name = "buyer_commission_percent", nullable = false, precision = 5, scale = 2)
     @Builder.Default
     private BigDecimal buyerCommissionPercent = BigDecimal.ZERO;

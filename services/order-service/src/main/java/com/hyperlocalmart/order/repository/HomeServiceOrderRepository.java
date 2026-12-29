@@ -27,6 +27,11 @@ public interface HomeServiceOrderRepository extends JpaRepository<HomeServiceOrd
     List<HomeServiceOrder> findByTechnicianUserIdAndStatusInOrderBySlotStartAsc(
             UUID technicianUserId, Collection<HomeServiceOrderStatus> statuses);
 
+    List<HomeServiceOrder> findByTechnicianUserIdAndStatusOrderBySlotStartAsc(
+            UUID technicianUserId, HomeServiceOrderStatus status);
+
+    long countByTechnicianUserIdAndStatusIn(UUID technicianUserId, Collection<HomeServiceOrderStatus> statuses);
+
     @Query("""
             select o from HomeServiceOrder o
             where o.technicianUserId is not null

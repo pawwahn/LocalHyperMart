@@ -5,6 +5,7 @@ import com.hyperlocalmart.order.dto.homeservice.HomeServiceHubAssignRequest;
 import com.hyperlocalmart.order.dto.homeservice.HomeServiceOtpRequest;
 import com.hyperlocalmart.order.dto.homeservice.HomeServiceOrderResponse;
 import com.hyperlocalmart.order.dto.homeservice.HomeServiceQuoteRequest;
+import com.hyperlocalmart.order.dto.homeservice.HomeServiceTechnicianStatsResponse;
 import com.hyperlocalmart.order.dto.homeservice.PlaceHomeServiceOrderRequest;
 import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
 import com.hyperlocalmart.order.homeservice.HomeServiceCatalog;
@@ -12,6 +13,7 @@ import com.hyperlocalmart.order.security.AuthUserPrincipal;
 import com.hyperlocalmart.order.security.HomeServiceAccess;
 import com.hyperlocalmart.order.service.HomeServiceAssignVisitService;
 import com.hyperlocalmart.order.service.HomeServiceOrderService;
+import com.hyperlocalmart.order.service.HomeServiceTechnicianStatsService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,7 @@ public class HomeServiceOrderController {
 
     private final HomeServiceOrderService homeServiceOrderService;
     private final HomeServiceAssignVisitService assignVisitService;
+    private final HomeServiceTechnicianStatsService technicianStatsService;
 
     @GetMapping("/catalog")
     public ResponseEntity<ApiResponse<List<HomeServiceCatalog.CategoryCard>>> catalog(
@@ -93,6 +96,15 @@ public class HomeServiceOrderController {
         HomeServiceAccess.requireTechnician(principal);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 assignVisitService.technicianJobs(principal.getUserId())));
+    }
+
+    @GetMapping("/tech/stats")
+    public ResponseEntity<ApiResponse<HomeServiceTechnicianStatsResponse>> techStats(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        HomeServiceAccess.requireTechnician(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                technicianStatsService.stats(principal.getUserId())));
     }
 
     @GetMapping("/{orderId}")

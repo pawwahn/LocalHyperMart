@@ -25,4 +25,10 @@ public interface HomeServiceInviteRepository extends JpaRepository<HomeServiceIn
     List<HomeServiceInvite> findByInviteStatusAndExpiresAtBefore(String inviteStatus, Instant expiresAt);
 
     List<HomeServiceInvite> findByInviteStatusInAndExpiresAtBefore(Collection<String> inviteStatuses, Instant expiresAt);
+
+    long countByTechnicianUserId(UUID technicianUserId);
+
+    long countByTechnicianUserIdAndInviteStatus(UUID technicianUserId, String inviteStatus);
+
+    long countByTechnicianUserIdAndInviteStatusIn(UUID technicianUserId, Collection<String> inviteStatuses);
 }

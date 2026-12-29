@@ -19,6 +19,7 @@ import {
 } from '../api/homeServicesApi';
 import { HERO_PHOTO, HOW_PAY_PHOTO, HOW_SEE_PHOTO, HOW_WINDOW_PHOTO, categoryPhoto, jobHint, jobPhoto, optionPhoto } from './homeServiceImages';
 import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
+import { useWallet } from '@/features/shop/hooks/useWallet';
 import './homeServicesUi.css';
 
 type SlotChoice = { id: string; day: string; label: string; start: string; end: string };
@@ -115,6 +116,7 @@ const ARRIVAL_HOURS = 2;
 const DAY_END_HOUR = 20;
 const LATE_DAY_END_HOUR = 22;
 const SLOT_START_HOURS = [8, 10, 12, 14, 16, 18];
+const BOOKING_DAYS_AHEAD = 14;
 
 function visitHours(durationMinutes: number) {
   const hours = Number(durationMinutes || 0) / 60;
@@ -125,14 +127,30 @@ function latestFinishHour(workHours: number) {
   return workHours >= 10 ? DAY_END_HOUR : LATE_DAY_END_HOUR;
 }
 
+function istDayLabel(year: number, month: number, day: number, offsetFromToday: number) {
+  if (offsetFromToday === 0) return 'Today';
+  if (offsetFromToday === 1) return 'Tomorrow';
+  const d = new Date(Date.UTC(year, month - 1, day, 6, 0, 0));
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(d);
+}
+
 function buildSlots(durationMinutes = 60, now = new Date()): SlotChoice[] {
   const workHours = visitHours(durationMinutes);
   const finishBy = latestFinishHour(workHours);
   const here = istParts(now);
-  const days = [
-    { ...here, dayLabel: 'Today' },
-    { ...addIstDays(here.year, here.month, here.day, 1), dayLabel: 'Tomorrow' },
-  ];
+  const days: { year: number; month: number; day: number; dayLabel: string }[] = [];
+  for (let offset = 0; offset < BOOKING_DAYS_AHEAD; offset++) {
+    const parts = offset === 0 ? here : addIstDays(here.year, here.month, here.day, offset);
+    days.push({
+      ...parts,
+      dayLabel: istDayLabel(parts.year, parts.month, parts.day, offset),
+    });
+  }
   const slots: SlotChoice[] = [];
   for (const day of days) {
     for (const hour of SLOT_START_HOURS) {
@@ -182,6 +200,8 @@ export function HomeServicesPage() {
     instaAssistBuyerCommissionPercent,
   } = useTown();
   const gateways = usePaymentGateways(token);
+  const { balance: walletBalance } = useWallet();
+  const [useWalletForBooking, setUseWalletForBooking] = useState(true);
 
   const [categories, setCategories] = useState<HomeServiceCategory[]>([]);
   const [addresses, setAddresses] = useState<AddressDto[]>([]);
@@ -262,6 +282,11 @@ export function HomeServicesPage() {
   const buyerCommission = instaAssist ? rupeeCommission(visit, instaAssistBuyerCommissionPercent) : 0;
   const serviceAmount = visit + platformFee;
   const total = serviceAmount + buyerCommission + codFee;
+  const walletCredit =
+    payMethod === 'UPI' && useWalletForBooking && walletBalance > 0
+      ? Math.min(walletBalance, total)
+      : 0;
+  const payNow = Math.max(0, total - walletCredit);
   const missingGroup = groups.find((g) => !g.multi && !(selection[g.group]?.length));
   const chosenSlot = slots.find((slot) => slot.id === slotId) ?? slots[0] ?? null;
 
@@ -335,6 +360,7 @@ export function HomeServicesPage() {
         slotEnd: chosenSlot.end,
         paymentMethod: payMethod,
         paymentGateway: payMethod === 'UPI' ? gateway : undefined,
+        useWallet: payMethod === 'UPI' ? useWalletForBooking : undefined,
         contactPhone: tenDigitIndianPhone(session?.phone) ?? undefined,
         optionCodes: codes,
       });
@@ -342,23 +368,29 @@ export function HomeServicesPage() {
         navigate(`/services/orders/${order.id}`);
         return;
       }
-      preloadGatewayCheckout();
+      const dueOnline = Number(order.onlineAmountDue ?? payNow);
       let payError: string | undefined;
-      try {
-        const checkout = await resolveOnlineCheckout({
-          token,
-          payment: order.payment,
-          paymentGateway: gateway,
-          retry: () => retryHomeServicePayment(token, order.id, gateway),
-        });
-        const paid = await openGatewayCheckout(checkout, {
-          contact: session?.phone ?? undefined,
-        });
-        await confirmOnlinePaymentResilient(token, paid);
-      } catch (err) {
-        if (!(err instanceof CheckoutDismissedError)) {
-          payError = err instanceof ApiError || err instanceof Error ? err.message : 'Payment failed';
+      if (dueOnline > 0 && order.payment) {
+        preloadGatewayCheckout();
+        try {
+          const checkout = await resolveOnlineCheckout({
+            token,
+            payment: order.payment,
+            paymentGateway: gateway,
+            retry: () => retryHomeServicePayment(token, order.id, gateway),
+          });
+          const paid = await openGatewayCheckout(checkout, {
+            contact: session?.phone ?? undefined,
+          });
+          await confirmOnlinePaymentResilient(token, paid);
+        } catch (err) {
+          if (!(err instanceof CheckoutDismissedError)) {
+            payError = err instanceof ApiError || err instanceof Error ? err.message : 'Payment failed';
+          }
         }
+      }
+      if (!payError) {
+        window.dispatchEvent(new Event('hlm:wallet-invalidate'));
       }
       navigate(`/services/orders/${order.id}`, payError ? { state: { payError } } : undefined);
     } catch (e) {
@@ -687,6 +719,17 @@ export function HomeServicesPage() {
             {payMethod === 'UPI' ? (
               <PaymentGatewayChoices value={gateway} onChange={setGateway} options={gateways.options} />
             ) : null}
+            {payMethod === 'UPI' && walletBalance > 0 ? (
+              <label className="hlm-hs-wallet-use">
+                <input
+                  type="checkbox"
+                  checked={useWalletForBooking}
+                  onChange={(e) => setUseWalletForBooking(e.target.checked)}
+                />
+                Use wallet balance <strong>{money(walletBalance)}</strong>
+                {useWalletForBooking && walletCredit > 0 ? ` (−${money(walletCredit)} on this booking)` : ''}
+              </label>
+            ) : null}
             {selectedJob.pricingKind === 'VISIT_THEN_QUOTE' ? (
               <p className="hlm-hs-note">Visit fee now; repair quote after inspection from the rate card.</p>
             ) : null}
@@ -710,7 +753,12 @@ export function HomeServicesPage() {
         <div>
           <small>{chosenSlot ? `${chosenSlot.day} ${chosenSlot.label}` : 'Pick a window'}</small>
           <div className="hlm-hs-dock-total">
-            <strong>{money(total)}</strong>
+            <strong>{money(payNow > 0 ? payNow : total)}</strong>
+            {walletCredit > 0 ? (
+              <span className="hlm-hs-muted" style={{ display: 'block', fontSize: '0.72rem' }}>
+                {money(total)} total · {money(walletCredit)} from wallet
+              </span>
+            ) : null}
             <button
               type="button"
               className="hlm-hs-breakup-link"
@@ -727,7 +775,13 @@ export function HomeServicesPage() {
           disabled={busy || !selectedJob || !addressId || !chosenSlot || Boolean(missingGroup)}
           onClick={() => void book()}
         >
-          {busy ? 'Booking…' : payMethod === 'COD' ? 'Book with COD' : 'Pay & book'}
+          {busy
+            ? 'Booking…'
+            : payMethod === 'COD'
+              ? 'Book with COD'
+              : payNow <= 0
+                ? 'Book with wallet'
+                : 'Pay & book'}
         </button>
       </div>
     ) : null,

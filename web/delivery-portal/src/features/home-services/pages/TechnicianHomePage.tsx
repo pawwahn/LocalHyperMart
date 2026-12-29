@@ -4,6 +4,8 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner, Button, Card } from '@/shared/ui';
 import { useTechnicianInviteAlert } from '../context/TechnicianInviteAlertContext';
 import { TechnicianJobBrief } from '../components/TechnicianJobBrief';
+import { HomeServiceTechnicianMetrics } from '../components/HomeServiceTechnicianMetrics';
+import { emptyHomeServiceTechnicianStats, type HomeServiceTechnicianStats } from '../lib/homeServiceTechnicianStats';
 import {
   acceptTechInvite,
   completeTechJob,
@@ -12,6 +14,7 @@ import {
   fetchTechInvites,
   fetchTechJobs,
   fetchTechnicianMe,
+  fetchHomeServiceTechnicianStats,
   payIfAccept,
   setTechnicianOnline,
   startTechJob,
@@ -30,18 +33,21 @@ export function TechnicianHomePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<'invites' | 'jobs'>('invites');
+  const [stats, setStats] = useState<HomeServiceTechnicianStats | null>(null);
 
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [profile, inv, work] = await Promise.all([
+      const [profile, inv, work, activity] = await Promise.all([
         fetchTechnicianMe(token),
         fetchTechInvites(token).catch(() => [] as HomeServiceJob[]),
         fetchTechJobs(token).catch(() => [] as HomeServiceJob[]),
+        fetchHomeServiceTechnicianStats(token).catch(() => emptyHomeServiceTechnicianStats()),
       ]);
       setMe(profile);
       setInvites(inv);
       setJobs(work);
+      setStats(activity);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load technician desk');
@@ -122,6 +128,8 @@ export function TechnicianHomePage() {
             : 'Application pending. App admin (and hub, if enabled) must approve before you can go online.'}
         </Banner>
       ) : null}
+
+      {approved && stats ? <HomeServiceTechnicianMetrics stats={stats} /> : null}
 
       <Card padding="sm" style={styles.statusRow}>
         <div>

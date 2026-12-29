@@ -36,6 +36,8 @@ public class HomeServiceOrderResponse {
     private BigDecimal codFee;
     private BigDecimal amountCollected;
     private BigDecimal buyerPayable;
+    private BigDecimal walletAppliedAmount;
+    private BigDecimal onlineAmountDue;
     private BigDecimal labourCommissionPercent;
     private BigDecimal labourCommissionAmount;
     private BigDecimal technicianLabourNet;

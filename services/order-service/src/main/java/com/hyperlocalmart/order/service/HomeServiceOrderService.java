@@ -170,12 +170,24 @@ public class HomeServiceOrderService {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not save booking");
         }
 
+        boolean useWallet = request.getUseWallet() == null || request.getUseWallet();
+        if (paymentMethod == HomeServicePaymentMethod.ONLINE) {
+            applyWalletTowardBooking(order, buyerId, useWallet);
+            orderRepository.save(order);
+        }
+
         HomeServiceOrderResponse response = toResponse(order);
         if (paymentMethod == HomeServicePaymentMethod.COD) {
             assignVisitService.startSearch(order.getId());
             HomeServiceOrder latest = orderRepository.findById(order.getId()).orElse(order);
             notifyBuyer(latest);
             return toResponse(latest);
+        }
+
+        BigDecimal dueOnline = bookingDueOnline(order);
+        if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(order.getId(), buyerId, BigDecimal.ZERO);
+            return toResponse(orderRepository.findByIdAndBuyerId(order.getId(), buyerId).orElseThrow());
         }
 
         String payPhone = IndianMobilePhones.firstTenDigit(contactPhone, buyerPhone);
@@ -191,7 +203,7 @@ public class HomeServiceOrderService {
                     gateway(request.getPaymentGateway()),
                     order.getId() + "-hs-pay",
                     payPhone,
-                    total,
+                    dueOnline,
                     order.getOrderNumber(),
                     "PAYMENT_PENDING",
                     "ONLINE");
@@ -212,9 +224,12 @@ public class HomeServiceOrderService {
             return;
         }
         BigDecimal expected = order.buyerPayableSnapshot();
-        if (amount != null && amount.compareTo(expected) < 0) {
+        BigDecimal wallet = walletAppliedOnOrder(order);
+        BigDecimal captured = amount == null ? BigDecimal.ZERO : money(amount);
+        BigDecimal paidTotal = captured.add(wallet);
+        if (paidTotal.compareTo(expected) < 0) {
             order.setPaymentStatus(HomeServicePaymentStatus.PARTIALLY_PAID);
-            order.setAmountCollected(money(amount));
+            order.setAmountCollected(paidTotal);
             order.setUpdatedBy(buyerId);
             orderRepository.save(order);
             return;
@@ -264,6 +279,11 @@ public class HomeServiceOrderService {
         if (payPhone == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A 10-digit mobile number is required for UPI");
         }
+        BigDecimal due = bookingDueOnline(order);
+        if (due.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(orderId, buyerId, BigDecimal.ZERO);
+            throw new BusinessException(ErrorCode.CONFLICT, "Booking is already covered");
+        }
         return paymentClient.initiatePayment(
                 buyerId,
                 order.getId(),
@@ -271,7 +291,7 @@ public class HomeServiceOrderService {
                 gateway(gateway),
                 key,
                 payPhone,
-                order.buyerPayableSnapshot(),
+                due,
                 order.getOrderNumber(),
                 "PAYMENT_PENDING",
                 "ONLINE");
@@ -287,8 +307,13 @@ public class HomeServiceOrderService {
         }
         paymentClient.reconcileOrderFromGateway(buyerId, orderId);
         BigDecimal captured = paymentClient.sumSuccessfulPaymentsForOrder(orderId);
+        if (captured == null) {
+            captured = BigDecimal.ZERO;
+        }
+        BigDecimal wallet = walletAppliedOnOrder(order);
+        BigDecimal paidTotal = captured.add(wallet);
         BigDecimal expected = order.buyerPayableSnapshot();
-        if (captured == null || captured.compareTo(expected) < 0) {
+        if (paidTotal.compareTo(expected) < 0) {
             throw new BusinessException(
                     ErrorCode.CONFLICT,
                     "Payment not completed yet. Pay the booking amount, or try again in a moment if you just paid.");
@@ -487,12 +512,74 @@ public class HomeServiceOrderService {
             if (order == null || order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT) {
                 return;
             }
+            refundWalletIfApplied(order, buyerId, "Online payment did not start");
             order.setStatus(HomeServiceOrderStatus.CANCELLED);
             order.setCancelledAt(Instant.now());
             order.setCancelReason("Online payment did not start");
             order.setUpdatedBy(buyerId);
             orderRepository.save(order);
         });
+    }
+
+    private void applyWalletTowardBooking(HomeServiceOrder order, UUID buyerId, boolean useWallet) {
+        if (!useWallet) {
+            return;
+        }
+        BigDecimal payable = order.buyerPayableSnapshot();
+        if (payable.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal already = walletAppliedOnOrder(order);
+        BigDecimal remaining = payable.subtract(already).max(BigDecimal.ZERO);
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal balance = paymentClient.getWalletBalance(buyerId);
+        if (balance == null || balance.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal apply = balance.min(remaining).setScale(2, RoundingMode.HALF_UP);
+        if (apply.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        paymentClient.debitWallet(
+                buyerId,
+                apply,
+                "HOME_SERVICE_BOOKING",
+                order.getId(),
+                order.getId(),
+                "Home service booking " + order.getOrderNumber());
+        order.setWalletAppliedAmount(already.add(apply).setScale(2, RoundingMode.HALF_UP));
+    }
+
+    private void refundWalletIfApplied(HomeServiceOrder order, UUID buyerId, String reason) {
+        BigDecimal applied = walletAppliedOnOrder(order);
+        if (applied.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        paymentClient.creditWallet(
+                buyerId,
+                applied,
+                "HOME_SERVICE_BOOKING_REFUND",
+                order.getId(),
+                order.getId(),
+                null,
+                reason + " — " + order.getOrderNumber());
+        order.setWalletAppliedAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    private static BigDecimal walletAppliedOnOrder(HomeServiceOrder order) {
+        if (order.getWalletAppliedAmount() == null) {
+            return BigDecimal.ZERO;
+        }
+        return order.getWalletAppliedAmount().max(BigDecimal.ZERO);
+    }
+
+    private BigDecimal bookingDueOnline(HomeServiceOrder order) {
+        return order.buyerPayableSnapshot()
+                .subtract(walletAppliedOnOrder(order))
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private void requireTownEnabled(UUID townId) {
@@ -529,6 +616,8 @@ public class HomeServiceOrderService {
                 .codFee(money(order.getCodFee()))
                 .amountCollected(money(order.getAmountCollected()))
                 .buyerPayable(order.buyerPayableSnapshot())
+                .walletAppliedAmount(walletAppliedOnOrder(order))
+                .onlineAmountDue(bookingDueOnline(order))
                 .labourCommissionPercent(money(order.getLabourCommissionPercent()))
                 .labourCommissionAmount(HomeServiceSettlementMoney.commissionAmount(order))
                 .technicianLabourNet(HomeServiceSettlementMoney.technicianLabourNet(order))
