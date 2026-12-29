@@ -240,6 +240,9 @@ public class WalletService {
         if ("ORDER_CHECKOUT".equals(ref)) {
             return "Used on an order at checkout";
         }
+        if ("DRIVER_HIRE_BOOKING".equals(ref)) {
+            return credit ? "Hire booking fee refund" : "Hire driver booking fee";
+        }
         if ("SCRATCH_CARD".equals(ref)) {
             return "Scratch card reward";
         }

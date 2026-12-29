@@ -36,6 +36,9 @@ public class PlaceDriverHireOrderRequest {
 
     private String paymentGateway;
 
+    /** Apply available KoyaKart wallet balance toward the booking fee before online pay. */
+    private Boolean useWallet;
+
     /** Cumulative search radius (km) used to validate invited drivers. */
     private java.math.BigDecimal searchRadiusKm;
 

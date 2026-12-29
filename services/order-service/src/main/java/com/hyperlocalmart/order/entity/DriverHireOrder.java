@@ -45,6 +45,10 @@ public class DriverHireOrder extends BaseAuditEntity {
     @Column(name = "platform_fee_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal platformFeeAmount;
 
+    @Column(name = "wallet_applied_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal walletAppliedAmount = BigDecimal.ZERO;
+
     @Column(name = "assigned_driver_user_id")
     private UUID assignedDriverUserId;
 

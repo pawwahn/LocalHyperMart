@@ -20,6 +20,10 @@ public class DriverHireOrderResponse {
     private String statusLabel;
     private String paymentStatus;
     private BigDecimal platformFeeAmount;
+    /** Wallet debited toward booking fee at checkout. */
+    private BigDecimal walletAppliedAmount;
+    /** Remaining booking fee to collect online (after wallet). */
+    private BigDecimal onlineAmountDue;
     private UUID assignedDriverUserId;
     private HireDriverCard assignedDriver;
     private String pickupText;

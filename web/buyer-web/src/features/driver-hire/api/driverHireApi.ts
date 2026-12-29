@@ -43,6 +43,8 @@ export type DriverHireOrder = {
   statusLabel: string;
   paymentStatus: string;
   platformFeeAmount: number;
+  walletAppliedAmount?: number;
+  onlineAmountDue?: number;
   assignedDriverUserId?: string | null;
   assignedDriver?: DriverCard | null;
   pickupText: string;
@@ -158,6 +160,7 @@ export async function placeDriverHire(
     dropLatitude: number;
     dropLongitude: number;
     scheduleRiskAcknowledged?: boolean;
+    useWallet?: boolean;
   },
 ) {
   return apiRequest<DriverHireOrder>('/api/v1/orders/driver-hire', {

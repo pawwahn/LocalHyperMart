@@ -158,7 +158,9 @@ export function HireDriverOrderPage() {
         {
           keyId: checkout.keyId,
           gatewayOrderId: checkout.gatewayOrderId,
-          amountPaise: checkout.amountPaise ?? Math.round(order.platformFeeAmount * 100),
+          amountPaise:
+            checkout.amountPaise ??
+            Math.round((order.onlineAmountDue ?? order.platformFeeAmount) * 100),
           currency: checkout.currency ?? 'INR',
           name: checkout.name ?? 'KoyaKart',
           description: checkout.description ?? `Driver hire ${order.orderNumber}`,
@@ -530,7 +532,14 @@ function OrderStatusCard({
         >
           <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800 }}>Complete payment</p>
           <p style={{ margin: 0, fontSize: '0.74rem', lineHeight: 1.45, color: 'var(--text-muted)' }}>
-            Pay the ₹{Number(order.platformFeeAmount || 0).toFixed(0)} booking fee so selected drivers get alerted.
+            {Number(order.walletAppliedAmount ?? 0) > 0 ? (
+              <>
+                Booking fee {formatRupee(order.platformFeeAmount)} — {formatRupee(order.walletAppliedAmount)} already
+                from wallet. Pay {formatRupee(order.onlineAmountDue ?? order.platformFeeAmount)} online to alert drivers.
+              </>
+            ) : (
+              <>Pay the {formatRupee(order.platformFeeAmount)} booking fee so selected drivers get alerted.</>
+            )}
           </p>
           <button
             type="button"

@@ -39,6 +39,7 @@ import {
 } from '@/features/driver-hire/lib/driverHireTripType';
 import { RouteGeoInput } from '@/features/driver-hire/components/RouteGeoInput';
 import { ConfirmDialog } from '@/features/shop/components/ConfirmDialog';
+import { useWallet } from '@/features/shop/hooks/useWallet';
 import { evaluateScheduleRisk } from '@/features/driver-hire/lib/driverHireScheduleRisk';
 import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
 import {
@@ -1556,6 +1557,43 @@ const PAGE_CSS = `
     color: var(--text-muted);
   }
 
+  .hlm-dh-wallet-use {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin: 0 0 0.65rem;
+    padding: 0.5rem 0.55rem;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, ${TAXI_GOLD} 38%, var(--border));
+    background: color-mix(in srgb, ${TAXI_GOLD} 10%, var(--bg-elevated));
+    font-size: 0.78rem;
+    line-height: 1.35;
+    cursor: pointer;
+  }
+  .hlm-dh-wallet-use input {
+    margin-top: 0.15rem;
+    flex-shrink: 0;
+  }
+  .hlm-dh-footer-wallet {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 0.15rem;
+  }
+  .hlm-dh-footer-wallet label {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    font-weight: 650;
+  }
+  .hlm-dh-footer-wallet strong {
+    color: #0f766e;
+    font-weight: 800;
+  }
   .hlm-dh-footer-fee {
     font-weight: 800;
     color: var(--text);
@@ -1910,6 +1948,15 @@ export function HireDriverPage() {
   const [tripType, setTripType] = useState<DriverHireTripType>('ROUND_TRIP');
   const [oneWayAlertOpen, setOneWayAlertOpen] = useState(false);
   const [walletConfirmOpen, setWalletConfirmOpen] = useState(false);
+  const [useWalletForFee, setUseWalletForFee] = useState(true);
+  const { balance: walletBalance } = useWallet();
+
+  const bookingFee = driverHireBookingFee ?? 0;
+  const walletCreditTowardFee = useMemo(() => {
+    if (!useWalletForFee || walletBalance <= 0 || bookingFee <= 0) return 0;
+    return Math.min(walletBalance, bookingFee);
+  }, [useWalletForFee, walletBalance, bookingFee]);
+  const payNowForBooking = Math.max(0, bookingFee - walletCreditTowardFee);
 
   const tripStartIso = useMemo(() => {
     if (!tripDate || !tripTime) return '';
@@ -2285,8 +2332,10 @@ export function HireDriverPage() {
         dropLatitude: dropAnchor.lat,
         dropLongitude: dropAnchor.lng,
         scheduleRiskAcknowledged: needsScheduleAck ? scheduleRiskAck : undefined,
+        useWallet: useWalletForFee,
       });
       placedId = placed.id;
+      window.dispatchEvent(new Event('hlm:wallet-invalidate'));
       const checkout = placed.payment?.checkout;
       if (checkout?.gatewayOrderId && checkout.keyId) {
         try {
@@ -2320,6 +2369,8 @@ export function HireDriverPage() {
             throw payErr;
           }
         }
+      } else if (placed.paymentStatus === 'PAID' || placed.status !== 'AWAITING_PAYMENT') {
+        // Wallet covered the full booking fee.
       } else {
         setError('Online payment is not configured. Drivers are not alerted until booking fee is paid.');
       }
@@ -2403,9 +2454,39 @@ export function HireDriverPage() {
       <ConfirmDialog
         open={walletConfirmOpen}
         title="Booking fee & wallet"
-        description={`You pay ${money(driverHireBookingFee)} now to alert the drivers you picked.`}
-        note="If no driver is found, that amount is added to your KoyaKart wallet and can be used anytime."
-        confirmLabel={`Pay ${money(driverHireBookingFee)} & alert drivers`}
+        description={
+          walletCreditTowardFee > 0 && payNowForBooking <= 0
+            ? `Your wallet covers the full ${money(bookingFee)} booking fee. Drivers will be alerted after you confirm.`
+            : walletCreditTowardFee > 0
+              ? `Booking fee ${money(bookingFee)}: ${money(walletCreditTowardFee)} from wallet, ${money(payNowForBooking)} online.`
+              : `You pay ${money(bookingFee)} now to alert the drivers you picked.`
+        }
+        note="If no driver accepts, the booking fee (wallet + online) is refunded to your KoyaKart wallet."
+        beforeActions={
+          walletBalance > 0 ? (
+            <label className="hlm-dh-wallet-use">
+              <input
+                type="checkbox"
+                checked={useWalletForFee}
+                onChange={(e) => setUseWalletForFee(e.target.checked)}
+                disabled={busy}
+              />
+              <span>
+                Use wallet balance <strong>{money(walletBalance)}</strong>
+                {useWalletForFee && walletCreditTowardFee > 0
+                  ? ` (−${money(walletCreditTowardFee)} on this fee)`
+                  : ''}
+              </span>
+            </label>
+          ) : null
+        }
+        confirmLabel={
+          payNowForBooking <= 0
+            ? `Book & alert drivers`
+            : walletCreditTowardFee > 0
+              ? `Pay ${money(payNowForBooking)} & alert drivers`
+              : `Pay ${money(bookingFee)} & alert drivers`
+        }
         cancelLabel="Go back"
         busy={busy}
         onClose={() => {
@@ -2731,7 +2812,12 @@ export function HireDriverPage() {
       {hasTown && section === 'book' ? (
         <StickyBookingBar
           selected={selected.size}
-          fee={driverHireBookingFee}
+          fee={bookingFee}
+          walletBalance={walletBalance}
+          walletApplied={walletCreditTowardFee}
+          payNow={payNowForBooking}
+          useWallet={useWalletForFee}
+          onUseWalletChange={setUseWalletForFee}
           busy={busy}
           canAttempt={canAttemptBook}
           ready={readyToBook}
@@ -3013,6 +3099,11 @@ function TripScheduleSection({
 function StickyBookingBar({
   selected,
   fee,
+  walletBalance,
+  walletApplied,
+  payNow,
+  useWallet,
+  onUseWalletChange,
   busy,
   canAttempt,
   ready,
@@ -3022,6 +3113,11 @@ function StickyBookingBar({
 }: {
   selected: number;
   fee: number;
+  walletBalance: number;
+  walletApplied: number;
+  payNow: number;
+  useWallet: boolean;
+  onUseWalletChange: (on: boolean) => void;
   busy: boolean;
   canAttempt: boolean;
   ready: boolean;
@@ -3032,19 +3128,45 @@ function StickyBookingBar({
   const ctaLabel = busy
     ? 'Opening payment…'
     : ready
-      ? `Book · pay ${money(fee)} & alert drivers`
+      ? payNow <= 0
+        ? 'Book · wallet covers fee'
+        : `Book · pay ${money(payNow)} & alert drivers`
       : canAttempt
         ? 'Enter pickup & drop to book'
-        : `Book · pay ${money(fee)} & alert drivers`;
+        : payNow <= 0
+          ? `Book · wallet ${money(fee)}`
+          : `Book · pay ${money(payNow)} & alert drivers`;
 
   return (
     <div className={`hlm-dh-footer${wide ? ' hlm-dh-footer--wide' : ''}`}>
       <div className="hlm-dh-footer-inner">
+        {walletBalance > 0 ? (
+          <div className="hlm-dh-footer-wallet">
+            <label>
+              <input
+                type="checkbox"
+                checked={useWallet}
+                onChange={(e) => onUseWalletChange(e.target.checked)}
+                disabled={busy}
+              />
+              Wallet {money(walletBalance)}
+            </label>
+            {useWallet && walletApplied > 0 ? (
+              <strong>−{money(walletApplied)} applied</strong>
+            ) : null}
+          </div>
+        ) : null}
         <div className="hlm-dh-footer-row">
           <span>
             {selected > 0 ? `${selected} driver${selected === 1 ? '' : 's'} selected` : 'Pick one or more drivers'}
           </span>
-          <span className="hlm-dh-footer-fee">Fee {money(fee)}</span>
+          <span className="hlm-dh-footer-fee">
+            {walletApplied > 0 && payNow > 0
+              ? `Fee ${money(fee)} · pay ${money(payNow)}`
+              : payNow <= 0 && walletApplied > 0
+                ? `Fee ${money(fee)} · wallet`
+                : `Fee ${money(fee)}`}
+          </span>
         </div>
         {selected > 0 && blocker && !ready ? (
           <p className="hlm-dh-footer-hint" role="status">

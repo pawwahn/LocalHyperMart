@@ -152,17 +152,16 @@ public class DriverHireOrderService {
 
         createInvites(order.getId(), 1, request.getDriverUserIds());
 
-        PaymentInfoResponse payment = paymentClient.initiatePayment(
-                buyerId,
-                order.getId(),
-                order.getTownId(),
-                gateway(request.getPaymentGateway()),
-                order.getId() + "-driver-hire",
-                order.getBuyerPhone(),
-                order.getPlatformFeeAmount(),
-                order.getOrderNumber(),
-                "PAYMENT_PENDING",
-                "ONLINE");
+        boolean useWallet = request.getUseWallet() == null || request.getUseWallet();
+        applyWalletTowardBookingFee(order, buyerId, useWallet);
+        orderRepository.save(order);
+
+        PaymentInfoResponse payment = initiateBookingFeePayment(
+                buyerId, order, gateway(request.getPaymentGateway()), order.getId() + "-driver-hire");
+        if (payment == null) {
+            markOnlinePaid(order.getId(), buyerId);
+            order = orderRepository.findById(order.getId()).orElseThrow();
+        }
         DriverHireOrderResponse response = toResponse(order);
         response.setPayment(payment);
         return response;
@@ -207,6 +206,11 @@ public class DriverHireOrderService {
         String key = idempotencyKey == null || idempotencyKey.isBlank()
                 ? order.getId() + "-driver-hire-retry"
                 : idempotencyKey;
+        BigDecimal due = bookingFeeDueOnline(order);
+        if (due.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(orderId, buyerId);
+            throw new BusinessException(ErrorCode.CONFLICT, "Booking fee is already covered");
+        }
         return paymentClient.initiatePayment(
                 buyerId,
                 order.getId(),
@@ -214,7 +218,7 @@ public class DriverHireOrderService {
                 gateway(gateway),
                 key,
                 order.getBuyerPhone(),
-                order.getPlatformFeeAmount(),
+                due,
                 order.getOrderNumber(),
                 "PAYMENT_PENDING",
                 "ONLINE");
@@ -229,7 +233,12 @@ public class DriverHireOrderService {
         }
         paymentClient.reconcileOrderFromGateway(buyerId, orderId);
         BigDecimal captured = paymentClient.sumSuccessfulPaymentsForOrder(orderId);
-        if (captured == null || captured.compareTo(order.getPlatformFeeAmount()) < 0) {
+        if (captured == null) {
+            captured = BigDecimal.ZERO;
+        }
+        BigDecimal walletApplied = walletAppliedOnOrder(order);
+        BigDecimal paidTotal = captured.add(walletApplied);
+        if (paidTotal.compareTo(order.getPlatformFeeAmount()) < 0) {
             throw new BusinessException(
                     ErrorCode.CONFLICT,
                     "Payment not completed yet. Pay the booking fee, or try again in a moment if you just paid.");
@@ -623,6 +632,72 @@ public class DriverHireOrderService {
 
     private static final int TRIP_START_LEAD_MINUTES = 15;
 
+    private void applyWalletTowardBookingFee(DriverHireOrder order, UUID buyerId, boolean useWallet) {
+        if (!useWallet) {
+            return;
+        }
+        BigDecimal fee = order.getPlatformFeeAmount();
+        if (fee == null || fee.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal already = walletAppliedOnOrder(order);
+        BigDecimal remaining = fee.subtract(already).max(BigDecimal.ZERO);
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal balance = paymentClient.getWalletBalance(buyerId);
+        if (balance == null || balance.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal apply = balance.min(remaining).setScale(2, RoundingMode.HALF_UP);
+        if (apply.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        paymentClient.debitWallet(
+                buyerId,
+                apply,
+                "DRIVER_HIRE_BOOKING",
+                order.getId(),
+                order.getId(),
+                null,
+                "Hire driver booking fee " + order.getOrderNumber());
+        order.setWalletAppliedAmount(already.add(apply).setScale(2, RoundingMode.HALF_UP));
+    }
+
+    private static BigDecimal walletAppliedOnOrder(DriverHireOrder order) {
+        if (order.getWalletAppliedAmount() == null) {
+            return BigDecimal.ZERO;
+        }
+        return order.getWalletAppliedAmount().max(BigDecimal.ZERO);
+    }
+
+    private BigDecimal bookingFeeDueOnline(DriverHireOrder order) {
+        return order.getPlatformFeeAmount()
+                .subtract(walletAppliedOnOrder(order))
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** Null when wallet fully covers the booking fee. */
+    private PaymentInfoResponse initiateBookingFeePayment(
+            UUID buyerId, DriverHireOrder order, String gateway, String idempotencyKey) {
+        BigDecimal due = bookingFeeDueOnline(order);
+        if (due.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        return paymentClient.initiatePayment(
+                buyerId,
+                order.getId(),
+                order.getTownId(),
+                gateway,
+                idempotencyKey,
+                order.getBuyerPhone(),
+                due,
+                order.getOrderNumber(),
+                "PAYMENT_PENDING",
+                "ONLINE");
+    }
+
     private void validateTripStartInFuture(Instant tripStartAt) {
         if (tripStartAt == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Set trip date and start time");
@@ -720,6 +795,8 @@ public class DriverHireOrderService {
                 .statusLabel(order.getStatus().buyerLabel())
                 .paymentStatus(order.getPaymentStatus())
                 .platformFeeAmount(order.getPlatformFeeAmount())
+                .walletAppliedAmount(walletAppliedOnOrder(order))
+                .onlineAmountDue(bookingFeeDueOnline(order))
                 .assignedDriverUserId(order.getAssignedDriverUserId())
                 .assignedDriver(assigned)
                 .pickupText(order.getPickupText())

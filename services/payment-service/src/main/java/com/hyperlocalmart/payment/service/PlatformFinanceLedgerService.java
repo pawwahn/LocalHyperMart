@@ -645,6 +645,10 @@ public class PlatformFinanceLedgerService {
             narrative = firstNonBlank(
                     sanitizeWalletNote(tx.getNote()),
                     "Booking fee returned to buyer wallet when no driver accepted.");
+        } else if (!credit && "DRIVER_HIRE_BOOKING".equals(ref)) {
+            category = "WALLET_REDEEMED";
+            label = "Hire booking fee";
+            narrative = firstNonBlank(sanitizeWalletNote(tx.getNote()), "Wallet applied to chauffeur booking fee.");
         } else if (!credit && "ORDER_CHECKOUT".equals(ref)) {
             category = "WALLET_REDEEMED";
             label = "Used on order";
