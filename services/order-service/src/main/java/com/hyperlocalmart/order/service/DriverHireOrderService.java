@@ -659,7 +659,6 @@ public class DriverHireOrderService {
                 "DRIVER_HIRE_BOOKING",
                 order.getId(),
                 order.getId(),
-                null,
                 "Hire driver booking fee " + order.getOrderNumber());
         order.setWalletAppliedAmount(already.add(apply).setScale(2, RoundingMode.HALF_UP));
     }
