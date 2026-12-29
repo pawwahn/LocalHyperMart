@@ -22,7 +22,21 @@ import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
 import { useWallet } from '@/features/shop/hooks/useWallet';
 import './homeServicesUi.css';
 
-type SlotChoice = { id: string; day: string; label: string; start: string; end: string };
+type SlotChoice = {
+  id: string;
+  dayKey: string;
+  day: string;
+  label: string;
+  start: string;
+  end: string;
+};
+
+type VisitDayChoice = {
+  dayKey: string;
+  day: string;
+  weekday: string;
+  dayNum: number;
+};
 
 function money(n: number) {
   return `₹${Number(n || 0).toFixed(0)}`;
@@ -139,6 +153,28 @@ function istDayLabel(year: number, month: number, day: number, offsetFromToday: 
   }).format(d);
 }
 
+function istWeekdayShort(year: number, month: number, day: number) {
+  const d = new Date(Date.UTC(year, month - 1, day, 6, 0, 0));
+  return new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(d);
+}
+
+function visitDaysFromSlots(slots: SlotChoice[]): VisitDayChoice[] {
+  const seen = new Set<string>();
+  const days: VisitDayChoice[] = [];
+  for (const slot of slots) {
+    if (seen.has(slot.dayKey)) continue;
+    seen.add(slot.dayKey);
+    const [year, month, day] = slot.dayKey.split('-').map(Number);
+    days.push({
+      dayKey: slot.dayKey,
+      day: slot.day,
+      weekday: istWeekdayShort(year, month, day),
+      dayNum: day,
+    });
+  }
+  return days;
+}
+
 function buildSlots(durationMinutes = 60, now = new Date()): SlotChoice[] {
   const workHours = visitHours(durationMinutes);
   const finishBy = latestFinishHour(workHours);
@@ -158,8 +194,10 @@ function buildSlots(durationMinutes = 60, now = new Date()): SlotChoice[] {
       const start = istStamp(day.year, day.month, day.day, hour);
       if (start.getTime() < now.getTime() + 2 * 60 * 60 * 1000) continue;
       const end = new Date(start.getTime() + workHours * 60 * 60 * 1000);
+      const dayKey = `${day.year}-${day.month}-${day.day}`;
       slots.push({
-        id: `${day.year}-${day.month}-${day.day}-${hour}`,
+        id: `${dayKey}-${hour}`,
+        dayKey,
         day: day.dayLabel,
         label: `${hourLabel(hour)} – ${hourLabel(hour + ARRIVAL_HOURS)}`,
         start: start.toISOString(),
@@ -208,6 +246,7 @@ export function HomeServicesPage() {
   const [selection, setSelection] = useState<Record<string, string[]>>({});
   const [addressId, setAddressId] = useState('');
   const [slotId, setSlotId] = useState('');
+  const [visitDayKey, setVisitDayKey] = useState('');
   const [payMethod, setPayMethod] = useState<'UPI' | 'COD'>('UPI');
   const [gateway, setGateway] = useState('RAZORPAY');
   const [busy, setBusy] = useState(false);
@@ -267,12 +306,19 @@ export function HomeServicesPage() {
     setSelection(defaultSelection(selectedJob));
     setShowRateCard(false);
     setShowBreakup(false);
+    setVisitDayKey('');
+    setSlotId('');
   }, [selectedJob?.code]);
 
   const groups = useMemo(() => groupsOf(selectedJob), [selectedJob]);
   const slots = useMemo(
     () => buildSlots(selectedJob?.durationMinutes || 60),
     [selectedJob?.durationMinutes],
+  );
+  const visitDays = useMemo(() => visitDaysFromSlots(slots), [slots]);
+  const slotsForDay = useMemo(
+    () => slots.filter((slot) => slot.dayKey === visitDayKey),
+    [slots, visitDayKey],
   );
   const codes = selectedCodes(selection);
   const platformFee = homeServicesPlatformFeeFlat || 0;
@@ -288,11 +334,25 @@ export function HomeServicesPage() {
       : 0;
   const payNow = Math.max(0, total - walletCredit);
   const missingGroup = groups.find((g) => !g.multi && !(selection[g.group]?.length));
-  const chosenSlot = slots.find((slot) => slot.id === slotId) ?? slots[0] ?? null;
+  const chosenSlot =
+    slotsForDay.find((slot) => slot.id === slotId) ?? slotsForDay[0] ?? slots[0] ?? null;
 
   useEffect(() => {
-    if (!slots.some((slot) => slot.id === slotId)) setSlotId(slots[0]?.id ?? '');
-  }, [slotId, slots]);
+    if (visitDays.length === 0) {
+      setVisitDayKey('');
+      return;
+    }
+    if (!visitDays.some((d) => d.dayKey === visitDayKey)) {
+      setVisitDayKey(visitDays[0].dayKey);
+    }
+  }, [visitDays, visitDayKey]);
+
+  useEffect(() => {
+    if (slotsForDay.length === 0) return;
+    if (!slotsForDay.some((slot) => slot.id === slotId)) {
+      setSlotId(slotsForDay[0].id);
+    }
+  }, [slotsForDay, slotId]);
   const screen: 'discover' | 'jobs' | 'book' = selectedJob ? 'book' : selectedCategory ? 'jobs' : 'discover';
 
   const searchHits = useMemo(() => {
@@ -655,28 +715,53 @@ export function HomeServicesPage() {
           ) : null}
 
           <section className="hlm-hs-panel">
-            <h2>Visit window</h2>
-            <p className="hlm-hs-note">Helper comes in this window, then stays {durationLabel(selectedJob.durationMinutes || 60)}.</p>
+            <h2>Visit date &amp; window</h2>
+            <p className="hlm-hs-note">Pick a date, then an arrival window. Helper stays {durationLabel(selectedJob.durationMinutes || 60)} after arrival.</p>
             {slots.length === 0 ? (
               <p className="hlm-hs-muted">
                 No window left that fits a {durationLabel(selectedJob.durationMinutes || 60)} visit. Try tomorrow morning.
               </p>
-            ) : null}
-            <div className="hlm-hs-slots">
-              {slots.map((slot) => (
-                <button
-                  key={slot.id}
-                  type="button"
-                  className={slot.id === chosenSlot?.id ? 'hlm-hs-slot on' : 'hlm-hs-slot'}
-                  onClick={() => setSlotId(slot.id)}
-                >
-                  <b>
-                    {slot.day} · {slot.label}
-                  </b>
-                  <i>{durationLabel(selectedJob.durationMinutes || 60)} visit</i>
-                </button>
-              ))}
-            </div>
+            ) : (
+              <>
+                <p className="hlm-hs-slot-step">1. Choose date</p>
+                <div className="hlm-hs-visit-days" role="listbox" aria-label="Visit date">
+                  {visitDays.map((day) => (
+                    <button
+                      key={day.dayKey}
+                      type="button"
+                      role="option"
+                      aria-selected={day.dayKey === visitDayKey}
+                      className={day.dayKey === visitDayKey ? 'hlm-hs-visit-day on' : 'hlm-hs-visit-day'}
+                      onClick={() => setVisitDayKey(day.dayKey)}
+                    >
+                      <span className="hlm-hs-visit-day-wd">{day.weekday}</span>
+                      <strong className="hlm-hs-visit-day-num">{day.dayNum}</strong>
+                      <em className="hlm-hs-visit-day-lbl">{day.day}</em>
+                    </button>
+                  ))}
+                </div>
+                <p className="hlm-hs-slot-step">2. Choose arrival window</p>
+                {slotsForDay.length === 0 ? (
+                  <p className="hlm-hs-muted">No windows on this date — pick another day.</p>
+                ) : (
+                  <div className="hlm-hs-slots hlm-hs-slots-times" role="listbox" aria-label="Arrival window">
+                    {slotsForDay.map((slot) => (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        role="option"
+                        aria-selected={slot.id === chosenSlot?.id}
+                        className={slot.id === chosenSlot?.id ? 'hlm-hs-slot on' : 'hlm-hs-slot'}
+                        onClick={() => setSlotId(slot.id)}
+                      >
+                        <b>{slot.label}</b>
+                        <i>{durationLabel(selectedJob.durationMinutes || 60)} visit</i>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </section>
 
           <section className="hlm-hs-panel">

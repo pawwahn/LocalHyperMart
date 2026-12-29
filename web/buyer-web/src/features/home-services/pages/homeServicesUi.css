@@ -534,13 +534,80 @@
   color: var(--hs-copper-deep);
 }
 
+.hlm-hs-slot-step {
+  margin: 0.55rem 0 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hs-copper-deep);
+}
+
+.hlm-hs-slot-step:first-of-type {
+  margin-top: 0.25rem;
+}
+
+.hlm-hs-visit-days {
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  padding: 0.1rem 0.05rem 0.35rem;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hlm-hs-visit-day {
+  flex: 0 0 auto;
+  min-width: 4.1rem;
+  padding: 0.35rem 0.4rem 0.4rem;
+  border: 1px solid var(--hs-line);
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+  cursor: pointer;
+  scroll-snap-align: start;
+}
+
+.hlm-hs-visit-day.on {
+  border-color: var(--hs-copper);
+  background: var(--hs-cream);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hs-copper) 35%, transparent);
+}
+
+.hlm-hs-visit-day-wd {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.hlm-hs-visit-day-num {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 900;
+  line-height: 1.1;
+  margin: 0.08rem 0;
+}
+
+.hlm-hs-visit-day-lbl {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 750;
+  font-style: normal;
+  line-height: 1.15;
+  opacity: 0.85;
+}
+
 .hlm-hs-slots {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-  max-height: 220px;
-  overflow-y: auto;
-  padding-right: 0.15rem;
+}
+
+.hlm-hs-slots-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
 }
 
 .hlm-hs-wallet-use {
