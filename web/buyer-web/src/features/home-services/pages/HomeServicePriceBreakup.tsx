@@ -1,3 +1,5 @@
+import { InstaAssistUpiPaymentBreakdown } from './InstaAssistUpiPaymentBreakdown';
+
 function money(n: number) {
   return `₹${Number(n || 0).toFixed(0)}`;
 }
@@ -10,6 +12,11 @@ export function HomeServicePriceBreakup({
   commissionPercent,
   codFee,
   total,
+  helperLabourCommission,
+  helperLabourCommissionPercent,
+  cashAtVisit,
+  payOnlineNow,
+  splitPayCompact,
 }: {
   visit: number;
   visitLabel?: string;
@@ -18,7 +25,33 @@ export function HomeServicePriceBreakup({
   commissionPercent?: number;
   codFee: number;
   total: number;
+  /** InstaAssist split: helper commission collected online from buyer (pass-through to KoyaKart). */
+  helperLabourCommission?: number;
+  helperLabourCommissionPercent?: number;
+  /** InstaAssist split pay: helper labour net in cash at visit. */
+  cashAtVisit?: number;
+  payOnlineNow?: number;
+  splitPayCompact?: boolean;
 }) {
+  const splitUpi =
+    (cashAtVisit ?? 0) > 0 && payOnlineNow != null && (helperLabourCommission ?? 0) >= 0;
+  if (splitUpi && payOnlineNow != null) {
+    return (
+      <InstaAssistUpiPaymentBreakdown
+        serviceAmount={visit}
+        platformFee={platformFee}
+        buyerCommission={commission}
+        buyerCommissionPercent={commissionPercent ?? 0}
+        helperLabourCommission={helperLabourCommission ?? 0}
+        helperLabourCommissionPercent={helperLabourCommissionPercent ?? 0}
+        cashToHelper={cashAtVisit ?? 0}
+        payOnlineNow={payOnlineNow}
+        total={total}
+        compact={splitPayCompact}
+      />
+    );
+  }
+
   const commissionLabel =
     commissionPercent && commissionPercent > 0 ? `Commission (${Number(commissionPercent)}%)` : 'Commission';
   return (

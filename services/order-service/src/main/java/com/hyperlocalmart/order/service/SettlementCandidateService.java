@@ -449,6 +449,11 @@ public class SettlementCandidateService {
         BigDecimal remittance = HomeServiceSettlementMoney.technicianLabourNet(order)
                 .add(HomeServiceSettlementMoney.partsReimbursement(order))
                 .setScale(2, RoundingMode.HALF_UP);
+        boolean splitVisitCash = HomeServiceSettlementMoney.instaAssistVisitCashAtDoor(order);
+        BigDecimal sendBillFees = HomeServiceSettlementMoney.technicianSendBillFees(order);
+        BigDecimal buyerUpiCheckout = heldCash && splitVisitCash
+                ? HomeServiceSettlementMoney.onlineAmountDueBeforeWallet(order)
+                : order.buyerPayableSnapshot();
         return SettlementCandidateResponse.Item.builder()
                 .subOrderId(order.getId())
                 .orderId(order.getId())
@@ -464,14 +469,14 @@ public class SettlementCandidateService {
                 .vendorAgentDelivery(heldCash)
                 .subtotal(remittance)
                 .pieceCount(1)
-                .platformFee(money(order.getPlatformFeeAmount()).add(money(order.getBuyerCommissionAmount())))
-                .codFee(heldCash
+                .platformFee(heldCash ? sendBillFees : money(order.getPlatformFeeAmount()).add(money(order.getBuyerCommissionAmount())))
+                .codFee(heldCash && !splitVisitCash
                         ? money(order.getCodFee())
                         : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .membershipFee(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .parlourPaymentFee(null)
                 .onlineRemittanceAmount(heldCash ? null : remittance)
-                .buyerPayableTotal(order.buyerPayableSnapshot())
+                .buyerPayableTotal(buyerUpiCheckout)
                 .build();
     }
 

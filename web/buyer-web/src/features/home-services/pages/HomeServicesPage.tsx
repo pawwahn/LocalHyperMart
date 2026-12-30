@@ -236,6 +236,7 @@ export function HomeServicesPage() {
     homeServicesPlatformFeeFlat,
     homeServicesCodSurchargeAmount,
     instaAssistBuyerCommissionPercent,
+    instaAssistLabourCommissionPercent,
   } = useTown();
   const gateways = usePaymentGateways(token);
   const { balance: walletBalance } = useWallet();
@@ -326,13 +327,22 @@ export function HomeServicesPage() {
   const visit = visitPrice(selectedJob, codes);
   const instaAssist = selectedCategory?.code === 'INSTA_ASSIST';
   const buyerCommission = instaAssist ? rupeeCommission(visit, instaAssistBuyerCommissionPercent) : 0;
+  const helperLabourCommission = instaAssist ? rupeeCommission(visit, instaAssistLabourCommissionPercent) : 0;
+  const helperCashAtVisit = Math.max(0, visit - helperLabourCommission);
   const serviceAmount = visit + platformFee;
   const total = serviceAmount + buyerCommission + codFee;
+  const instaAssistSplitPay =
+    instaAssist && payMethod === 'UPI' && (selectedJob?.pricingKind || '').toUpperCase() === 'FIXED';
+  const onlineBookingDue = instaAssistSplitPay
+    ? platformFee + buyerCommission + helperLabourCommission
+    : total;
   const walletCredit =
     payMethod === 'UPI' && useWalletForBooking && walletBalance > 0
-      ? Math.min(walletBalance, total)
+      ? Math.min(walletBalance, onlineBookingDue)
       : 0;
-  const payNow = Math.max(0, total - walletCredit);
+  const payNow = Math.max(0, onlineBookingDue - walletCredit);
+  const showSplitPayBreakdown = instaAssistSplitPay || (showBreakup && payMethod === 'UPI');
+
   const missingGroup = groups.find((g) => !g.multi && !(selection[g.group]?.length));
   const chosenSlot =
     slotsForDay.find((slot) => slot.id === slotId) ?? slotsForDay[0] ?? slots[0] ?? null;
@@ -353,6 +363,10 @@ export function HomeServicesPage() {
       setSlotId(slotsForDay[0].id);
     }
   }, [slotsForDay, slotId]);
+
+  useEffect(() => {
+    if (instaAssistSplitPay) setShowBreakup(true);
+  }, [instaAssistSplitPay]);
   const screen: 'discover' | 'jobs' | 'book' = selectedJob ? 'book' : selectedCategory ? 'jobs' : 'discover';
 
   const searchHits = useMemo(() => {
@@ -804,6 +818,20 @@ export function HomeServicesPage() {
             {payMethod === 'UPI' ? (
               <PaymentGatewayChoices value={gateway} onChange={setGateway} options={gateways.options} />
             ) : null}
+            {instaAssistSplitPay ? (
+              <HomeServicePriceBreakup
+                visit={visit}
+                platformFee={platformFee}
+                commission={buyerCommission}
+                commissionPercent={instaAssistBuyerCommissionPercent}
+                codFee={0}
+                total={total}
+                helperLabourCommission={helperLabourCommission}
+                helperLabourCommissionPercent={instaAssistLabourCommissionPercent}
+                cashAtVisit={helperCashAtVisit}
+                payOnlineNow={onlineBookingDue}
+              />
+            ) : null}
             {payMethod === 'UPI' && walletBalance > 0 ? (
               <label className="hlm-hs-wallet-use">
                 <input
@@ -823,8 +851,8 @@ export function HomeServicesPage() {
       ) : null}
     </>,
     screen === 'book' && selectedJob ? (
-      <div className="hlm-hs-dock">
-        {showBreakup ? (
+      <div className={instaAssistSplitPay ? 'hlm-hs-dock hlm-hs-dock--split-pay' : 'hlm-hs-dock'}>
+        {showSplitPayBreakdown ? (
           <HomeServicePriceBreakup
             visit={visit}
             visitLabel={selectedJob.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit fee' : 'Service'}
@@ -833,25 +861,36 @@ export function HomeServicesPage() {
             commissionPercent={instaAssist ? instaAssistBuyerCommissionPercent : 0}
             codFee={codFee}
             total={total}
+            helperLabourCommission={instaAssistSplitPay ? helperLabourCommission : 0}
+            helperLabourCommissionPercent={instaAssistSplitPay ? instaAssistLabourCommissionPercent : 0}
+            cashAtVisit={instaAssistSplitPay ? helperCashAtVisit : 0}
+            payOnlineNow={instaAssistSplitPay ? onlineBookingDue : undefined}
+            splitPayCompact={instaAssistSplitPay}
           />
         ) : null}
         <div>
           <small>{chosenSlot ? `${chosenSlot.day} ${chosenSlot.label}` : 'Pick a window'}</small>
           <div className="hlm-hs-dock-total">
-            <strong>{money(payNow > 0 ? payNow : total)}</strong>
-            {walletCredit > 0 ? (
+            <strong>{money(payNow > 0 ? payNow : instaAssistSplitPay ? onlineBookingDue : total)}</strong>
+            {instaAssistSplitPay ? (
+              <span className="hlm-hs-muted" style={{ display: 'block', fontSize: '0.72rem' }}>
+                Pay {money(helperCashAtVisit)} cash to helper · {money(total)} total
+              </span>
+            ) : walletCredit > 0 ? (
               <span className="hlm-hs-muted" style={{ display: 'block', fontSize: '0.72rem' }}>
                 {money(total)} total · {money(walletCredit)} from wallet
               </span>
             ) : null}
-            <button
-              type="button"
-              className="hlm-hs-breakup-link"
-              aria-expanded={showBreakup}
-              onClick={() => setShowBreakup((open) => !open)}
-            >
-              Breakup
-            </button>
+            {!instaAssistSplitPay ? (
+              <button
+                type="button"
+                className="hlm-hs-breakup-link"
+                aria-expanded={showBreakup}
+                onClick={() => setShowBreakup((open) => !open)}
+              >
+                Breakup
+              </button>
+            ) : null}
           </div>
         </div>
         <button
@@ -866,7 +905,9 @@ export function HomeServicesPage() {
               ? 'Book with COD'
               : payNow <= 0
                 ? 'Book with wallet'
-                : 'Pay & book'}
+                : instaAssistSplitPay
+                  ? `Pay ${money(payNow)} online & book`
+                  : 'Pay & book'}
         </button>
       </div>
     ) : null,

@@ -386,6 +386,9 @@ public class HomeServiceAssignVisitService {
         if (order.getPaymentMethod() == HomeServicePaymentMethod.COD) {
             order.setPaymentStatus(HomeServicePaymentStatus.COD_COLLECTED);
             order.setAmountCollected(order.buyerPayableSnapshot());
+        } else if (HomeServiceSettlementMoney.instaAssistVisitCashAtDoor(order)) {
+            order.setPaymentStatus(HomeServicePaymentStatus.COD_COLLECTED);
+            order.setAmountCollected(order.buyerPayableSnapshot());
         } else if (order.getPaymentStatus() != HomeServicePaymentStatus.PAID) {
             if (order.getStatus() == HomeServiceOrderStatus.COMPLETED
                     && order.getPaymentMethod() == HomeServicePaymentMethod.ONLINE) {

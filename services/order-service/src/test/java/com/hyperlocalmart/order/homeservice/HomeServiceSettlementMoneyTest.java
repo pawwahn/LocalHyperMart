@@ -46,6 +46,43 @@ class HomeServiceSettlementMoneyTest {
     }
 
     @Test
+    void instaAssistSplitPay_onlineDueIsBookingFeesOnly() {
+        HomeServiceOrder order = HomeServiceOrder.builder()
+                .categoryCode("INSTA_ASSIST")
+                .pricingKind(HomeServicePricingKind.FIXED)
+                .visitOrFixedAmount(new BigDecimal("599.00"))
+                .platformFeeAmount(new BigDecimal("5.00"))
+                .buyerCommissionAmount(new BigDecimal("12.00"))
+                .labourCommissionPercent(new BigDecimal("15.00"))
+                .paymentMethod(HomeServicePaymentMethod.ONLINE)
+                .build();
+
+        assertThat(HomeServiceSettlementMoney.instaAssistVisitCashAtDoor(order)).isTrue();
+        assertThat(HomeServiceSettlementMoney.onlineAmountDueBeforeWallet(order)).isEqualByComparingTo("106.85");
+        assertThat(HomeServiceSettlementMoney.cashDueAtVisit(order)).isEqualByComparingTo("509.15");
+    }
+
+    @Test
+    void instaAssistSplitPayAfterVisitCash_noSendBillHelperCommissionAlreadyOnline() {
+        HomeServiceOrder order = HomeServiceOrder.builder()
+                .status(HomeServiceOrderStatus.COMPLETED)
+                .technicianUserId(UUID.randomUUID())
+                .categoryCode("INSTA_ASSIST")
+                .pricingKind(HomeServicePricingKind.FIXED)
+                .visitOrFixedAmount(new BigDecimal("599.00"))
+                .platformFeeAmount(new BigDecimal("5.00"))
+                .buyerCommissionAmount(new BigDecimal("12.00"))
+                .labourCommissionPercent(new BigDecimal("15.00"))
+                .paymentMethod(HomeServicePaymentMethod.ONLINE)
+                .paymentStatus(HomeServicePaymentStatus.COD_COLLECTED)
+                .build();
+
+        assertThat(HomeServiceSettlementMoney.technicianHeldCash(order)).isTrue();
+        assertThat(HomeServiceSettlementMoney.technicianSendBillFees(order)).isEqualByComparingTo("0.00");
+        assertThat(HomeServiceSettlementMoney.technicianLabourNet(order)).isEqualByComparingTo("509.15");
+    }
+
+    @Test
     void buyerCommissionAddsToPlatformAndCodFees() {
         HomeServiceOrder order = HomeServiceOrder.builder()
                 .status(HomeServiceOrderStatus.COMPLETED)

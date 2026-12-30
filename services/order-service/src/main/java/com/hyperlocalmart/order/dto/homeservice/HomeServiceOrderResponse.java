@@ -38,6 +38,9 @@ public class HomeServiceOrderResponse {
     private BigDecimal buyerPayable;
     private BigDecimal walletAppliedAmount;
     private BigDecimal onlineAmountDue;
+    /** InstaAssist fixed + UPI: service amount is cash to helper at visit. */
+    private boolean visitCashAtDoor;
+    private BigDecimal cashDueAtVisit;
     private BigDecimal labourCommissionPercent;
     private BigDecimal labourCommissionAmount;
     private BigDecimal technicianLabourNet;

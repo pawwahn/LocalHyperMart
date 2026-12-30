@@ -844,6 +844,125 @@
   color: var(--hs-ink);
 }
 
+.hlm-hs-dock--split-pay {
+  grid-template-columns: 1fr;
+  gap: 0.45rem;
+}
+
+.hlm-hs-dock--split-pay .hlm-hs-dock-pay {
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+.hlm-hs-dock--split-pay .hlm-hs-dock-total {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+
+.hlm-hs-split-pay {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hlm-hs-split-pay--compact {
+  gap: 0.35rem;
+}
+
+.hlm-hs-split-pay--compact .hlm-hs-split-pay-lead,
+.hlm-hs-split-pay--compact .hlm-hs-split-pay-note {
+  display: none;
+}
+
+.hlm-hs-split-pay-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--hs-ink);
+  letter-spacing: 0.01em;
+}
+
+.hlm-hs-split-pay-lead {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--hs-muted);
+  font-weight: 650;
+}
+
+.hlm-hs-split-pay-block {
+  border: 1px solid var(--hs-line);
+  border-radius: 11px;
+  padding: 0.45rem 0.55rem;
+  display: grid;
+  gap: 0.28rem;
+  background: var(--hs-card);
+}
+
+.hlm-hs-split-pay-block--upi {
+  border-color: color-mix(in srgb, #059669 45%, var(--hs-line));
+  background: color-mix(in srgb, #059669 8%, var(--hs-card));
+}
+
+.hlm-hs-split-pay-block--cash {
+  border-color: color-mix(in srgb, #ea580c 40%, var(--hs-line));
+  background: color-mix(in srgb, #ea580c 7%, var(--hs-card));
+}
+
+.hlm-hs-split-pay-block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--hs-ink);
+}
+
+.hlm-hs-split-pay-block-head strong {
+  font-size: 0.92rem;
+  letter-spacing: -0.02em;
+}
+
+.hlm-hs-split-pay-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.hlm-hs-split-pay-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.71rem;
+  font-weight: 650;
+  color: var(--hs-ink-soft);
+}
+
+.hlm-hs-split-pay-note {
+  margin: 0;
+  font-size: 0.66rem;
+  line-height: 1.35;
+  color: var(--hs-muted);
+  font-weight: 600;
+}
+
+.hlm-hs-split-pay-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.2rem;
+  border-top: 1px dashed var(--hs-line);
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: var(--hs-ink);
+}
+
+.hlm-hs-panel .hlm-hs-split-pay {
+  margin-top: 0.35rem;
+}
+
 .hlm-hs-empty {
   padding: 0.8rem;
   border: 1px dashed var(--hs-line);

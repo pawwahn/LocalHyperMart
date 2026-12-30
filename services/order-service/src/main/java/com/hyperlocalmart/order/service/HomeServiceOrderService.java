@@ -231,7 +231,7 @@ public class HomeServiceOrderService {
                 && order.getStatus() != HomeServiceOrderStatus.BALANCE_DUE) {
             return;
         }
-        BigDecimal expected = order.buyerPayableSnapshot();
+        BigDecimal expected = requiredOnlineBeforeDispatch(order);
         BigDecimal wallet = walletAppliedOnOrder(order);
         BigDecimal captured = amount == null ? BigDecimal.ZERO : money(amount);
         BigDecimal paidTotal = captured.add(wallet);
@@ -243,7 +243,7 @@ public class HomeServiceOrderService {
             return;
         }
         order.setPaymentStatus(HomeServicePaymentStatus.PAID);
-        order.setAmountCollected(expected);
+        order.setAmountCollected(paidTotal);
         HomeServiceOrderStatus next = HomeServiceOrderWorkflow.afterPaymentSuccess(order.getStatus());
         order.setStatus(next);
         order.setUpdatedBy(buyerId);
@@ -320,7 +320,7 @@ public class HomeServiceOrderService {
         }
         BigDecimal wallet = walletAppliedOnOrder(order);
         BigDecimal paidTotal = captured.add(wallet);
-        BigDecimal expected = order.buyerPayableSnapshot();
+        BigDecimal expected = requiredOnlineBeforeDispatch(order);
         if (paidTotal.compareTo(expected) < 0) {
             throw new BusinessException(
                     ErrorCode.CONFLICT,
@@ -613,7 +613,7 @@ public class HomeServiceOrderService {
         if (!useWallet) {
             return;
         }
-        BigDecimal payable = order.buyerPayableSnapshot();
+        BigDecimal payable = requiredOnlineBeforeDispatch(order);
         if (payable.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
@@ -664,10 +664,14 @@ public class HomeServiceOrderService {
     }
 
     private BigDecimal bookingDueOnline(HomeServiceOrder order) {
-        return order.buyerPayableSnapshot()
+        return requiredOnlineBeforeDispatch(order)
                 .subtract(walletAppliedOnOrder(order))
                 .max(BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal requiredOnlineBeforeDispatch(HomeServiceOrder order) {
+        return HomeServiceSettlementMoney.onlineAmountDueBeforeWallet(order);
     }
 
     private void requireTownEnabled(UUID townId) {
@@ -706,6 +710,8 @@ public class HomeServiceOrderService {
                 .buyerPayable(order.buyerPayableSnapshot())
                 .walletAppliedAmount(walletAppliedOnOrder(order))
                 .onlineAmountDue(bookingDueOnline(order))
+                .visitCashAtDoor(HomeServiceSettlementMoney.instaAssistVisitCashAtDoor(order))
+                .cashDueAtVisit(HomeServiceSettlementMoney.cashDueAtVisit(order))
                 .labourCommissionPercent(money(order.getLabourCommissionPercent()))
                 .labourCommissionAmount(HomeServiceSettlementMoney.commissionAmount(order))
                 .technicianLabourNet(HomeServiceSettlementMoney.technicianLabourNet(order))

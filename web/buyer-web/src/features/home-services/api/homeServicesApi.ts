@@ -61,6 +61,10 @@ export type HomeServiceOrder = {
   buyerPayable?: number;
   walletAppliedAmount?: number;
   onlineAmountDue?: number;
+  visitCashAtDoor?: boolean;
+  cashDueAtVisit?: number;
+  labourCommissionPercent?: number;
+  labourCommissionAmount?: number;
   addressText: string;
   contactName?: string | null;
   contactPhone?: string | null;

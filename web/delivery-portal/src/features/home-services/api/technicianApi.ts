@@ -57,6 +57,8 @@ export type HomeServiceJob = {
   labourCommissionAmount?: number;
   technicianLabourNet?: number;
   buyerPayable?: number;
+  visitCashAtDoor?: boolean;
+  cashDueAtVisit?: number;
   addressText?: string | null;
   areaText?: string | null;
   contactName?: string | null;
@@ -337,6 +339,9 @@ export function payIfAccept(job: HomeServiceJob) {
 
 export function paymentHint(job: HomeServiceJob) {
   const method = (job.paymentMethod || '').toUpperCase();
+  if (job.visitCashAtDoor && Number(job.cashDueAtVisit || 0) > 0) {
+    return `UPI fees paid · collect ${money(job.cashDueAtVisit)} cash`;
+  }
   if (method === 'COD') return 'COD · collect cash on visit';
   if (method === 'ONLINE' || method === 'UPI') return 'UPI · already paid';
   return method || 'Payment TBC';

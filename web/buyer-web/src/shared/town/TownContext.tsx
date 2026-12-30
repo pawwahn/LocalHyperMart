@@ -62,6 +62,7 @@ type TownContextValue = {
   homeServicesPlatformFeeFlat: number;
   homeServicesCodSurchargeAmount: number;
   instaAssistBuyerCommissionPercent: number;
+  instaAssistLabourCommissionPercent: number;
   foodDeliveryEnabled: boolean;
   foodDeliveryReady: boolean;
   driverHireEnabled: boolean;
@@ -148,6 +149,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
   const [homeServicesPlatformFeeFlat, setHomeServicesPlatformFeeFlat] = useState(0);
   const [homeServicesCodSurchargeAmount, setHomeServicesCodSurchargeAmount] = useState(0);
   const [instaAssistBuyerCommissionPercent, setInstaAssistBuyerCommissionPercent] = useState(0);
+  const [instaAssistLabourCommissionPercent, setInstaAssistLabourCommissionPercent] = useState(15);
   const [foodDeliveryEnabled, setFoodDeliveryEnabled] = useState(false);
   const [foodDeliveryReady, setFoodDeliveryReady] = useState(false);
   const [driverHireEnabled, setDriverHireEnabled] = useState(false);
@@ -362,6 +364,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setHomeServicesCodSurchargeAmount(Number.isFinite(hsCod) && hsCod >= 0 ? hsCod : 0);
         const instaBuyer = Number(data?.instaAssistBuyerCommissionPercent);
         setInstaAssistBuyerCommissionPercent(Number.isFinite(instaBuyer) && instaBuyer >= 0 ? instaBuyer : 0);
+        const instaLabour = Number(data?.instaAssistLabourCommissionPercent);
+        setInstaAssistLabourCommissionPercent(Number.isFinite(instaLabour) && instaLabour >= 0 ? instaLabour : 15);
         setFoodDeliveryEnabled(data?.foodDeliveryEnabled === true);
         setDriverHireEnabled(data?.driverHireEnabled === true);
         const dhFee = Number(data?.driverHireBookingFee);
@@ -531,6 +535,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       homeServicesPlatformFeeFlat,
       homeServicesCodSurchargeAmount,
       instaAssistBuyerCommissionPercent,
+      instaAssistLabourCommissionPercent,
       foodDeliveryEnabled,
       foodDeliveryReady,
       driverHireEnabled,
@@ -599,6 +604,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       homeServicesPlatformFeeFlat,
       homeServicesCodSurchargeAmount,
       instaAssistBuyerCommissionPercent,
+      instaAssistLabourCommissionPercent,
       foodDeliveryEnabled,
       foodDeliveryReady,
       driverHireEnabled,

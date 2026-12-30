@@ -8,6 +8,8 @@ import java.math.RoundingMode;
 /**
  * Money mapping for Accounts / payouts (PRD §14).
  * UPI → KoyaKart pays technician. COD → technician holds cash → Send bill.
+ * InstaAssist fixed + UPI → buyer pays platform + buyer + helper labour commission online;
+ * helper labour net in cash at the visit (no send bill for labour commission).
  */
 public final class HomeServiceSettlementMoney {
 
@@ -48,7 +50,46 @@ public final class HomeServiceSettlementMoney {
         return nz(order.getPartsAmount());
     }
 
-    /** True when technician held buyer cash (COD path → Send bill). */
+    /** InstaAssist fixed-price visit: UPI to KoyaKart for fees + helper commission; helper net cash at door. */
+    public static boolean instaAssistVisitCashAtDoor(HomeServiceOrder order) {
+        if (order == null || order.getPricingKind() != HomeServicePricingKind.FIXED) {
+            return false;
+        }
+        if (order.getPaymentMethod() != HomeServicePaymentMethod.ONLINE) {
+            return false;
+        }
+        return isInstaAssist(order);
+    }
+
+    /** Platform fee + buyer commission collected via payment gateway at booking. */
+    public static BigDecimal onlineBookingFees(HomeServiceOrder order) {
+        return nz(order.getPlatformFeeAmount())
+                .add(nz(order.getBuyerCommissionAmount()))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Amount that must succeed online before dispatch.
+     * InstaAssist split: platform + buyer commission + helper labour commission (customer pass-through).
+     */
+    public static BigDecimal onlineAmountDueBeforeWallet(HomeServiceOrder order) {
+        if (instaAssistVisitCashAtDoor(order)) {
+            return onlineBookingFees(order)
+                    .add(commissionAmount(order))
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
+        return order.buyerPayableSnapshot();
+    }
+
+    /** Cash the helper collects at the visit (labour net after commission). */
+    public static BigDecimal cashDueAtVisit(HomeServiceOrder order) {
+        if (!instaAssistVisitCashAtDoor(order)) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return technicianLabourNet(order).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** True when technician held buyer cash (COD or InstaAssist visit cash → Send bill). */
     public static boolean technicianHeldCash(HomeServiceOrder order) {
         return order.getPaymentMethod() == HomeServicePaymentMethod.COD
                 || order.getPaymentStatus() == HomeServicePaymentStatus.COD_COLLECTED;
@@ -58,6 +99,22 @@ public final class HomeServiceSettlementMoney {
         return nz(order.getPlatformFeeAmount())
                 .add(nz(order.getBuyerCommissionAmount()))
                 .add(nz(order.getCodFee()));
+    }
+
+    /** Fees to bill the helper when they held buyer cash (COD). Split UPI: nothing — commission already collected online from buyer. */
+    public static BigDecimal technicianSendBillFees(HomeServiceOrder order) {
+        if (!technicianHeldCash(order)) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (instaAssistVisitCashAtDoor(order)) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return platformAndCodFees(order);
+    }
+
+    private static boolean isInstaAssist(HomeServiceOrder order) {
+        return "INSTA_ASSIST".equalsIgnoreCase(order.getSkillCode())
+                || "INSTA_ASSIST".equalsIgnoreCase(order.getCategoryCode());
     }
 
     private static BigDecimal nz(BigDecimal value) {
