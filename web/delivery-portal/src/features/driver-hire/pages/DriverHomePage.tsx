@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { DriverShell } from '../layout/DriverShell';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -101,7 +101,29 @@ export function DriverHomePage() {
   const [depositLedgerLoading, setDepositLedgerLoading] = useState(false);
   const [refundBusy, setRefundBusy] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
+  const depositLedgerWantedRef = useRef(false);
   const navigate = useNavigate();
+
+  const depositLedgerRef = useRef<DriverSecurityLedgerRow[] | null>(null);
+  depositLedgerRef.current = depositLedger;
+
+  const loadDepositLedger = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!token) return;
+    const silent = opts?.silent === true && depositLedgerRef.current != null;
+    if (!silent) setDepositLedgerLoading(true);
+    try {
+      setDepositLedger(await fetchSecurityDepositLedger(token));
+    } catch {
+      if (!silent) setDepositLedger(null);
+    } finally {
+      if (!silent) setDepositLedgerLoading(false);
+    }
+  }, [token]);
+
+  const ensureDepositLedger = useCallback(() => {
+    depositLedgerWantedRef.current = true;
+    void loadDepositLedger({ silent: depositLedgerRef.current != null });
+  }, [loadDepositLedger]);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -131,34 +153,32 @@ export function DriverHomePage() {
       setInvites(inv);
       setTrips(tr);
       setActivityStats(stats);
-      if (
+      const shouldTrackDepositLedger =
         profile.subscriptionStatus === 'ACTIVE' ||
         (profile.securityDepositBalance ?? 0) > 0 ||
-        (profile.acceptCreditsBalance ?? 0) > 0
-      ) {
-        setDepositLedgerLoading(true);
-        try {
-          setDepositLedger(await fetchSecurityDepositLedger(token));
-        } catch {
-          setDepositLedger(null);
-        } finally {
-          setDepositLedgerLoading(false);
-        }
-      } else {
+        (profile.acceptCreditsBalance ?? 0) > 0;
+      if (!shouldTrackDepositLedger) {
         setDepositLedger(null);
+        depositLedgerWantedRef.current = false;
+      } else if (depositLedgerWantedRef.current) {
+        void loadDepositLedger({ silent: true });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Load failed');
     }
-  }, [token]);
+  }, [token, loadDepositLedger]);
 
   async function submitDepositRefund() {
     if (!token) return;
     setRefundBusy(true);
     setRefundError(null);
     try {
-      await requestSecurityDepositRefund(token);
-      setNotice('Refund request sent — KoyaKart will pay your security deposit after review.');
+      depositLedgerWantedRef.current = true;
+      const res = await requestSecurityDepositRefund(token);
+      const net = res.requestedAmount ?? me?.securityDepositBalance ?? 0;
+      setNotice(
+        `Refund request sent for ${net.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })} (net after penalties). KoyaKart will pay after review.`,
+      );
       await reload();
     } catch (e) {
       setRefundError(e instanceof Error ? e.message : 'Could not submit refund request');
@@ -700,11 +720,16 @@ export function DriverHomePage() {
               penalty={penaltyAmount}
               rows={depositLedger}
               loading={depositLedgerLoading}
+              defaultCollapsed={compactDutyCard}
               online={me?.onlineStatus}
               refundStatus={me?.securityDepositRefundStatus}
               refundRequestedAt={me?.securityDepositRefundRequestedAt}
+              refundRequestedAmount={me?.securityDepositRefundRequestedAmount}
+              refundPenaltiesDeducted={me?.securityDepositRefundPenaltiesDeducted}
+              refundPenaltyTripCount={me?.securityDepositRefundPenaltyTripCount}
               refundBusy={refundBusy}
               refundError={refundError}
+              onEnsureLedger={ensureDepositLedger}
               onRequestRefund={() => void submitDepositRefund()}
             />
           ) : (

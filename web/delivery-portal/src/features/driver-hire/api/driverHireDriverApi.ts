@@ -42,6 +42,9 @@ export type DriverProfile = {
   securityDepositRequired?: number;
   securityDepositRefundStatus?: string | null;
   securityDepositRefundRequestedAt?: string | null;
+  securityDepositRefundRequestedAmount?: number | null;
+  securityDepositRefundPenaltiesDeducted?: number | null;
+  securityDepositRefundPenaltyTripCount?: number | null;
   noShowPenaltyAmount?: number;
   noShowGraceMinutes?: number;
   dutyReminderMinutesBefore?: number;
@@ -178,6 +181,9 @@ export type DriverSecurityDepositRefund = {
   id: string;
   status: string;
   requestedAmount: number;
+  grossCollectedAmount?: number | null;
+  penaltiesDeductedAmount?: number | null;
+  penaltyTripCount?: number | null;
   currentDepositBalance?: number | null;
   requestedAt?: string | null;
   driverNote?: string | null;

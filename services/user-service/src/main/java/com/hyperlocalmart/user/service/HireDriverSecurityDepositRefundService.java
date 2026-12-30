@@ -52,6 +52,17 @@ public class HireDriverSecurityDepositRefundService {
         if (balance.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "No security deposit balance to refund");
         }
+        HireDriverSecurityService.SecurityDepositRefundBreakdown breakdown =
+                securityService.summarizeRefundBreakdown(profile.getUserId(), balance);
+        BigDecimal netRefund = breakdown.netRefundable().setScale(2, RoundingMode.HALF_UP);
+        if (netRefund.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Your deposit balance is zero after accepted-but-not-attended penalties — nothing to refund");
+        }
+        if (netRefund.compareTo(balance.setScale(2, RoundingMode.HALF_UP)) != 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Deposit balance changed — refresh and try again");
+        }
         Instant now = Instant.now();
         String note = body == null || body.getNote() == null ? null : body.getNote().trim();
         if (note != null && note.isEmpty()) {
@@ -61,7 +72,10 @@ public class HireDriverSecurityDepositRefundService {
                 .userId(profile.getUserId())
                 .profileId(profile.getId())
                 .townId(profile.getTownId())
-                .requestedAmount(balance.setScale(2, RoundingMode.HALF_UP))
+                .requestedAmount(netRefund)
+                .grossCollectedAmount(breakdown.grossCollected())
+                .penaltiesDeductedAmount(breakdown.penaltiesDeducted())
+                .penaltyTripCount(breakdown.penaltyTripCount())
                 .status(HireDriverSecurityDepositRefundStatus.REQUESTED)
                 .driverNote(note)
                 .requestedAt(now)
@@ -134,6 +148,9 @@ public class HireDriverSecurityDepositRefundService {
                 .townId(row.getTownId())
                 .displayName(name)
                 .requestedAmount(row.getRequestedAmount())
+                .grossCollectedAmount(row.getGrossCollectedAmount())
+                .penaltiesDeductedAmount(row.getPenaltiesDeductedAmount())
+                .penaltyTripCount(row.getPenaltyTripCount())
                 .currentDepositBalance(balance)
                 .status(row.getStatus().name())
                 .driverNote(row.getDriverNote())

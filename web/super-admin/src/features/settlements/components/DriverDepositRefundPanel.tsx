@@ -243,7 +243,7 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
                       <th />
                       <th>Requested</th>
                       <th>Driver</th>
-                      <th>Deposit now</th>
+                      <th>Net refund</th>
                       <th>Note</th>
                     </tr>
                   </thead>
@@ -260,7 +260,12 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
                         </td>
                         <td>{shortWhen(row.requestedAt)}</td>
                         <td>{row.displayName ?? 'Driver'}</td>
-                        <td>{formatMoney(row.currentDepositBalance ?? row.requestedAmount)}</td>
+                        <td>
+                          {formatMoney(row.requestedAmount)}
+                          {(row.penaltiesDeductedAmount ?? 0) > 0
+                            ? ` (−${formatMoney(row.penaltiesDeductedAmount)} penalties)`
+                            : ''}
+                        </td>
                         <td>{row.driverNote?.trim() || '—'}</td>
                       </tr>
                     ))}
@@ -286,6 +291,14 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
               <span style={styles.collectSub}>
                 {selected ? selected.displayName ?? 'Driver' : 'Select a pending request'}
               </span>
+              {selected && (selected.penaltiesDeductedAmount ?? 0) > 0 ? (
+                <span style={styles.collectSub}>
+                  Accepted-but-not-attended: −{formatMoney(selected.penaltiesDeductedAmount)}
+                  {selected.penaltyTripCount
+                    ? ` (${selected.penaltyTripCount} trip${selected.penaltyTripCount === 1 ? '' : 's'})`
+                    : ''}
+                </span>
+              ) : null}
             </div>
             <PayoutTxnFields
               payoutMethod={payoutMethod}

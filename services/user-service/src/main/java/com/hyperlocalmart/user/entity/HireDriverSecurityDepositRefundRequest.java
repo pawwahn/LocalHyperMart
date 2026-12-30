@@ -33,6 +33,15 @@ public class HireDriverSecurityDepositRefundRequest extends BaseAuditEntity {
     @Column(name = "requested_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal requestedAmount;
 
+    @Column(name = "gross_collected_amount", precision = 12, scale = 2)
+    private BigDecimal grossCollectedAmount;
+
+    @Column(name = "penalties_deducted_amount", precision = 12, scale = 2)
+    private BigDecimal penaltiesDeductedAmount;
+
+    @Column(name = "penalty_trip_count")
+    private Integer penaltyTripCount;
+
     @Column(name = "payout_amount", precision = 12, scale = 2)
     private BigDecimal payoutAmount;
 

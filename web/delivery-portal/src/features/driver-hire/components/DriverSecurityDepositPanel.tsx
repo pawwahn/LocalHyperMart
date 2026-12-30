@@ -1,7 +1,8 @@
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/shared/ui';
 import type { DriverSecurityLedgerRow } from '../api/driverHireDriverApi';
+import { summarizeSecurityDepositLedger } from '../lib/securityDepositLedger';
 
 type Props = {
   balance: number;
@@ -11,10 +12,15 @@ type Props = {
   loading?: boolean;
   packMode?: boolean;
   online?: boolean;
+  defaultCollapsed?: boolean;
   refundStatus?: string | null;
   refundRequestedAt?: string | null;
+  refundRequestedAmount?: number | null;
+  refundPenaltiesDeducted?: number | null;
+  refundPenaltyTripCount?: number | null;
   refundBusy?: boolean;
   refundError?: string | null;
+  onEnsureLedger?: () => void;
   onRequestRefund?: () => void;
 };
 
@@ -32,12 +38,49 @@ function labelForEntryType(entryType: string): string {
   }
 }
 
+function rupee(n: number): string {
+  return `₹${n.toLocaleString('en-IN')}`;
+}
+
 export function DriverNoShowPenaltyNotice({ penalty }: { penalty: number }) {
   if (penalty <= 0) return null;
   return (
     <p style={penaltyNoticeStyles.meta} role="note">
-      Accepted but not attended — penalty per trip: ₹{penalty.toLocaleString('en-IN')}
+      Accepted but not attended — penalty per trip: {rupee(penalty)}
     </p>
+  );
+}
+
+function RefundBreakdown({
+  grossCollected,
+  penaltiesDeducted,
+  penaltyTripCount,
+  netRefundable,
+}: {
+  grossCollected: number;
+  penaltiesDeducted: number;
+  penaltyTripCount: number;
+  netRefundable: number;
+}) {
+  return (
+    <dl style={styles.breakdown}>
+      <div style={styles.breakdownRow}>
+        <dt>Deposit collected</dt>
+        <dd>{rupee(grossCollected)}</dd>
+      </div>
+      <div style={styles.breakdownRow}>
+        <dt>Accepted-but-not-attended penalties</dt>
+        <dd style={penaltiesDeducted > 0 ? styles.breakdownDeduct : undefined}>
+          {penaltiesDeducted > 0
+            ? `−${rupee(penaltiesDeducted)}${penaltyTripCount > 0 ? ` · ${penaltyTripCount} trip${penaltyTripCount === 1 ? '' : 's'}` : ''}`
+            : 'None on your ledger'}
+        </dd>
+      </div>
+      <div style={{ ...styles.breakdownRow, ...styles.breakdownNet }}>
+        <dt>Net refund after review</dt>
+        <dd>{rupee(netRefundable)}</dd>
+      </div>
+    </dl>
   );
 }
 
@@ -49,110 +92,235 @@ export function DriverSecurityDepositPanel({
   loading,
   packMode,
   online,
+  defaultCollapsed = true,
   refundStatus,
   refundRequestedAt,
+  refundRequestedAmount,
+  refundPenaltiesDeducted,
+  refundPenaltyTripCount,
   refundBusy,
   refundError,
+  onEnsureLedger,
   onRequestRefund,
 }: Props) {
   const topUpDue = Math.max(0, required - balance);
+  const [expanded, setExpanded] = useState(!defaultCollapsed);
   const [showRefundConfirm, setShowRefundConfirm] = useState(false);
   const refundPending = (refundStatus ?? '').toUpperCase() === 'REQUESTED';
+
+  const summary = useMemo(
+    () => summarizeSecurityDepositLedger(rows, balance),
+    [rows, balance],
+  );
+
+  const pendingNet = refundRequestedAmount ?? summary.netRefundable;
+  const pendingPenalties = refundPenaltiesDeducted ?? summary.penaltiesDeducted;
+  const pendingTrips = refundPenaltyTripCount ?? summary.penaltyTripCount;
+
+  function toggleExpanded() {
+    const next = !expanded;
+    setExpanded(next);
+    if (next) onEnsureLedger?.();
+  }
+
+  function openRefundConfirm() {
+    onEnsureLedger?.();
+    setShowRefundConfirm(true);
+  }
+
+  const collapsedHint =
+    balance > 0
+      ? refundPending
+        ? `Refund requested · net ${rupee(pendingNet)}`
+        : `Hold ${rupee(balance)} · net refund ${rupee(summary.netRefundable)}`
+      : topUpDue > 0
+        ? `Top-up ${rupee(topUpDue)} due`
+        : 'Security deposit';
+
   return (
     <section style={styles.card} aria-label="Security deposit">
-      <h3 style={styles.title}>Refundable security deposit</h3>
-      <p style={styles.lead}>
-        {packMode
-          ? 'Collected with your accept top-up and held on your profile. Accepted-but-not-attended penalties are deducted from this balance.'
-          : 'Collected with subscription and held on your profile. Accepted-but-not-attended penalties are deducted from this balance.'}
-      </p>
-      <div style={styles.metrics}>
-        <div style={styles.metric}>
-          <span style={styles.label}>Balance held</span>
-          <strong style={styles.amount}>₹{balance.toLocaleString('en-IN')}</strong>
+      <button type="button" style={styles.headerBtn} onClick={toggleExpanded} aria-expanded={expanded}>
+        <div style={styles.headerText}>
+          <span style={styles.title}>Refundable security deposit</span>
+          <span style={styles.headerHint}>{collapsedHint}</span>
         </div>
-        {required > 0 ? (
-          <div style={styles.metric}>
-            <span style={styles.label}>Required hold</span>
-            <span style={styles.amountSm}>₹{required.toLocaleString('en-IN')}</span>
-          </div>
-        ) : null}
-      </div>
-      {topUpDue > 0 ? (
-        <p style={styles.warn}>
-          Top up ₹{topUpDue.toLocaleString('en-IN')} with your next{' '}
-          {packMode ? 'accept top-up payment' : 'subscription payment'} before accepting trips.
-        </p>
+        <span style={styles.chevron} aria-hidden>
+          {expanded ? '▾' : '▸'}
+        </span>
+      </button>
+
+      {!expanded && balance > 0 && !refundPending ? (
+        <div style={styles.collapsedActions}>
+          <Button size="sm" variant="ghost" disabled={online} onClick={openRefundConfirm}>
+            Leave driver duty — request refund
+          </Button>
+          {online ? (
+            <p style={styles.refundErr}>Go offline before requesting a deposit refund.</p>
+          ) : null}
+        </div>
       ) : null}
-      <DriverNoShowPenaltyNotice penalty={penalty} />
-      {balance > 0 ? (
-        <div style={styles.refundBlock}>
-          {refundPending ? (
-            <p style={styles.refundPending}>
-              Refund requested
-              {refundRequestedAt
-                ? ` · ${new Date(refundRequestedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
-                : ''}
-              . KoyaKart will pay your deposit after review — you will see it on your bank/UPI once processed.
-            </p>
-          ) : showRefundConfirm ? (
-            <div style={styles.refundConfirm}>
-              <p style={styles.refundLead}>
-                Request refund of your held deposit (go offline, finish any active trip first). After payout you can
-                delete your account from{' '}
-                <Link to="/account/privacy">Privacy &amp; account</Link> if you are leaving driver duty.
-              </p>
-              {refundError ? <p style={styles.refundErr}>{refundError}</p> : null}
-              <div style={styles.refundActions}>
-                <Button size="sm" disabled={refundBusy || online} onClick={() => onRequestRefund?.()}>
-                  {refundBusy ? 'Submitting…' : 'Confirm refund request'}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={refundBusy} onClick={() => setShowRefundConfirm(false)}>
-                  Cancel
-                </Button>
+
+      {!expanded && showRefundConfirm && balance > 0 && !refundPending ? (
+        <RefundConfirmBlock
+          summary={summary}
+          loading={loading}
+          online={online}
+          refundBusy={refundBusy}
+          refundError={refundError}
+          onCancel={() => setShowRefundConfirm(false)}
+          onConfirm={() => onRequestRefund?.()}
+        />
+      ) : null}
+
+      {expanded ? (
+        <>
+          <p style={styles.lead}>
+            {packMode
+              ? 'Held from your accept top-up. Accepted-but-not-attended penalties are deducted from this balance before any refund.'
+              : 'Held from subscription. Accepted-but-not-attended penalties are deducted from this balance before any refund.'}
+          </p>
+          <div style={styles.metrics}>
+            <div style={styles.metric}>
+              <span style={styles.label}>Balance held</span>
+              <strong style={styles.amount}>{rupee(balance)}</strong>
+            </div>
+            {required > 0 ? (
+              <div style={styles.metric}>
+                <span style={styles.label}>Required hold</span>
+                <span style={styles.amountSm}>{rupee(required)}</span>
               </div>
-              {online ? (
+            ) : null}
+          </div>
+          {topUpDue > 0 ? (
+            <p style={styles.warn}>
+              Top up {rupee(topUpDue)} with your next{' '}
+              {packMode ? 'accept top-up payment' : 'subscription payment'} before accepting trips.
+            </p>
+          ) : null}
+          <DriverNoShowPenaltyNotice penalty={penalty} />
+          {balance > 0 ? (
+            <div style={styles.refundBlock}>
+              {refundPending ? (
+                <>
+                  <p style={styles.refundPending}>
+                    Refund requested
+                    {refundRequestedAt
+                      ? ` · ${new Date(refundRequestedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+                      : ''}
+                    . KoyaKart will pay the <strong>net amount</strong> after review — see your bank/UPI once processed.
+                  </p>
+                  <RefundBreakdown
+                    grossCollected={summary.grossCollected}
+                    penaltiesDeducted={pendingPenalties}
+                    penaltyTripCount={pendingTrips}
+                    netRefundable={pendingNet}
+                  />
+                </>
+              ) : showRefundConfirm ? (
+                <RefundConfirmBlock
+                  summary={summary}
+                  loading={loading}
+                  online={online}
+                  refundBusy={refundBusy}
+                  refundError={refundError}
+                  onCancel={() => setShowRefundConfirm(false)}
+                  onConfirm={() => onRequestRefund?.()}
+                />
+              ) : (
+                <Button size="sm" variant="ghost" disabled={online} onClick={openRefundConfirm}>
+                  Leave driver duty — request deposit refund
+                </Button>
+              )}
+              {!refundPending && !showRefundConfirm && online ? (
                 <p style={styles.refundErr}>Go offline before requesting a deposit refund.</p>
               ) : null}
             </div>
-          ) : (
-            <Button size="sm" variant="ghost" onClick={() => setShowRefundConfirm(true)}>
-              Leave driver duty — request deposit refund
-            </Button>
-          )}
-        </div>
-      ) : null}
-      {loading ? <p style={styles.meta}>Loading ledger…</p> : null}
-      {!loading && rows && rows.length > 0 ? (
-        <ul style={styles.list}>
-          {rows.map((row) => (
-            <li key={row.id} style={styles.listItem}>
-              <div>
-                <strong style={styles.entryTitle}>{labelForEntryType(row.entryType)}</strong>
-                {row.note ? <span style={styles.entryNote}> — {row.note}</span> : null}
-              </div>
-              <div style={styles.entryRight}>
-                <span
-                  style={{
-                    ...styles.entryAmount,
-                    color: row.amount < 0 ? '#c62828' : 'var(--accent-hover)',
-                  }}
-                >
-                  {row.amount < 0 ? '−' : '+'}₹{Math.abs(row.amount).toLocaleString('en-IN')}
-                </span>
-                <span style={styles.entryBal}>Bal ₹{row.balanceAfter.toLocaleString('en-IN')}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {!loading && rows && rows.length === 0 ? (
-        <p style={styles.meta}>
-          No deposit movements yet —{' '}
-          {packMode ? 'pay an accept top-up plan to fund your security hold.' : 'pay subscription to fund your security hold.'}
-        </p>
+          ) : null}
+          {loading && !rows ? <p style={styles.meta}>Loading ledger…</p> : null}
+          {rows && rows.length > 0 ? (
+            <ul style={styles.list}>
+              {rows.map((row) => (
+                <li key={row.id} style={styles.listItem}>
+                  <div>
+                    <strong style={styles.entryTitle}>{labelForEntryType(row.entryType)}</strong>
+                    {row.note ? <span style={styles.entryNote}> — {row.note}</span> : null}
+                  </div>
+                  <div style={styles.entryRight}>
+                    <span
+                      style={{
+                        ...styles.entryAmount,
+                        color: row.amount < 0 ? '#c62828' : 'var(--accent-hover)',
+                      }}
+                    >
+                      {row.amount < 0 ? '−' : '+'}
+                      {rupee(Math.abs(row.amount))}
+                    </span>
+                    <span style={styles.entryBal}>Bal {rupee(row.balanceAfter)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {!loading && rows && rows.length === 0 ? (
+            <p style={styles.meta}>
+              No deposit movements yet —{' '}
+              {packMode ? 'pay an accept top-up plan to fund your security hold.' : 'pay subscription to fund your security hold.'}
+            </p>
+          ) : null}
+        </>
       ) : null}
     </section>
+  );
+}
+
+function RefundConfirmBlock({
+  summary,
+  loading,
+  online,
+  refundBusy,
+  refundError,
+  onCancel,
+  onConfirm,
+}: {
+  summary: ReturnType<typeof summarizeSecurityDepositLedger>;
+  loading?: boolean;
+  online?: boolean;
+  refundBusy?: boolean;
+  refundError?: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div style={styles.refundConfirm}>
+      <p style={styles.refundLead}>
+        Confirm the <strong>net refund</strong> below. Finish any active trip and stay offline. After payout you can
+        delete your account from <Link to="/account/privacy">Privacy &amp; account</Link> if you are leaving driver duty.
+      </p>
+      {loading && summary.grossCollected <= 0 && summary.penaltiesDeducted <= 0 ? (
+        <p style={styles.meta}>Calculating from your ledger…</p>
+      ) : (
+        <RefundBreakdown
+          grossCollected={summary.grossCollected}
+          penaltiesDeducted={summary.penaltiesDeducted}
+          penaltyTripCount={summary.penaltyTripCount}
+          netRefundable={summary.netRefundable}
+        />
+      )}
+      <p style={styles.refundFine}>
+        The net amount matches your current held balance ({rupee(summary.netRefundable)}). Penalties were already taken
+        from the deposit; we will not pay them back.
+      </p>
+      {refundError ? <p style={styles.refundErr}>{refundError}</p> : null}
+      <div style={styles.refundActions}>
+        <Button size="sm" disabled={refundBusy || online || summary.netRefundable <= 0} onClick={onConfirm}>
+          {refundBusy ? 'Submitting…' : `Confirm refund request · ${rupee(summary.netRefundable)}`}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={refundBusy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+      {online ? <p style={styles.refundErr}>Go offline before requesting a deposit refund.</p> : null}
+    </div>
   );
 }
 
@@ -162,16 +330,32 @@ const penaltyNoticeStyles: Record<string, CSSProperties> = {
 
 const styles: Record<string, CSSProperties> = {
   card: {
-    padding: '0.95rem',
-    borderRadius: 18,
+    padding: '0.55rem 0.65rem',
+    borderRadius: 14,
     border: '1px solid color-mix(in srgb, var(--accent) 18%, var(--border))',
-    background:
-      'linear-gradient(160deg, color-mix(in srgb, #fff 88%, var(--accent) 12%), var(--bg-elevated) 55%)',
+    background: 'var(--bg-elevated)',
     display: 'grid',
-    gap: '0.5rem',
-    boxShadow: '0 12px 32px color-mix(in srgb, var(--text) 8%, transparent)',
+    gap: '0.4rem',
+    boxShadow: 'none',
   },
-  title: { margin: 0, fontSize: '0.95rem', fontWeight: 900, letterSpacing: '-0.01em' },
+  headerBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.5rem',
+    width: '100%',
+    margin: 0,
+    padding: '0.15rem 0',
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    textAlign: 'left',
+  },
+  headerText: { display: 'grid', gap: 2, minWidth: 0 },
+  title: { fontSize: '0.82rem', fontWeight: 900, letterSpacing: '-0.01em', color: 'var(--text)' },
+  headerHint: { fontSize: '0.68rem', fontWeight: 650, color: 'var(--text-muted)', lineHeight: 1.3 },
+  chevron: { fontSize: '0.75rem', color: 'var(--text-muted)', flexShrink: 0 },
+  collapsedActions: { display: 'grid', gap: '0.25rem' },
   lead: { margin: 0, fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.45, fontWeight: 600 },
   metrics: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' },
   metric: {
@@ -182,7 +366,13 @@ const styles: Record<string, CSSProperties> = {
     display: 'grid',
     gap: 4,
   },
-  label: { fontWeight: 750, fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' },
+  label: {
+    fontWeight: 750,
+    fontSize: '0.65rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.04em',
+    color: 'var(--text-muted)',
+  },
   amount: { fontSize: '1.15rem', fontWeight: 950, fontVariantNumeric: 'tabular-nums' },
   amountSm: { fontSize: '0.95rem', fontWeight: 850, fontVariantNumeric: 'tabular-nums' },
   warn: {
@@ -193,7 +383,7 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1.35,
     padding: '0.5rem 0.6rem',
     borderRadius: 10,
-    background: 'linear-gradient(90deg, color-mix(in srgb, #ffebee 70%, var(--bg)), var(--bg))',
+    background: 'color-mix(in srgb, #ffebee 70%, var(--bg))',
     border: '1px solid color-mix(in srgb, #ef9a9a 45%, var(--border))',
   },
   meta: { margin: 0, fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 650 },
@@ -225,6 +415,30 @@ const styles: Record<string, CSSProperties> = {
   },
   refundConfirm: { display: 'grid', gap: '0.35rem' },
   refundLead: { margin: 0, fontSize: '0.7rem', color: 'var(--text-muted)', lineHeight: 1.4, fontWeight: 600 },
+  refundFine: { margin: 0, fontSize: '0.65rem', color: 'var(--text-muted)', lineHeight: 1.35, fontWeight: 600 },
   refundErr: { margin: 0, fontSize: '0.7rem', color: '#b71c1c', fontWeight: 750 },
   refundActions: { display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' },
+  breakdown: {
+    margin: 0,
+    padding: '0.45rem 0.55rem',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'color-mix(in srgb, var(--border) 12%, var(--bg))',
+    display: 'grid',
+    gap: '0.35rem',
+  },
+  breakdownRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: '0.5rem',
+    fontSize: '0.7rem',
+    fontWeight: 650,
+  },
+  breakdownNet: {
+    paddingTop: '0.25rem',
+    borderTop: '1px dashed var(--border)',
+    fontWeight: 800,
+  },
+  breakdownDeduct: { color: '#c62828', fontWeight: 800 },
 };

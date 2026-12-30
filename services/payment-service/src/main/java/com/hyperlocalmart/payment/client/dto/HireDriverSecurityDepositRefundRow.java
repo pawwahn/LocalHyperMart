@@ -13,6 +13,9 @@ public class HireDriverSecurityDepositRefundRow {
     private UUID townId;
     private String displayName;
     private BigDecimal requestedAmount;
+    private BigDecimal grossCollectedAmount;
+    private BigDecimal penaltiesDeductedAmount;
+    private Integer penaltyTripCount;
     private BigDecimal currentDepositBalance;
     private String status;
     private String driverNote;
