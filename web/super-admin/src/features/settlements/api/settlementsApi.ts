@@ -556,6 +556,9 @@ export type DriverDepositRefundRequest = {
   townId: string;
   displayName?: string | null;
   requestedAmount: number;
+  grossCollectedAmount?: number | null;
+  penaltiesDeductedAmount?: number | null;
+  penaltyTripCount?: number | null;
   currentDepositBalance?: number | null;
   status: string;
   driverNote?: string | null;
@@ -581,6 +584,13 @@ export async function fetchDriverDepositRefunds(token: string, townId?: string):
     townId: String(row.townId),
     displayName: (row.displayName as string) ?? null,
     requestedAmount: numDeposit(row.requestedAmount),
+    grossCollectedAmount: row.grossCollectedAmount != null ? numDeposit(row.grossCollectedAmount) : null,
+    penaltiesDeductedAmount:
+      row.penaltiesDeductedAmount != null ? numDeposit(row.penaltiesDeductedAmount) : null,
+    penaltyTripCount:
+      row.penaltyTripCount != null && Number.isFinite(Number(row.penaltyTripCount))
+        ? Number(row.penaltyTripCount)
+        : null,
     currentDepositBalance: row.currentDepositBalance != null ? numDeposit(row.currentDepositBalance) : null,
     status: String(row.status ?? ''),
     driverNote: (row.driverNote as string) ?? null,

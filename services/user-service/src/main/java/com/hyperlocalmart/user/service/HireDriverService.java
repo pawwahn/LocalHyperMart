@@ -734,6 +734,12 @@ public class HireDriverService {
                 .securityDepositRequired(duty.getSecurityDepositAmount())
                 .securityDepositRefundStatus(refundPending.map(r -> r.getStatus().name()).orElse(null))
                 .securityDepositRefundRequestedAt(refundPending.map(r -> r.getRequestedAt()).orElse(null))
+                .securityDepositRefundRequestedAmount(
+                        refundPending.map(r -> r.getRequestedAmount()).orElse(null))
+                .securityDepositRefundPenaltiesDeducted(
+                        refundPending.map(r -> r.getPenaltiesDeductedAmount()).orElse(null))
+                .securityDepositRefundPenaltyTripCount(
+                        refundPending.map(r -> r.getPenaltyTripCount()).orElse(null))
                 .noShowPenaltyAmount(duty.getNoShowPenaltyAmount())
                 .noShowGraceMinutes(duty.getNoShowGraceMinutes())
                 .dutyReminderMinutesBefore(duty.getDutyReminderMinutesBefore())

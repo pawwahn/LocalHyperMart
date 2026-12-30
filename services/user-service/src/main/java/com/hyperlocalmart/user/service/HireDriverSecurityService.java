@@ -321,4 +321,40 @@ public class HireDriverSecurityService {
                 .securityDepositBalance(balance)
                 .build();
     }
+
+    @Transactional(readOnly = true)
+    public SecurityDepositRefundBreakdown summarizeRefundBreakdown(UUID userId, BigDecimal balanceHeld) {
+        BigDecimal balance = balanceHeld == null ? BigDecimal.ZERO : balanceHeld.setScale(2, RoundingMode.HALF_UP);
+        List<HireDriverSecurityLedgerEntry> rows = ledgerRepository.findByUserIdOrderByCreatedAtDesc(
+                userId, PageRequest.of(0, 500));
+        BigDecimal grossCollected = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal penaltiesDeducted = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        int penaltyTrips = 0;
+        for (HireDriverSecurityLedgerEntry row : rows) {
+            if (row == null || row.getEntryType() == null || row.getAmount() == null) {
+                continue;
+            }
+            String type = row.getEntryType();
+            if ("DEDUCT_NO_SHOW".equals(type) && row.getAmount().signum() < 0) {
+                penaltiesDeducted = penaltiesDeducted.add(row.getAmount().abs());
+                penaltyTrips++;
+            } else if (("COLLECT_SUBSCRIPTION".equals(type) || "COLLECT_ACCEPT_TOPUP".equals(type))
+                    && row.getAmount().signum() > 0) {
+                grossCollected = grossCollected.add(row.getAmount());
+            }
+        }
+        penaltiesDeducted = penaltiesDeducted.setScale(2, RoundingMode.HALF_UP);
+        grossCollected = grossCollected.setScale(2, RoundingMode.HALF_UP);
+        if (grossCollected.compareTo(BigDecimal.ZERO) <= 0 && balance.compareTo(BigDecimal.ZERO) > 0) {
+            grossCollected = balance.add(penaltiesDeducted).setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal net = balance.max(BigDecimal.ZERO);
+        return new SecurityDepositRefundBreakdown(grossCollected, penaltiesDeducted, penaltyTrips, net);
+    }
+
+    public record SecurityDepositRefundBreakdown(
+            BigDecimal grossCollected,
+            BigDecimal penaltiesDeducted,
+            int penaltyTripCount,
+            BigDecimal netRefundable) {}
 }
