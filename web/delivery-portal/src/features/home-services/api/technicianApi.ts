@@ -133,6 +133,39 @@ export async function fetchTechJobs(token: string) {
   return Array.isArray(data) ? data : [];
 }
 
+export type TechStatsActivity = {
+  at: string;
+  kind: string;
+  orderNumber: string;
+  detail?: string | null;
+  amount?: number | string | null;
+};
+
+export type TechPerformanceStats = {
+  from: string;
+  to: string;
+  invitesReceived: number;
+  invitesAccepted: number;
+  invitesDeclined: number;
+  invitesIgnored: number;
+  invitesMissed: number;
+  invitesPending: number;
+  inviteAcceptRatePercent: number;
+  jobsCompleted: number;
+  jobsActive: number;
+  earningsInRange: number | string;
+  earningsLifetime: number | string;
+  activity: TechStatsActivity[];
+};
+
+export async function fetchTechStats(
+  token: string,
+  range: { from: string; to: string },
+): Promise<TechPerformanceStats> {
+  const qs = new URLSearchParams({ from: range.from, to: range.to });
+  return apiRequest<TechPerformanceStats>(`/api/v1/orders/home-services/tech/stats?${qs}`, { token });
+}
+
 export async function acceptTechInvite(token: string, orderId: string) {
   return apiRequest<HomeServiceJob>(`/api/v1/orders/home-services/${orderId}/accept`, {
     method: 'POST',

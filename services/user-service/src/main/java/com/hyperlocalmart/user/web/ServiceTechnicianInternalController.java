@@ -6,8 +6,11 @@ import com.hyperlocalmart.user.service.ServiceTechnicianService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import com.hyperlocalmart.user.dto.request.ApplyServiceTechnicianRatingAggregateRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,5 +40,14 @@ public class ServiceTechnicianInternalController {
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(
                 ApiResponses.ok(httpRequest, serviceTechnicianService.cardByUserId(userId)));
+    }
+
+    @PostMapping("/{userId}/rating-aggregate")
+    public ResponseEntity<ApiResponse<Void>> ratingAggregate(
+            @PathVariable UUID userId,
+            @RequestBody ApplyServiceTechnicianRatingAggregateRequest request,
+            HttpServletRequest httpRequest) {
+        serviceTechnicianService.applyRatingAggregate(userId, request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
     }
 }

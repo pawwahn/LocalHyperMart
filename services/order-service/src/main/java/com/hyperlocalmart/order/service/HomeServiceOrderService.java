@@ -12,10 +12,12 @@ import com.hyperlocalmart.order.client.ServiceTechnicianClient;
 import com.hyperlocalmart.order.client.TownClient;
 import com.hyperlocalmart.order.dto.homeservice.HomeServiceOrderResponse;
 import com.hyperlocalmart.order.dto.homeservice.PlaceHomeServiceOrderRequest;
+import com.hyperlocalmart.order.dto.homeservice.RateHomeServiceOrderRequest;
 import com.hyperlocalmart.order.dto.response.OrderInternalSnapshotResponse;
 import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
 import com.hyperlocalmart.order.entity.HomeServiceDaySeq;
 import com.hyperlocalmart.order.entity.HomeServiceOrder;
+import com.hyperlocalmart.order.entity.HomeServiceOrderRating;
 import com.hyperlocalmart.order.entity.OrderStatus;
 import com.hyperlocalmart.order.entity.PaymentMethod;
 import com.hyperlocalmart.order.entity.PaymentStatus;
@@ -32,6 +34,7 @@ import com.hyperlocalmart.order.homeservice.HomeServicePaymentStatus;
 import com.hyperlocalmart.order.entity.HomeServiceInvite;
 import com.hyperlocalmart.order.repository.HomeServiceDaySeqRepository;
 import com.hyperlocalmart.order.repository.HomeServiceInviteRepository;
+import com.hyperlocalmart.order.repository.HomeServiceOrderRatingRepository;
 import com.hyperlocalmart.order.repository.HomeServiceOrderRepository;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -45,7 +48,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -75,6 +80,7 @@ public class HomeServiceOrderService {
     private final HomeServiceCatalog homeServiceCatalog;
     private final HomeServiceOtpService homeServiceOtpService;
     private final ServiceTechnicianClient technicianClient;
+    private final HomeServiceOrderRatingRepository ratingRepository;
 
     public HomeServiceOrderService(
             HomeServiceOrderRepository orderRepository,
@@ -88,7 +94,8 @@ public class HomeServiceOrderService {
             @Lazy HomeServiceAssignVisitService assignVisitService,
             HomeServiceCatalog homeServiceCatalog,
             HomeServiceOtpService homeServiceOtpService,
-            ServiceTechnicianClient technicianClient) {
+            ServiceTechnicianClient technicianClient,
+            HomeServiceOrderRatingRepository ratingRepository) {
         this.orderRepository = orderRepository;
         this.inviteRepository = inviteRepository;
         this.daySeqRepository = daySeqRepository;
@@ -101,6 +108,7 @@ public class HomeServiceOrderService {
         this.homeServiceCatalog = homeServiceCatalog;
         this.homeServiceOtpService = homeServiceOtpService;
         this.technicianClient = technicianClient;
+        this.ratingRepository = ratingRepository;
     }
 
     @Transactional(readOnly = true)
@@ -324,8 +332,13 @@ public class HomeServiceOrderService {
 
     @Transactional(readOnly = true)
     public List<HomeServiceOrderResponse> buyerOrders(UUID buyerId, UUID townId) {
-        return orderRepository.findByBuyerIdAndTownIdOrderByPlacedAtDesc(buyerId, townId).stream()
-                .map(order -> enrichBuyerRealert(toResponse(order), order))
+        List<HomeServiceOrder> orders = orderRepository.findByBuyerIdAndTownIdOrderByPlacedAtDesc(buyerId, townId);
+        Map<UUID, HomeServiceOrderRating> ratingsByOrder = loadRatingsForOrders(orders);
+        return orders.stream()
+                .map(order -> enrichBuyerRating(
+                        enrichBuyerRealert(toResponse(order), order),
+                        order,
+                        ratingsByOrder.get(order.getId())))
                 .toList();
     }
 
@@ -333,7 +346,44 @@ public class HomeServiceOrderService {
     public HomeServiceOrderResponse buyerOrder(UUID buyerId, UUID orderId) {
         HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
-        return enrichBuyerRealert(toResponse(order), order);
+        HomeServiceOrderRating rating = ratingRepository.findByOrderId(orderId).orElse(null);
+        return enrichBuyerRating(enrichBuyerRealert(toResponse(order), order), order, rating);
+    }
+
+    @Transactional
+    public HomeServiceOrderResponse rateBooking(UUID buyerId, UUID orderId, RateHomeServiceOrderRequest request) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != HomeServiceOrderStatus.COMPLETED) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Rate your visit after the job is completed");
+        }
+        if (order.getTechnicianUserId() == null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "No helper was assigned on this booking");
+        }
+        Optional<HomeServiceOrderRating> existing = ratingRepository.findByOrderId(orderId);
+        if (existing.isPresent()) {
+            return enrichBuyerRating(
+                    enrichBuyerRealert(toResponse(order), order), order, existing.get());
+        }
+        int stars = request.getStars() == null ? 0 : request.getStars();
+        if (stars < 1 || stars > 5) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Choose 1 to 5 stars");
+        }
+        String comment = request.getComment() == null ? null : request.getComment().trim();
+        if (comment != null && comment.length() > 400) {
+            comment = comment.substring(0, 400);
+        }
+        HomeServiceOrderRating saved = ratingRepository.save(HomeServiceOrderRating.builder()
+                .orderId(order.getId())
+                .buyerId(buyerId)
+                .technicianUserId(order.getTechnicianUserId())
+                .categoryCode(order.getCategoryCode())
+                .townId(order.getTownId())
+                .stars((short) stars)
+                .comment(comment == null || comment.isBlank() ? null : comment)
+                .build());
+        syncTechnicianRatingAggregate(order.getTechnicianUserId());
+        return enrichBuyerRating(enrichBuyerRealert(toResponse(order), order), order, saved);
     }
 
     @Transactional
@@ -363,6 +413,44 @@ public class HomeServiceOrderService {
         view.setInviteExpiresAt(inviteExpiresAt);
         view.setInviteAcceptAllowed(inviteAcceptAllowed);
         return view;
+    }
+
+    private Map<UUID, HomeServiceOrderRating> loadRatingsForOrders(List<HomeServiceOrder> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> orderIds = orders.stream().map(HomeServiceOrder::getId).toList();
+        Map<UUID, HomeServiceOrderRating> out = new HashMap<>();
+        for (HomeServiceOrderRating row : ratingRepository.findByOrderIdIn(orderIds)) {
+            out.put(row.getOrderId(), row);
+        }
+        return out;
+    }
+
+    private HomeServiceOrderResponse enrichBuyerRating(
+            HomeServiceOrderResponse response,
+            HomeServiceOrder order,
+            HomeServiceOrderRating rating) {
+        boolean completed = order.getStatus() == HomeServiceOrderStatus.COMPLETED;
+        boolean hasRating = rating != null;
+        response.setMyRatingStars(hasRating ? (int) rating.getStars() : null);
+        response.setMyRatingComment(hasRating ? rating.getComment() : null);
+        response.setCanRateBooking(
+                completed && order.getTechnicianUserId() != null && !hasRating);
+        return response;
+    }
+
+    private void syncTechnicianRatingAggregate(UUID technicianUserId) {
+        List<HomeServiceOrderRating> rows =
+                ratingRepository.findByTechnicianUserIdOrderByCreatedAtDesc(technicianUserId);
+        if (rows.isEmpty()) {
+            return;
+        }
+        int count = rows.size();
+        int starSum = rows.stream().mapToInt(HomeServiceOrderRating::getStars).sum();
+        BigDecimal avg = BigDecimal.valueOf(starSum)
+                .divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+        technicianClient.applyRatingAggregate(technicianUserId, avg, count);
     }
 
     private HomeServiceOrderResponse enrichBuyerRealert(HomeServiceOrderResponse response, HomeServiceOrder order) {
@@ -591,7 +679,7 @@ public class HomeServiceOrderService {
     private HomeServiceOrderResponse toResponse(HomeServiceOrder order) {
         HomeServiceOtp startOtp = homeServiceOtpService.openOtp(order.getId(), HomeServiceOtpPurpose.START);
         HomeServiceOtp completeOtp = homeServiceOtpService.openOtp(order.getId(), HomeServiceOtpPurpose.COMPLETE);
-        return HomeServiceOrderResponse.builder()
+        HomeServiceOrderResponse response = HomeServiceOrderResponse.builder()
                 .id(order.getId())
                 .orderNumber(order.getOrderNumber())
                 .townId(order.getTownId())
@@ -629,7 +717,7 @@ public class HomeServiceOrderService {
                 .slotEnd(order.getSlotEnd())
                 .technicianUserId(order.getTechnicianUserId())
                 .technicianDisplayName(order.getTechnicianDisplayName())
-                .technicianPhone(resolveTechnicianPhone(order))
+                .technicianPhone(null)
                 .freeCancelBeforeTravel(order.isFreeCancelBeforeTravel())
                 .placedAt(order.getPlacedAt())
                 .assignedAt(order.getAssignedAt())
@@ -644,22 +732,32 @@ public class HomeServiceOrderService {
                 .completeOtpRequestedAt(completeOtp == null ? null : completeOtp.getCreatedAt())
                 .timeline(buildTimeline(order))
                 .build();
+        enrichTechnicianFromProfile(response, order);
+        return response;
     }
 
-    private String resolveTechnicianPhone(HomeServiceOrder order) {
+    private void enrichTechnicianFromProfile(HomeServiceOrderResponse response, HomeServiceOrder order) {
         String stored = order.getTechnicianPhone();
         if (stored != null && !stored.isBlank()) {
-            return stored.trim();
+            response.setTechnicianPhone(stored.trim());
         }
         UUID technicianUserId = order.getTechnicianUserId();
         if (technicianUserId == null) {
-            return null;
+            return;
         }
         ServiceTechnicianClient.TechnicianCard tech = technicianClient.byUserId(technicianUserId);
-        if (tech == null || tech.phone() == null || tech.phone().isBlank()) {
-            return null;
+        if (tech == null) {
+            return;
         }
-        return tech.phone().trim();
+        if ((response.getTechnicianPhone() == null || response.getTechnicianPhone().isBlank())
+                && tech.phone() != null
+                && !tech.phone().isBlank()) {
+            response.setTechnicianPhone(tech.phone().trim());
+        }
+        if (tech.displayRating() != null) {
+            response.setTechnicianDisplayRating(tech.displayRating());
+            response.setTechnicianRatingCount(tech.ratingCount());
+        }
     }
 
     private List<HomeServiceOrderResponse.TimelineItem> buildTimeline(HomeServiceOrder order) {

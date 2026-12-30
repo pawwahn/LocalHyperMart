@@ -5,6 +5,7 @@ import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.user.client.AdminAuditClient;
 import com.hyperlocalmart.user.client.NotificationClient;
 import com.hyperlocalmart.user.client.TownPlatformClient;
+import com.hyperlocalmart.user.dto.request.ApplyServiceTechnicianRatingAggregateRequest;
 import com.hyperlocalmart.user.dto.request.CreateServiceTechnicianAdminRequest;
 import com.hyperlocalmart.user.dto.request.ServiceTechnicianApplyRequest;
 import com.hyperlocalmart.user.dto.request.ServiceTechnicianApprovalRequest;
@@ -26,6 +27,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -560,6 +563,27 @@ public class ServiceTechnicianService {
         return toResponse(profile, user.getPhone(), false);
     }
 
+    @Transactional
+    public void applyRatingAggregate(UUID userId, ApplyServiceTechnicianRatingAggregateRequest request) {
+        if (request == null || request.getRatingScore() == null || request.getRatingCount() == null) {
+            return;
+        }
+        ServiceTechnicianProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        if (profile == null) {
+            return;
+        }
+        BigDecimal score = request.getRatingScore().setScale(2, RoundingMode.HALF_UP);
+        if (score.compareTo(BigDecimal.ONE) < 0) {
+            score = BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (score.compareTo(BigDecimal.valueOf(5)) > 0) {
+            score = BigDecimal.valueOf(5).setScale(2, RoundingMode.HALF_UP);
+        }
+        profile.setDisplayRating(score);
+        profile.setRatingCount(Math.max(0, request.getRatingCount()));
+        profileRepository.save(profile);
+    }
+
     @Transactional(readOnly = true)
     public List<ServiceTechnicianAvailableCard> available(UUID townId, String skillRaw) {
         if (townId == null) {
@@ -786,6 +810,8 @@ public class ServiceTechnicianService {
                 .displayName(profile.getDisplayName())
                 .phone(resolvedPhone)
                 .skills(profile.getSkills())
+                .displayRating(profile.getDisplayRating())
+                .ratingCount(profile.getRatingCount())
                 .build();
     }
 

@@ -31,4 +31,16 @@ public interface HomeServiceInviteRepository extends JpaRepository<HomeServiceIn
     long countByTechnicianUserIdAndInviteStatus(UUID technicianUserId, String inviteStatus);
 
     long countByTechnicianUserIdAndInviteStatusIn(UUID technicianUserId, Collection<String> inviteStatuses);
+
+    long countByTechnicianUserIdAndInvitedAtGreaterThanEqualAndInvitedAtLessThan(
+            UUID technicianUserId, Instant from, Instant to);
+
+    long countByTechnicianUserIdAndInviteStatusAndRespondedAtGreaterThanEqualAndRespondedAtLessThan(
+            UUID technicianUserId, String inviteStatus, Instant from, Instant to);
+
+    List<HomeServiceInvite> findByTechnicianUserIdAndInvitedAtGreaterThanEqualAndInvitedAtLessThanOrderByInvitedAtDesc(
+            UUID technicianUserId, Instant from, Instant to);
+
+    List<HomeServiceInvite> findByTechnicianUserIdAndRespondedAtGreaterThanEqualAndRespondedAtLessThanOrderByRespondedAtDesc(
+            UUID technicianUserId, Instant from, Instant to);
 }

@@ -5,12 +5,14 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
 import {
   fetchHomeServiceOrder,
+  rateHomeServiceBooking,
   realertHomeServiceHelpers,
   requestHomeServiceCompleteOtp,
   requestHomeServiceStartOtp,
   syncHomeServicePayment,
   type HomeServiceOrder,
 } from '../api/homeServicesApi';
+import { StarRating } from '@/features/shop/components/StarRating';
 import { fetchLatestHomeServiceVisitOtp } from '../lib/homeServiceVisitOtpFromAlerts';
 import { jobPhoto } from './homeServiceImages';
 import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
@@ -68,6 +70,8 @@ export function HomeServiceOrderPage() {
   const [showBreakup, setShowBreakup] = useState(false);
   const [startOtp, setStartOtp] = useState<string | null>(null);
   const [endOtp, setEndOtp] = useState<string | null>(null);
+  const [ratingStars, setRatingStars] = useState(0);
+  const [ratingComment, setRatingComment] = useState('');
 
   const refresh = useCallback(async () => {
     if (!token || !orderId) return;
@@ -174,6 +178,23 @@ export function HomeServiceOrderPage() {
     }
   }
 
+  async function submitRating() {
+    if (!token || !order || ratingStars < 1) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await rateHomeServiceBooking(token, order.id, {
+        stars: ratingStars,
+        comment: ratingComment.trim() || undefined,
+      });
+      setOrder(o);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save rating');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function realertHelpers() {
     if (!token || !orderId) return;
     setBusy(true);
@@ -194,6 +215,12 @@ export function HomeServiceOrderPage() {
     status !== 'CANCELLED' &&
     status !== 'SEARCHING' &&
     status !== 'AWAITING_PAYMENT';
+
+  const proLabel = order?.categoryCode === 'INSTA_ASSIST' ? 'helper' : 'technician';
+  const showHelperAvg =
+    (order?.technicianRatingCount ?? 0) > 0 && order?.technicianDisplayRating != null;
+  const showRateCard =
+    status === 'COMPLETED' && (order?.myRatingStars || order?.canRateBooking);
 
   return (
     <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
@@ -243,7 +270,15 @@ export function HomeServiceOrderPage() {
             {showHelper ? (
               <div className="hlm-hs-tech">
                 <p>
-                  <strong>Helper</strong> · {order.technicianDisplayName}
+                  <strong>{proLabel === 'helper' ? 'Helper' : 'Technician'}</strong> · {order.technicianDisplayName}
+                  {showHelperAvg ? (
+                    <>
+                      {' · '}
+                      <span className="hlm-hs-tech-rating">
+                        ★ {Number(order.technicianDisplayRating).toFixed(1)}
+                      </span>
+                    </>
+                  ) : null}
                   {order.technicianPhone ? (
                     <>
                       {' · '}
@@ -327,6 +362,53 @@ export function HomeServiceOrderPage() {
                 {busy ? 'Checking…' : 'I paid — sync'}
               </button>
             )}
+            {showRateCard ? (
+              <div className="hlm-hs-rating">
+                <p>
+                  <strong>{order.myRatingStars ? 'Your rating' : `Rate your ${proLabel}`}</strong>
+                </p>
+                {order.myRatingStars ? (
+                  <>
+                    <StarRating
+                      value={order.myRatingStars}
+                      readOnly
+                      size="md"
+                      label={`You rated ${order.myRatingStars} stars`}
+                    />
+                    {order.myRatingComment ? (
+                      <p className="hlm-hs-muted hlm-hs-rating-comment">&ldquo;{order.myRatingComment}&rdquo;</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <StarRating
+                      value={ratingStars}
+                      onChange={setRatingStars}
+                      size="md"
+                      label={`Rate the ${proLabel}`}
+                    />
+                    <label className="hlm-hs-rating-label">
+                      Comment (optional)
+                      <textarea
+                        maxLength={400}
+                        rows={2}
+                        value={ratingComment}
+                        onChange={(e) => setRatingComment(e.target.value)}
+                        placeholder="How was the visit?"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="hlm-hs-rate"
+                      disabled={busy || ratingStars < 1}
+                      onClick={() => void submitRating()}
+                    >
+                      {busy ? 'Saving…' : 'Submit rating'}
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null}
           </section>
         )}
       </div>

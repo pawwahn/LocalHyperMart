@@ -912,6 +912,49 @@
   text-decoration: none;
 }
 
+.hlm-hs-tech-rating {
+  font-weight: 800;
+  color: var(--hs-copper-deep);
+}
+
+.hlm-hs-rating {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--hs-line);
+  border-radius: 10px;
+  background: #fff;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.hlm-hs-rating > p {
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.hlm-hs-rating-label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 750;
+  color: var(--hs-ink-soft);
+}
+
+.hlm-hs-rating-label textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--hs-line);
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+
+.hlm-hs-rating-comment {
+  margin: 0;
+  font-style: italic;
+}
+
 .hlm-hs-timeline {
   margin: 0.1rem 0 0.2rem;
   padding: 0;

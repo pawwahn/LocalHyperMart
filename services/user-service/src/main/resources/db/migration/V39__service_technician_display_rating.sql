@@ -1,0 +1,3 @@
+ALTER TABLE service_technician_profiles
+    ADD COLUMN IF NOT EXISTS display_rating NUMERIC(3, 2) NOT NULL DEFAULT 4.50,
+    ADD COLUMN IF NOT EXISTS rating_count INT NOT NULL DEFAULT 0;

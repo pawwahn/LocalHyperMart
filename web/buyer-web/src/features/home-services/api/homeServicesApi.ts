@@ -71,6 +71,11 @@ export type HomeServiceOrder = {
   technicianUserId?: string | null;
   technicianDisplayName?: string | null;
   technicianPhone?: string | null;
+  technicianDisplayRating?: number | null;
+  technicianRatingCount?: number | null;
+  myRatingStars?: number | null;
+  myRatingComment?: string | null;
+  canRateBooking?: boolean;
   freeCancelBeforeTravel?: boolean;
   placedAt: string;
   assignedAt?: string | null;
@@ -174,5 +179,17 @@ export async function requestHomeServiceCompleteOtp(token: string, orderId: stri
     method: 'POST',
     token,
     body: {},
+  });
+}
+
+export async function rateHomeServiceBooking(
+  token: string,
+  orderId: string,
+  body: { stars: number; comment?: string },
+) {
+  return apiRequest<HomeServiceOrder>(`/api/v1/orders/home-services/${orderId}/rating`, {
+    method: 'POST',
+    token,
+    body,
   });
 }

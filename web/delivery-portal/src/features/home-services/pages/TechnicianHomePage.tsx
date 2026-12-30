@@ -4,6 +4,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner, Button, Card } from '@/shared/ui';
 import { useTechnicianInviteAlert } from '../context/TechnicianInviteAlertContext';
 import { TechnicianJobBrief } from '../components/TechnicianJobBrief';
+import { TechnicianPerformancePanel } from '../components/TechnicianPerformancePanel';
 import {
   acceptTechInvite,
   completeTechJob,
@@ -121,6 +122,10 @@ export function TechnicianHomePage() {
             ? `Rejected${me.rejectionReason ? `: ${me.rejectionReason}` : ''}. You cannot take jobs.`
             : 'Application pending. App admin (and hub, if enabled) must approve before you can go online.'}
         </Banner>
+      ) : null}
+
+      {approved && token ? (
+        <TechnicianPerformancePanel token={token} refreshKey={inviteAlertVersion} />
       ) : null}
 
       <Card padding="sm" style={styles.statusRow}>

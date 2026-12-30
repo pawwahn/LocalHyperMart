@@ -4,22 +4,24 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 
 @Data
 @Builder
 public class HomeServiceTechnicianStatsResponse {
 
-    /** All job invites ever sent to this technician. */
+    private Instant from;
+    private Instant to;
+
     private long invitesReceived;
 
     private long invitesAccepted;
 
     private long invitesDeclined;
 
-    /** Invites that expired without accept or decline. */
     private long invitesIgnored;
 
-    /** Another helper accepted first. */
     private long invitesMissed;
 
     private long invitesPending;
@@ -28,11 +30,23 @@ public class HomeServiceTechnicianStatsResponse {
 
     private long jobsCompleted;
 
+    /** Assigned or in-progress right now (not filtered by date range). */
     private long jobsActive;
 
-    /** Labour net earned on completed jobs (lifetime). */
+    private BigDecimal earningsInRange;
+
     private BigDecimal earningsLifetime;
 
-    /** Labour net earned on jobs completed this calendar month (IST). */
-    private BigDecimal earningsThisMonth;
+    private List<ActivityLine> activity;
+
+    @Data
+    @Builder
+    public static class ActivityLine {
+        private Instant at;
+        /** RECEIVED, ACCEPTED, DECLINED, IGNORED, MISSED, EARNED */
+        private String kind;
+        private String orderNumber;
+        private String detail;
+        private BigDecimal amount;
+    }
 }

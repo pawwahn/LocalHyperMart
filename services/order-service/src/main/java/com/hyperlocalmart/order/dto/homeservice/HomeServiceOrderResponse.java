@@ -56,6 +56,11 @@ public class HomeServiceOrderResponse {
     private UUID technicianUserId;
     private String technicianDisplayName;
     private String technicianPhone;
+    private BigDecimal technicianDisplayRating;
+    private Integer technicianRatingCount;
+    private Integer myRatingStars;
+    private String myRatingComment;
+    private Boolean canRateBooking;
     private boolean freeCancelBeforeTravel;
     private Instant placedAt;
     private Instant assignedAt;

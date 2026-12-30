@@ -8,6 +8,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -57,6 +58,28 @@ public class ServiceTechnicianClient {
         }
     }
 
-    public record TechnicianCard(UUID userId, String displayName, String phone, List<String> skills) {
+    public void applyRatingAggregate(UUID userId, BigDecimal ratingScore, int ratingCount) {
+        if (userId == null || ratingScore == null) {
+            return;
+        }
+        try {
+            RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+            client.post()
+                    .uri("/api/v1/internal/service-technicians/{userId}/rating-aggregate", userId)
+                    .body(java.util.Map.of("ratingScore", ratingScore, "ratingCount", ratingCount))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ignored) {
+            // Ratings in order DB remain source of truth; profile score may lag.
+        }
+    }
+
+    public record TechnicianCard(
+            UUID userId,
+            String displayName,
+            String phone,
+            List<String> skills,
+            BigDecimal displayRating,
+            Integer ratingCount) {
     }
 }

@@ -17,6 +17,7 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -89,4 +90,12 @@ public class ServiceTechnicianProfile extends BaseAuditEntity {
     @Column(name = "skills", nullable = false, columnDefinition = "jsonb")
     @Builder.Default
     private List<String> skills = new ArrayList<>();
+
+    @Column(name = "display_rating", nullable = false, precision = 3, scale = 2)
+    @Builder.Default
+    private BigDecimal displayRating = new BigDecimal("4.50");
+
+    @Column(name = "rating_count", nullable = false)
+    @Builder.Default
+    private int ratingCount = 0;
 }

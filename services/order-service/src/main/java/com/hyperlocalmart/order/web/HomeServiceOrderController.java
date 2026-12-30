@@ -7,6 +7,7 @@ import com.hyperlocalmart.order.dto.homeservice.HomeServiceOrderResponse;
 import com.hyperlocalmart.order.dto.homeservice.HomeServiceQuoteRequest;
 import com.hyperlocalmart.order.dto.homeservice.HomeServiceTechnicianStatsResponse;
 import com.hyperlocalmart.order.dto.homeservice.PlaceHomeServiceOrderRequest;
+import com.hyperlocalmart.order.dto.homeservice.RateHomeServiceOrderRequest;
 import com.hyperlocalmart.order.dto.response.PaymentInfoResponse;
 import com.hyperlocalmart.order.homeservice.HomeServiceCatalog;
 import com.hyperlocalmart.order.security.AuthUserPrincipal;
@@ -29,6 +30,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.format.annotation.DateTimeFormat;
+
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -101,10 +105,12 @@ public class HomeServiceOrderController {
     @GetMapping("/tech/stats")
     public ResponseEntity<ApiResponse<HomeServiceTechnicianStatsResponse>> techStats(
             @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             HttpServletRequest httpRequest) {
         HomeServiceAccess.requireTechnician(principal);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
-                technicianStatsService.stats(principal.getUserId())));
+                technicianStatsService.stats(principal.getUserId(), from, to)));
     }
 
     @GetMapping("/{orderId}")
@@ -137,6 +143,17 @@ public class HomeServiceOrderController {
         HomeServiceAccess.requireBuyer(principal);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 homeServiceOrderService.syncBookingPayment(principal.getUserId(), orderId)));
+    }
+
+    @PostMapping("/{orderId}/rating")
+    public ResponseEntity<ApiResponse<HomeServiceOrderResponse>> rate(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID orderId,
+            @Valid @RequestBody RateHomeServiceOrderRequest request,
+            HttpServletRequest httpRequest) {
+        HomeServiceAccess.requireBuyer(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                homeServiceOrderService.rateBooking(principal.getUserId(), orderId, request)));
     }
 
     @PostMapping("/{orderId}/realert-helpers")
