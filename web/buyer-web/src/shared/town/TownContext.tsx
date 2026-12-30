@@ -290,6 +290,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       homeServicesPlatformFeeFlat?: number;
       homeServicesCodSurchargeAmount?: number;
       instaAssistBuyerCommissionPercent?: number;
+      instaAssistLabourCommissionPercent?: number;
       foodDeliveryEnabled?: boolean;
       driverHireEnabled?: boolean;
       driverHireBookingFee?: number;
