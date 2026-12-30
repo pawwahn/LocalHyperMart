@@ -114,7 +114,7 @@ export function DriverSecurityDepositPanel({
               {online ? (
                 <p style={styles.refundErr}>Go offline before requesting a deposit refund.</p>
               ) : null}
-            </motion.div>
+            </div>
           ) : (
             <Button size="sm" variant="ghost" onClick={() => setShowRefundConfirm(true)}>
               Leave driver duty — request deposit refund
