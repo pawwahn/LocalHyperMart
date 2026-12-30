@@ -1063,6 +1063,21 @@ public class PlatformFinanceLedgerService {
             cashNature = "PASS_THROUGH";
             counterpartyRole = "DELIVERY_AGENT";
             narrative = "Paid delivery agent for completed trips/orders.";
+        } else if (settlement.getPayeeType() == SettlementPayeeType.HIRE_DRIVER
+                && settlement.getLineItems() != null
+                && settlement.getLineItems().stream()
+                .anyMatch(l -> "SECURITY_DEPOSIT_REFUND".equalsIgnoreCase(l.getLineType()))) {
+            category = "DRIVER_HIRE_SECURITY_DEPOSIT_REFUND";
+            categoryLabel = "Driver security deposit refund";
+            cashNature = "PASS_THROUGH";
+            counterpartyRole = "HIRE_DRIVER";
+            narrative = "Refunded refundable security deposit held for hire-a-driver duty.";
+        } else if (settlement.getPayeeType() == SettlementPayeeType.HIRE_DRIVER) {
+            category = "DRIVER_HIRE_TRIP_FEE_COLLECTION";
+            categoryLabel = "Driver hire trip fee (out)";
+            cashNature = "OPERATING";
+            counterpartyRole = "HIRE_DRIVER";
+            narrative = "Driver hire per-ride platform fee settlement.";
         } else if (settlement.getLineItems() != null && settlement.getLineItems().stream()
                 .anyMatch(l -> "HUB_ALLOWANCE".equalsIgnoreCase(l.getLineType()))) {
             category = "HUB_ALLOWANCE_PAYOUT";

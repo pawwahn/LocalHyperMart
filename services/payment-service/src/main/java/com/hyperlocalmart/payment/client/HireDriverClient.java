@@ -2,6 +2,7 @@ package com.hyperlocalmart.payment.client;
 
 import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.payment.client.dto.HireDriverAcceptRechargeLedgerRow;
+import com.hyperlocalmart.payment.client.dto.HireDriverSecurityDepositRefundRow;
 import com.hyperlocalmart.payment.client.dto.HireDriverSubscriptionLedgerRow;
 import com.hyperlocalmart.payment.config.UserServiceProperties;
 import com.hyperlocalmart.payment.entity.Payment;
@@ -184,6 +185,44 @@ public class HireDriverClient {
                     ex.getMessage());
             return false;
         }
+    }
+
+    public List<HireDriverSecurityDepositRefundRow> listSecurityDepositRefundRequests(UUID townId) {
+        RestClient client = restClientBuilder.baseUrl(userServiceProperties.getBaseUrl()).build();
+        try {
+            ApiResponse<List<HireDriverSecurityDepositRefundRow>> response = client.get()
+                    .uri(uriBuilder -> {
+                        var b = uriBuilder.path("/api/v1/internal/hire-drivers/security-deposit/refund-requests");
+                        if (townId != null) {
+                            b.queryParam("townId", townId);
+                        }
+                        return b.build();
+                    })
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<List<HireDriverSecurityDepositRefundRow>>>() {});
+            if (response == null || response.getData() == null) {
+                return Collections.emptyList();
+            }
+            return response.getData();
+        } catch (RestClientResponseException ex) {
+            log.debug("Hire driver deposit refund list skipped: {}", ex.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    public void applySecurityDepositRefundPaid(UUID refundRequestId, UUID settlementId) {
+        if (refundRequestId == null || settlementId == null) {
+            return;
+        }
+        RestClient client = restClientBuilder.baseUrl(userServiceProperties.getBaseUrl()).build();
+        Map<String, Object> body = new HashMap<>();
+        body.put("refundRequestId", refundRequestId);
+        body.put("settlementId", settlementId);
+        client.post()
+                .uri("/api/v1/internal/hire-drivers/security-deposit/refund-paid")
+                .body(body)
+                .retrieve()
+                .toBodilessEntity();
     }
 
     public boolean notifySubscriptionPaid(Payment payment) {

@@ -549,3 +549,59 @@ export async function markSettlementPaid(
     body: input,
   });
 }
+
+export type DriverDepositRefundRequest = {
+  id: string;
+  userId: string;
+  townId: string;
+  displayName?: string | null;
+  requestedAmount: number;
+  currentDepositBalance?: number | null;
+  status: string;
+  driverNote?: string | null;
+  settlementId?: string | null;
+  requestedAt?: string | null;
+  paidAt?: string | null;
+};
+
+function numDeposit(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export async function fetchDriverDepositRefunds(token: string, townId?: string): Promise<DriverDepositRefundRequest[]> {
+  const q = townId ? `?townId=${encodeURIComponent(townId)}` : '';
+  const data = await apiRequest<{ items: Record<string, unknown>[] }>(
+    `/api/v1/payments/settlements/driver-deposit-refunds${q}`,
+    { token },
+  );
+  return (data.items ?? []).map((row) => ({
+    id: String(row.id),
+    userId: String(row.userId),
+    townId: String(row.townId),
+    displayName: (row.displayName as string) ?? null,
+    requestedAmount: numDeposit(row.requestedAmount),
+    currentDepositBalance: row.currentDepositBalance != null ? numDeposit(row.currentDepositBalance) : null,
+    status: String(row.status ?? ''),
+    driverNote: (row.driverNote as string) ?? null,
+    settlementId: row.settlementId != null ? String(row.settlementId) : null,
+    requestedAt: (row.requestedAt as string) ?? null,
+    paidAt: (row.paidAt as string) ?? null,
+  }));
+}
+
+export async function payDriverDepositRefund(
+  token: string,
+  input: {
+    refundRequestId: string;
+    payoutMethod: string;
+    transactionReference: string;
+    transactionNotes?: string;
+  },
+): Promise<SettlementVm> {
+  return apiRequest<SettlementVm>('/api/v1/payments/settlements/driver-deposit-refunds/pay', {
+    method: 'POST',
+    token,
+    body: input,
+  });
+}

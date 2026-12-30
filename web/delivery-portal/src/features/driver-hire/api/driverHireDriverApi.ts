@@ -40,6 +40,8 @@ export type DriverProfile = {
   drivingLicenseMediaId?: string | null;
   securityDepositBalance?: number;
   securityDepositRequired?: number;
+  securityDepositRefundStatus?: string | null;
+  securityDepositRefundRequestedAt?: string | null;
   noShowPenaltyAmount?: number;
   noShowGraceMinutes?: number;
   dutyReminderMinutesBefore?: number;
@@ -171,6 +173,23 @@ export type DriverSecurityLedgerRow = {
   note?: string | null;
   createdAt: string;
 };
+
+export type DriverSecurityDepositRefund = {
+  id: string;
+  status: string;
+  requestedAmount: number;
+  currentDepositBalance?: number | null;
+  requestedAt?: string | null;
+  driverNote?: string | null;
+};
+
+export async function requestSecurityDepositRefund(token: string, note?: string) {
+  return apiRequest<DriverSecurityDepositRefund>('/api/v1/hire-drivers/me/security-deposit/refund-request', {
+    method: 'POST',
+    token,
+    body: note?.trim() ? { note: note.trim() } : {},
+  });
+}
 
 export async function fetchSecurityDepositLedger(token: string, limit = 30) {
   const rows = await apiRequest<DriverSecurityLedgerRow[]>(

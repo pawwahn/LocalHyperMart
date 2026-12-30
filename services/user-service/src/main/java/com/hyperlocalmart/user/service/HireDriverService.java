@@ -14,6 +14,7 @@ import com.hyperlocalmart.user.dto.response.HireDriverPublicCard;
 import com.hyperlocalmart.user.entity.*;
 import com.hyperlocalmart.user.repository.HireDriverBlockedDateRepository;
 import com.hyperlocalmart.user.repository.HireDriverProfileRepository;
+import com.hyperlocalmart.user.repository.HireDriverSecurityDepositRefundRequestRepository;
 import com.hyperlocalmart.user.repository.HireDriverRegisterChallengeRepository;
 import com.hyperlocalmart.user.repository.RoleRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
@@ -55,6 +56,7 @@ public class HireDriverService {
     private final PhoneOtpService phoneOtpService;
     private final HireDriverRegisterChallengeRepository registerChallengeRepository;
     private final HireDriverAcceptWalletService acceptWalletService;
+    private final HireDriverSecurityDepositRefundRequestRepository securityDepositRefundRepository;
 
     @Transactional
     public void requestRegisterOtp(String phoneRaw) {
@@ -683,6 +685,8 @@ public class HireDriverService {
                 .toList();
         TownPlatformClient.DriverHirePlatformConfig sub = townPlatformClient.resolveDriverSubscription(profile.getTownId());
         TownPlatformClient.DriverHireDutyPolicy duty = townPlatformClient.resolveDriverHireDutyPolicy(profile.getTownId());
+        var refundPending = securityDepositRefundRepository.findFirstByUserIdAndStatus(
+                profile.getUserId(), HireDriverSecurityDepositRefundStatus.REQUESTED);
         return HireDriverProfileResponse.builder()
                 .id(profile.getId())
                 .userId(profile.getUserId())
@@ -728,6 +732,8 @@ public class HireDriverService {
                                 ? BigDecimal.ZERO
                                 : profile.getSecurityDepositBalance())
                 .securityDepositRequired(duty.getSecurityDepositAmount())
+                .securityDepositRefundStatus(refundPending.map(r -> r.getStatus().name()).orElse(null))
+                .securityDepositRefundRequestedAt(refundPending.map(r -> r.getRequestedAt()).orElse(null))
                 .noShowPenaltyAmount(duty.getNoShowPenaltyAmount())
                 .noShowGraceMinutes(duty.getNoShowGraceMinutes())
                 .dutyReminderMinutesBefore(duty.getDutyReminderMinutesBefore())

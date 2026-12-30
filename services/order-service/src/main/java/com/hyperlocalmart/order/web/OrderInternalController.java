@@ -29,6 +29,7 @@ import com.hyperlocalmart.order.service.OrderCashHolderContextService;
 import com.hyperlocalmart.order.service.OrderHistorySuggestionService;
 import com.hyperlocalmart.order.dto.laundry.AgentLaundryTripCompleteRequest;
 import com.hyperlocalmart.order.service.LaundryOrderService;
+import com.hyperlocalmart.order.service.DriverHireOrderService;
 import com.hyperlocalmart.order.service.OrderService;
 import com.hyperlocalmart.order.service.SettlementCandidateService;
 import com.hyperlocalmart.order.service.ShopRiderPayQueryService;
@@ -59,6 +60,7 @@ public class OrderInternalController {
     private final VendorAgentPayEligibilityService vendorAgentPayEligibilityService;
     private final ShopRiderPayQueryService shopRiderPayQueryService;
     private final LaundryOrderService laundryOrderService;
+    private final DriverHireOrderService driverHireOrderService;
 
     @GetMapping("/api/v1/internal/buyers/{buyerId}/has-delivered-order")
     public ResponseEntity<ApiResponse<Map<String, Boolean>>> buyerHasDeliveredOrder(
@@ -66,6 +68,14 @@ public class OrderInternalController {
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
                 "hasDelivered", orderService.buyerHasDeliveredOrder(buyerId))));
+    }
+
+    @GetMapping("/api/v1/internal/driver-hire/drivers/{driverUserId}/assignment-open")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> driverHireAssignmentOpen(
+            @PathVariable UUID driverUserId,
+            HttpServletRequest httpRequest) {
+        boolean open = !driverHireOrderService.driverTrips(driverUserId).isEmpty();
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of("open", open)));
     }
 
     @GetMapping("/api/v1/internal/buyers/{buyerId}/recent-listing-ids")

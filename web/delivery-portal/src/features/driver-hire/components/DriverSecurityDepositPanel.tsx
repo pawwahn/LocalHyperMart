@@ -1,4 +1,6 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
+import { Button } from '@/shared/ui';
 import type { DriverSecurityLedgerRow } from '../api/driverHireDriverApi';
 
 type Props = {
@@ -8,6 +10,12 @@ type Props = {
   rows: DriverSecurityLedgerRow[] | null;
   loading?: boolean;
   packMode?: boolean;
+  online?: boolean;
+  refundStatus?: string | null;
+  refundRequestedAt?: string | null;
+  refundBusy?: boolean;
+  refundError?: string | null;
+  onRequestRefund?: () => void;
 };
 
 function labelForEntryType(entryType: string): string {
@@ -17,6 +25,8 @@ function labelForEntryType(entryType: string): string {
       return 'Security top-up';
     case 'DEDUCT_NO_SHOW':
       return 'Accepted but not attended';
+    case 'REFUND_PAYOUT':
+      return 'Deposit refunded';
     default:
       return entryType.replaceAll('_', ' ');
   }
@@ -31,8 +41,23 @@ export function DriverNoShowPenaltyNotice({ penalty }: { penalty: number }) {
   );
 }
 
-export function DriverSecurityDepositPanel({ balance, required, penalty, rows, loading, packMode }: Props) {
+export function DriverSecurityDepositPanel({
+  balance,
+  required,
+  penalty,
+  rows,
+  loading,
+  packMode,
+  online,
+  refundStatus,
+  refundRequestedAt,
+  refundBusy,
+  refundError,
+  onRequestRefund,
+}: Props) {
   const topUpDue = Math.max(0, required - balance);
+  const [showRefundConfirm, setShowRefundConfirm] = useState(false);
+  const refundPending = (refundStatus ?? '').toUpperCase() === 'REQUESTED';
   return (
     <section style={styles.card} aria-label="Security deposit">
       <h3 style={styles.title}>Refundable security deposit</h3>
@@ -60,6 +85,43 @@ export function DriverSecurityDepositPanel({ balance, required, penalty, rows, l
         </p>
       ) : null}
       <DriverNoShowPenaltyNotice penalty={penalty} />
+      {balance > 0 ? (
+        <div style={styles.refundBlock}>
+          {refundPending ? (
+            <p style={styles.refundPending}>
+              Refund requested
+              {refundRequestedAt
+                ? ` · ${new Date(refundRequestedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+                : ''}
+              . KoyaKart will pay your deposit after review — you will see it on your bank/UPI once processed.
+            </p>
+          ) : showRefundConfirm ? (
+            <div style={styles.refundConfirm}>
+              <p style={styles.refundLead}>
+                Request refund of your held deposit (go offline, finish any active trip first). After payout you can
+                delete your account from{' '}
+                <Link to="/account/privacy">Privacy &amp; account</Link> if you are leaving driver duty.
+              </p>
+              {refundError ? <p style={styles.refundErr}>{refundError}</p> : null}
+              <div style={styles.refundActions}>
+                <Button size="sm" disabled={refundBusy || online} onClick={() => onRequestRefund?.()}>
+                  {refundBusy ? 'Submitting…' : 'Confirm refund request'}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={refundBusy} onClick={() => setShowRefundConfirm(false)}>
+                  Cancel
+                </Button>
+              </div>
+              {online ? (
+                <p style={styles.refundErr}>Go offline before requesting a deposit refund.</p>
+              ) : null}
+            </motion.div>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={() => setShowRefundConfirm(true)}>
+              Leave driver duty — request deposit refund
+            </Button>
+          )}
+        </div>
+      ) : null}
       {loading ? <p style={styles.meta}>Loading ledger…</p> : null}
       {!loading && rows && rows.length > 0 ? (
         <ul style={styles.list}>
@@ -149,4 +211,20 @@ const styles: Record<string, CSSProperties> = {
   entryRight: { textAlign: 'right', flexShrink: 0 },
   entryAmount: { display: 'block', fontWeight: 900, fontVariantNumeric: 'tabular-nums' },
   entryBal: { display: 'block', color: 'var(--text-muted)', fontWeight: 600, fontSize: '0.65rem' },
+  refundBlock: { display: 'grid', gap: '0.35rem' },
+  refundPending: {
+    margin: 0,
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    color: 'var(--accent-hover)',
+    lineHeight: 1.35,
+    padding: '0.45rem 0.55rem',
+    borderRadius: 10,
+    background: 'color-mix(in srgb, var(--accent-soft) 80%, var(--bg))',
+    border: '1px solid color-mix(in srgb, var(--accent) 25%, var(--border))',
+  },
+  refundConfirm: { display: 'grid', gap: '0.35rem' },
+  refundLead: { margin: 0, fontSize: '0.7rem', color: 'var(--text-muted)', lineHeight: 1.4, fontWeight: 600 },
+  refundErr: { margin: 0, fontSize: '0.7rem', color: '#b71c1c', fontWeight: 750 },
+  refundActions: { display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' },
 };

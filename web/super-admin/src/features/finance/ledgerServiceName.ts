@@ -27,6 +27,7 @@ const BY_CATEGORY: Record<string, string> = {
   SHOP_RIDER_PAY: 'Shop paid delivery partner',
   AGENT_DELIVERY_PAYOUT: 'Delivery payouts',
   HUB_DELIVERY_PAYOUT: 'Delivery payouts',
+  DRIVER_HIRE_SECURITY_DEPOSIT_REFUND: 'Hire a driver',
   BUYER_REFUND: 'Refunds',
 };
 

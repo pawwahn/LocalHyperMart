@@ -18,7 +18,10 @@ import com.hyperlocalmart.user.service.HireDriverAcceptRechargePurchaseService;
 import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionHistoryItem;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
+import com.hyperlocalmart.user.dto.request.HireDriverSecurityDepositRefundRequestBody;
+import com.hyperlocalmart.user.dto.response.HireDriverSecurityDepositRefundView;
 import com.hyperlocalmart.user.dto.response.HireDriverSecurityLedgerItem;
+import com.hyperlocalmart.user.service.HireDriverSecurityDepositRefundService;
 import com.hyperlocalmart.user.service.HireDriverSecurityService;
 import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
 import com.hyperlocalmart.user.security.AuthUserPrincipal;
@@ -46,6 +49,7 @@ public class HireDriverController {
     private final HireDriverAcceptRechargePurchaseService acceptRechargePurchaseService;
     private final HireDriverTownRequestService townRequestService;
     private final HireDriverSecurityService securityService;
+    private final HireDriverSecurityDepositRefundService securityDepositRefundService;
 
     @PostMapping("/api/v1/hire-drivers/town-requests")
     public ResponseEntity<ApiResponse<HireDriverTownRequestResponse>> townRequest(
@@ -205,5 +209,24 @@ public class HireDriverController {
         HireDriverRoleAuth.requireHireDriver(principal);
         return ResponseEntity.ok(ApiResponses.ok(
                 httpRequest, securityService.listSecurityLedger(principal.getUserId(), limit)));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/me/security-deposit/refund-request")
+    public ResponseEntity<ApiResponse<HireDriverSecurityDepositRefundView>> requestSecurityDepositRefund(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody(required = false) HireDriverSecurityDepositRefundRequestBody body,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(
+                httpRequest, securityDepositRefundService.requestRefund(principal.getUserId(), body)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me/security-deposit/refund-request")
+    public ResponseEntity<ApiResponse<HireDriverSecurityDepositRefundView>> currentSecurityDepositRefund(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, securityDepositRefundService.currentForDriver(principal.getUserId())));
     }
 }

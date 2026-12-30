@@ -7,6 +7,7 @@ import {
   acceptInvite,
   fetchDriverMe,
   fetchSecurityDepositLedger,
+  requestSecurityDepositRefund,
   fetchTownDriverHireRegisterSettings,
   purchaseAcceptRecharge,
   waitForAcceptTopUp,
@@ -98,6 +99,8 @@ export function DriverHomePage() {
   });
   const [depositLedger, setDepositLedger] = useState<DriverSecurityLedgerRow[] | null>(null);
   const [depositLedgerLoading, setDepositLedgerLoading] = useState(false);
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const reload = useCallback(async () => {
@@ -148,6 +151,21 @@ export function DriverHomePage() {
       setError(e instanceof Error ? e.message : 'Load failed');
     }
   }, [token]);
+
+  async function submitDepositRefund() {
+    if (!token) return;
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      await requestSecurityDepositRefund(token);
+      setNotice('Refund request sent — KoyaKart will pay your security deposit after review.');
+      await reload();
+    } catch (e) {
+      setRefundError(e instanceof Error ? e.message : 'Could not submit refund request');
+    } finally {
+      setRefundBusy(false);
+    }
+  }
 
   useEffect(() => {
     void reload();
@@ -679,6 +697,12 @@ export function DriverHomePage() {
               penalty={penaltyAmount}
               rows={depositLedger}
               loading={depositLedgerLoading}
+              online={me?.onlineStatus}
+              refundStatus={me?.securityDepositRefundStatus}
+              refundRequestedAt={me?.securityDepositRefundRequestedAt}
+              refundBusy={refundBusy}
+              refundError={refundError}
+              onRequestRefund={() => void submitDepositRefund()}
             />
           ) : (
             <DriverNoShowPenaltyNotice penalty={penaltyAmount} />

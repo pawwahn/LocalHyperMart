@@ -61,6 +61,9 @@ public class HireDriverProfileResponse {
 
     private BigDecimal securityDepositBalance;
     private BigDecimal securityDepositRequired;
+    /** REQUESTED when driver asked to deregister / refund deposit; PAID after admin payout. */
+    private String securityDepositRefundStatus;
+    private Instant securityDepositRefundRequestedAt;
     private BigDecimal noShowPenaltyAmount;
     private int noShowGraceMinutes;
     private int dutyReminderMinutesBefore;

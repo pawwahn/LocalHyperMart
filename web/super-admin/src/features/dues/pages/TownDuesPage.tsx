@@ -14,6 +14,7 @@ import {
   markSettlementPaid,
   rejectVendorBillPayment,
   sendDriverHireTripFeeBill,
+  payDriverDepositRefund,
   sendSubscriptionBill,
   sendVendorCollectionBill,
   type SettlementVm,
@@ -268,6 +269,15 @@ function sendBillButtonLabel(line: TownDueLine): string {
 
 function isDriverTripFeeLine(line: TownDueLine): boolean {
   return line.party === 'DRIVER';
+}
+
+function isDriverDepositRefundLine(line: TownDueLine): boolean {
+  return (
+    line.party === 'DRIVER'
+    && line.action === 'PAY'
+    && (line.what ?? '').toLowerCase().includes('security deposit refund')
+    && Boolean(line.reference)
+  );
 }
 
 function canRecordDriverTripFee(line: TownDueLine): boolean {
@@ -773,6 +783,13 @@ export function TownDuesPage() {
           await loadDues();
           return;
         }
+      } else if (isDriverDepositRefundLine(line)) {
+        saved = await payDriverDepositRefund(token, {
+          refundRequestId: line.reference!.trim(),
+          payoutMethod: payMethod,
+          transactionReference: reference,
+          transactionNotes: notes,
+        });
       } else if (line.party === 'VENDOR') {
         const candidates = await fetchSettlementCandidates(token, {
           townId: pay.townId,
@@ -808,6 +825,13 @@ export function TownDuesPage() {
           vendorPayoutScope: deliveryPartnerRow ? 'DELIVERY_PARTNER' : 'GOODS',
           subOrderIds,
           markPaid: true,
+          payoutMethod: payMethod,
+          transactionReference: reference,
+          transactionNotes: notes,
+        });
+      } else if (isDriverDepositRefundLine(line)) {
+        saved = await payDriverDepositRefund(token, {
+          refundRequestId: line.reference!.trim(),
           payoutMethod: payMethod,
           transactionReference: reference,
           transactionNotes: notes,

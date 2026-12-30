@@ -199,6 +199,52 @@ public class HireDriverSecurityService {
     }
 
     @Transactional
+    public BigDecimal debitDepositForRefundPayout(
+            HireDriverProfile profile, BigDecimal requestedAmount, UUID settlementId) {
+        if (profile == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found");
+        }
+        if (settlementId == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Settlement id is required");
+        }
+        var existing = ledgerRepository.findFirstByOrderIdAndEntryType(settlementId, "REFUND_PAYOUT");
+        if (existing.isPresent()) {
+            return existing.get().getAmount().negate();
+        }
+        BigDecimal balance = profile.getSecurityDepositBalance() == null
+                ? BigDecimal.ZERO
+                : profile.getSecurityDepositBalance();
+        BigDecimal cap = requestedAmount == null ? balance : requestedAmount;
+        BigDecimal payout = cap.min(balance).setScale(2, RoundingMode.HALF_UP);
+        if (payout.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Security deposit balance is zero — nothing to refund");
+        }
+        BigDecimal next = balance.subtract(payout).setScale(2, RoundingMode.HALF_UP);
+        try {
+            ledgerRepository.save(HireDriverSecurityLedgerEntry.builder()
+                    .userId(profile.getUserId())
+                    .profileId(profile.getId())
+                    .townId(profile.getTownId())
+                    .entryType("REFUND_PAYOUT")
+                    .amount(payout.negate())
+                    .balanceAfter(next)
+                    .orderId(settlementId)
+                    .note("Security deposit refunded when leaving driver duty")
+                    .createdAt(Instant.now())
+                    .build());
+        } catch (DataIntegrityViolationException dup) {
+            var replay = ledgerRepository.findFirstByOrderIdAndEntryType(settlementId, "REFUND_PAYOUT");
+            if (replay.isPresent()) {
+                return replay.get().getAmount().negate();
+            }
+            throw dup;
+        }
+        profile.setSecurityDepositBalance(next);
+        profileRepository.save(profile);
+        return payout;
+    }
+
+    @Transactional
     public HireDriverNoShowPenaltyResponse applyNoShowPenalty(HireDriverNoShowPenaltyRequest request) {
         HireDriverProfile profile = profileRepository.findByUserId(request.getUserId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Driver profile not found"));

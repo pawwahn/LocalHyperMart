@@ -11,6 +11,9 @@ import com.hyperlocalmart.user.dto.response.HireDriverNoShowPenaltyResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
 import com.hyperlocalmart.user.dto.response.HireDriverPublicCard;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionLedgerRow;
+import com.hyperlocalmart.user.dto.request.HireDriverSecurityDepositRefundPaidRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverSecurityDepositRefundView;
+import com.hyperlocalmart.user.service.HireDriverSecurityDepositRefundService;
 import com.hyperlocalmart.user.service.HireDriverSecurityService;
 import com.hyperlocalmart.user.service.HireDriverService;
 import com.hyperlocalmart.user.service.HireDriverSubscriptionService;
@@ -36,6 +39,7 @@ public class HireDriverInternalController {
     private final HireDriverSubscriptionService subscriptionService;
     private final HireDriverAcceptRechargePurchaseService acceptRechargePurchaseService;
     private final HireDriverSecurityService securityService;
+    private final HireDriverSecurityDepositRefundService securityDepositRefundService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<HireDriverPublicCard>>> bookable(
@@ -146,5 +150,21 @@ public class HireDriverInternalController {
             @Valid @RequestBody HireDriverNoShowPenaltyRequest request,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, securityService.applyNoShowPenalty(request)));
+    }
+
+    @GetMapping("/security-deposit/refund-requests")
+    public ResponseEntity<ApiResponse<List<HireDriverSecurityDepositRefundView>>> securityDepositRefundRequests(
+            @RequestParam(required = false) UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(
+                ApiResponses.ok(httpRequest, securityDepositRefundService.listRequested(townId)));
+    }
+
+    @PostMapping("/security-deposit/refund-paid")
+    public ResponseEntity<ApiResponse<HireDriverSecurityDepositRefundView>> securityDepositRefundPaid(
+            @Valid @RequestBody HireDriverSecurityDepositRefundPaidRequest request,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(
+                ApiResponses.ok(httpRequest, securityDepositRefundService.applyPaid(request)));
     }
 }

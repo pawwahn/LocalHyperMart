@@ -36,6 +36,7 @@ import {
   type SettlementVm,
 } from '../api/settlementsApi';
 import { DeliveryPayoutPanel } from '../components/DeliveryPayoutPanel';
+import { DriverDepositRefundPanel } from '../components/DriverDepositRefundPanel';
 import { SubscriptionBillsPanel } from '../components/SubscriptionBillsPanel';
 import { displayPayeeLabel } from '@/shared/display/displayNames';
 import { ListPager } from '../components/ListPager';
@@ -135,7 +136,7 @@ function feeModelLabel(model?: string | null): string {
 }
 
 function settlementChangeLog(
-  tab: 'VENDOR' | 'HUB' | 'AGENT',
+  tab: 'VENDOR' | 'HUB' | 'AGENT' | 'DRIVERS',
   token: string,
   townId: string | undefined,
   refreshTick: number,
@@ -145,23 +146,29 @@ function settlementChangeLog(
     townId,
     refreshTick,
     actions:
-      tab === 'AGENT'
-        ? ['DELIVERY_PAYOUT', 'AGENT_PAYOUT']
-        : tab === 'HUB'
-          ? ['FRANCHISE_COLLECT', 'DELIVERY_PAYOUT', 'HUB_PAYOUT']
-          : ['VENDOR_PAYOUT', 'VENDOR_COLLECTION', 'VENDOR_NOT_RECEIVED', 'VENDOR_PAYOUT_CORRECTED', 'VENDOR_BILL_REMINDED'],
+      tab === 'DRIVERS'
+        ? ['DRIVER_PAYOUT']
+        : tab === 'AGENT'
+          ? ['DELIVERY_PAYOUT', 'AGENT_PAYOUT']
+          : tab === 'HUB'
+            ? ['FRANCHISE_COLLECT', 'DELIVERY_PAYOUT', 'HUB_PAYOUT']
+            : ['VENDOR_PAYOUT', 'VENDOR_COLLECTION', 'VENDOR_NOT_RECEIVED', 'VENDOR_PAYOUT_CORRECTED', 'VENDOR_BILL_REMINDED'],
     prefixes:
-      tab === 'AGENT'
-        ? ['Paid AGENT', 'Paid agent']
-        : tab === 'HUB'
-          ? ['Collected franchise', 'Paid HUB', 'Paid hub']
-          : ['Paid vendor', 'Collected from vendor', 'Vendor not received', 'Corrected vendor payout', 'Vendor bill reminder'],
+      tab === 'DRIVERS'
+        ? ['Paid DRIVER', 'Paid driver']
+        : tab === 'AGENT'
+          ? ['Paid AGENT', 'Paid agent']
+          : tab === 'HUB'
+            ? ['Collected franchise', 'Paid HUB', 'Paid hub']
+            : ['Paid vendor', 'Collected from vendor', 'Vendor not received', 'Corrected vendor payout', 'Vendor bill reminder'],
     emptyHint:
-      tab === 'AGENT'
-        ? 'No agent payout changes for this town.'
-        : tab === 'HUB'
-          ? 'No hub payout or franchise collection changes for this town.'
-          : 'No vendor payout or fee-collection changes for this town.',
+      tab === 'DRIVERS'
+        ? 'No driver security deposit refunds paid for this town.'
+        : tab === 'AGENT'
+          ? 'No agent payout changes for this town.'
+          : tab === 'HUB'
+            ? 'No hub payout or franchise collection changes for this town.'
+            : 'No vendor payout or fee-collection changes for this town.',
   };
 }
 
@@ -372,7 +379,7 @@ export function SettlementsPage() {
   const [annullingId, setAnnullingId] = useState<string | null>(null);
   const [billActionId, setBillActionId] = useState<string | null>(null);
   const [billComments, setBillComments] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<'VENDOR' | 'HUB' | 'AGENT'>('VENDOR');
+  const [tab, setTab] = useState<'VENDOR' | 'HUB' | 'AGENT' | 'DRIVERS'>('VENDOR');
   const [vendorTab, setVendorTab] = useState<VendorPayoutTab>('app-to-vendor');
   const [vendorAppSubTab, setVendorAppSubTab] = useState<VendorAppSubTab>('pay');
   const [vendorPaysSubTab, setVendorPaysSubTab] = useState<VendorPaysSubTab>('collect');
@@ -385,6 +392,7 @@ export function SettlementsPage() {
   const vendorAppSubTabRef = useRef(vendorAppSubTab);
   vendorAppSubTabRef.current = vendorAppSubTab;
   const [deliveryRefreshTick, setDeliveryRefreshTick] = useState(0);
+  const [driverRefundRefreshTick, setDriverRefundRefreshTick] = useState(0);
   const [codRefreshTick, setCodRefreshTick] = useState(0);
   const [orderSearch, setOrderSearch] = useState('');
   const [showSettled, setShowSettled] = useState(false);
@@ -1240,7 +1248,7 @@ export function SettlementsPage() {
     const qTab = searchParams.get('tab') ?? '';
     if (!qTown && !qVendor && !qVendorTab && !qPaysSub && !qTab) return;
     settleDeepLinkApplied.current = true;
-    if (qTab === 'HUB' || qTab === 'AGENT') setTab(qTab);
+    if (qTab === 'HUB' || qTab === 'AGENT' || qTab === 'DRIVERS') setTab(qTab);
     else if (qVendor || qVendorTab || qPaysSub) setTab('VENDOR');
     if (qTown) setTownId(qTown);
     if (qVendor) setVendorId(qVendor);
@@ -1682,6 +1690,7 @@ export function SettlementsPage() {
       title="Payouts"
       onRefresh={() => {
         if (tab === 'VENDOR') void reload();
+        else if (tab === 'DRIVERS') setDriverRefundRefreshTick((n) => n + 1);
         else setDeliveryRefreshTick((n) => n + 1);
         setCodRefreshTick((n) => n + 1);
       }}
@@ -1693,6 +1702,7 @@ export function SettlementsPage() {
             ['VENDOR', 'Vendor'],
             ['HUB', 'Hub'],
             ['AGENT', 'Agent'],
+            ['DRIVERS', 'Drivers'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1705,7 +1715,14 @@ export function SettlementsPage() {
           </button>
         ))}
       </div>
-      {tab !== 'VENDOR' ? (
+      {tab === 'DRIVERS' ? (
+        <DriverDepositRefundPanel
+          token={token}
+          refreshTick={driverRefundRefreshTick}
+          changeLog={settlementChangeLog('DRIVERS', token, undefined, driverRefundRefreshTick)}
+        />
+      ) : null}
+      {tab === 'HUB' || tab === 'AGENT' ? (
         <DeliveryPayoutPanel
           token={token}
           payeeType={tab}
