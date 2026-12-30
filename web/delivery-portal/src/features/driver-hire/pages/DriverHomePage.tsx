@@ -203,11 +203,14 @@ export function DriverHomePage() {
     depositTopUpDue > 0 ||
     (subscriptionModeOn && (sub.renewalDue || (sub.expired && canPay)));
   const compactDutyCard = driverSetupComplete && !driverDutyAttentionNeeded;
-  const showSecurityDepositDetails =
-    (!driverSetupComplete || depositTopUpDue > 0) &&
-    ((subscriptionModeOn && subscriptionActive) ||
-      packMode ||
-      (me?.securityDepositBalance ?? 0) > 0);
+  const securityDepositRefundPending =
+    (me?.securityDepositRefundStatus ?? '').toUpperCase() === 'REQUESTED';
+  const showSecurityDepositPanel =
+    depositTopUpDue > 0 ||
+    securityDepositRefundPending ||
+    (me?.securityDepositBalance ?? 0) > 0 ||
+    (!driverSetupComplete &&
+      ((subscriptionModeOn && subscriptionActive) || packMode));
 
   async function toggleOnline() {
     if (!token || !me || !canGoOnline) return;
@@ -689,7 +692,7 @@ export function DriverHomePage() {
             onAccept={confirmAccept}
           />
 
-          {showSecurityDepositDetails ? (
+          {showSecurityDepositPanel ? (
             <DriverSecurityDepositPanel
               packMode={packMode}
               balance={me?.securityDepositBalance ?? 0}
