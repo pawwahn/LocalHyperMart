@@ -13,8 +13,13 @@ import {
 import { PayoutTxnFields, payoutTxnFieldsCss } from './PayoutTxnFields';
 import { settlementPayStripCss } from './SettlementPayStrip';
 import { SettlementAuditSection, type SettlementChangeLogProps } from './SettlementAuditSection';
-import { formatSettlementPayment } from '../codCashLabels';
 import { ListPager } from './ListPager';
+
+function settlementPaymentLabel(s: SettlementVm): string {
+  const mode = (s.payoutMethod ?? '').trim() || '—';
+  const ref = (s.transactionReference ?? '').trim();
+  return ref ? `${mode} · ${ref}` : mode;
+}
 
 type Props = {
   token: string;
@@ -161,7 +166,7 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
               <tr key={s.id}>
                 <td>{shortWhen(s.paidAt ?? s.createdAt)}</td>
                 <td>{s.payeeName ?? 'Driver'}</td>
-                <td>{formatSettlementPayment(s)}</td>
+                <td>{settlementPaymentLabel(s)}</td>
                 <td>{formatMoney(s.netAmount)}</td>
                 <td>
                   <span style={styles.paidTag}>PAID</span>
@@ -173,10 +178,11 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
       </table>
       <ListPager
         page={recordPage}
+        pageCount={Math.max(1, Math.ceil(refundHistory.length / recordPageSize))}
         pageSize={recordPageSize}
         total={refundHistory.length}
-        onPageChange={setRecordPage}
-        onPageSizeChange={(n) => {
+        onPage={setRecordPage}
+        onPageSize={(n: number) => {
           setRecordPageSize(n);
           setRecordPage(0);
         }}
@@ -301,17 +307,16 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
       <ConfirmDialog
         open={confirmPay}
         title="Pay security deposit refund?"
-        body={
-          selected ? (
-            <p>
-              Pay {formatMoney(payAmount)} to <strong>{selected.displayName ?? 'driver'}</strong> and clear their held
-              deposit balance. This posts to finance ledger as driver security deposit refund.
-            </p>
-          ) : null
+        description={
+          selected
+            ? `Pay ${formatMoney(payAmount)} to ${selected.displayName ?? 'driver'} and clear their held deposit balance. This posts to finance ledger as driver security deposit refund.`
+            : ''
         }
         confirmLabel="Mark paid"
+        cancelLabel="Cancel"
+        danger={false}
         busy={saving}
-        onCancel={() => setConfirmPay(false)}
+        onClose={() => setConfirmPay(false)}
         onConfirm={() => void submitPay()}
       />
     </>
