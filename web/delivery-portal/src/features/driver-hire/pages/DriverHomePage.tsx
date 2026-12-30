@@ -35,7 +35,10 @@ import { emptyDriverHireActivityStats } from '../lib/driverHireActivityStats';
 import { DriverPerRideFeeAlert } from '../components/DriverPerRideFeeAlert';
 import { DriverNoShowAcceptAlert } from '../components/DriverNoShowAcceptAlert';
 import { DriverScheduleRiskAlert } from '../components/DriverScheduleRiskAlert';
-import { DriverSecurityDepositPanel } from '../components/DriverSecurityDepositPanel';
+import {
+  DriverNoShowPenaltyNotice,
+  DriverSecurityDepositPanel,
+} from '../components/DriverSecurityDepositPanel';
 import { DriverAcceptTopUpCheckoutDialog } from '../components/DriverAcceptTopUpCheckoutDialog';
 import { formatSubscriptionEnd, resolveDriverSubscription } from '../lib/driverSubscriptionState';
 import { CheckoutDismissedError } from '@/shared/lib/razorpayCheckout';
@@ -163,6 +166,9 @@ export function DriverHomePage() {
   const subscriptionActive = subscriptionModeOn ? sub.inEffect : packBillingReady;
   const canPay = kycComplete && approved;
   const canGoOnline = kycComplete && approved && (packMode ? true : subscriptionActive);
+  /** Hide onboarding rail once ID, approval, and first billing step are done. */
+  const driverSetupComplete =
+    kycComplete && approved && (packMode ? packBillingReady : subscriptionActive);
   const showSubscriptionPlanPicker = subscriptionModeOn && canPay && (sub.needsPayment || sub.renewalDue);
   const showAcceptPlanPicker =
     packMode && canPay && (!packBillingReady || (me?.acceptCreditsBalance ?? 0) <= 1);
@@ -171,6 +177,19 @@ export function DriverHomePage() {
   const selectedAcceptPlan = acceptPlans.find((p) => p.id === selectedAcceptPlanId) ?? null;
   /** Per-ride platform fee applies only when monthly/yearly subscription billing is on. */
   const effectivePerTripFee = subscriptionModeOn ? perTripFee : 0;
+  const penaltyAmount = me?.noShowPenaltyAmount ?? noShowPenalty;
+  const driverDutyAttentionNeeded =
+    !driverSetupComplete ||
+    showSubscriptionPlanPicker ||
+    showAcceptTopUpUi ||
+    depositTopUpDue > 0 ||
+    (subscriptionModeOn && (sub.renewalDue || (sub.expired && canPay)));
+  const compactDutyCard = driverSetupComplete && !driverDutyAttentionNeeded;
+  const showSecurityDepositDetails =
+    (!driverSetupComplete || depositTopUpDue > 0) &&
+    ((subscriptionModeOn && subscriptionActive) ||
+      packMode ||
+      (me?.securityDepositBalance ?? 0) > 0);
 
   async function toggleOnline() {
     if (!token || !me || !canGoOnline) return;
@@ -416,16 +435,23 @@ export function DriverHomePage() {
       ) : null}
 
       {me ? (
-        <section style={styles.card} aria-label="Getting ready">
-          <h2 style={styles.cardTitle}>Before you go online</h2>
-          <OnboardingRail
-            kycComplete={kycComplete}
-            approved={approved}
-            subscriptionActive={subscriptionModeOn ? subscriptionActive : packBillingReady}
-            packMode={packMode}
-            onlineStatus={me.onlineStatus}
-            approvalStatus={me.approvalStatus}
-          />
+        <section
+          style={{ ...styles.card, ...(compactDutyCard ? styles.compactDutyCard : null) }}
+          aria-label={driverSetupComplete ? 'Availability' : 'Getting ready'}
+        >
+          {!driverSetupComplete ? (
+            <>
+              <h2 style={styles.cardTitle}>Before you go online</h2>
+              <OnboardingRail
+                kycComplete={kycComplete}
+                approved={approved}
+                subscriptionActive={subscriptionModeOn ? subscriptionActive : packBillingReady}
+                packMode={packMode}
+                onlineStatus={me.onlineStatus}
+                approvalStatus={me.approvalStatus}
+              />
+            </>
+          ) : null}
 
           {!kycComplete ? (
             <div style={styles.kycBlock}>
@@ -456,7 +482,7 @@ export function DriverHomePage() {
             <Banner tone="info">KYC submitted — waiting for admin approval. You will be notified when approved.</Banner>
           ) : null}
 
-          {subscriptionModeOn && subscriptionActive && sub.validUntil && !sub.renewalDue ? (
+          {!driverSetupComplete && subscriptionModeOn && subscriptionActive && sub.validUntil && !sub.renewalDue ? (
             <Banner tone="success">
               <strong>{sub.daysRemaining != null && sub.daysRemaining <= 1 ? 'Subscription ends tomorrow' : 'Subscription active'}</strong>
               {' — valid until '}
@@ -464,7 +490,7 @@ export function DriverHomePage() {
             </Banner>
           ) : null}
 
-          {packMode && packBillingReady ? (
+          {!driverSetupComplete && packMode && packBillingReady ? (
             <Banner tone="success">
               <strong>Wallet ready</strong>
               {' — '}
@@ -528,7 +554,7 @@ export function DriverHomePage() {
             </div>
           ) : null}
 
-          {packMode && canPay && packBillingReady && !showAcceptPlanPicker ? (
+          {!compactDutyCard && packMode && canPay && packBillingReady && !showAcceptPlanPicker ? (
             <section style={styles.topUpAgainCard} aria-label="Top up again">
               <div style={styles.topUpAgainHead}>
                 <div>
@@ -645,16 +671,18 @@ export function DriverHomePage() {
             onAccept={confirmAccept}
           />
 
-          {(subscriptionModeOn && subscriptionActive) || packMode || (me?.securityDepositBalance ?? 0) > 0 ? (
+          {showSecurityDepositDetails ? (
             <DriverSecurityDepositPanel
               packMode={packMode}
               balance={me?.securityDepositBalance ?? 0}
               required={me?.securityDepositRequired ?? securityDepositRequired}
-              penalty={me?.noShowPenaltyAmount ?? noShowPenalty}
+              penalty={penaltyAmount}
               rows={depositLedger}
               loading={depositLedgerLoading}
             />
-          ) : null}
+          ) : (
+            <DriverNoShowPenaltyNotice penalty={penaltyAmount} />
+          )}
 
           <DriverAcceptTopUpCheckoutDialog
             open={showAcceptCheckout && readyToPayAcceptTopUp}
@@ -1098,6 +1126,11 @@ const styles: Record<string, CSSProperties> = {
     display: 'grid',
     gap: '0.55rem',
     boxShadow: 'var(--shadow-soft)',
+  },
+  compactDutyCard: {
+    padding: '0.65rem',
+    gap: '0.4rem',
+    boxShadow: 'none',
   },
   cardTitle: { margin: 0, fontSize: '0.95rem', fontWeight: 800 },
   rail: {

@@ -22,6 +22,15 @@ function labelForEntryType(entryType: string): string {
   }
 }
 
+export function DriverNoShowPenaltyNotice({ penalty }: { penalty: number }) {
+  if (penalty <= 0) return null;
+  return (
+    <p style={penaltyNoticeStyles.meta} role="note">
+      Accepted but not attended — penalty per trip: ₹{penalty.toLocaleString('en-IN')}
+    </p>
+  );
+}
+
 export function DriverSecurityDepositPanel({ balance, required, penalty, rows, loading, packMode }: Props) {
   const topUpDue = Math.max(0, required - balance);
   return (
@@ -50,11 +59,7 @@ export function DriverSecurityDepositPanel({ balance, required, penalty, rows, l
           {packMode ? 'accept top-up payment' : 'subscription payment'} before accepting trips.
         </p>
       ) : null}
-      {penalty > 0 ? (
-        <p style={styles.meta}>
-          Accepted but not attended — penalty per trip: ₹{penalty.toLocaleString('en-IN')}
-        </p>
-      ) : null}
+      <DriverNoShowPenaltyNotice penalty={penalty} />
       {loading ? <p style={styles.meta}>Loading ledger…</p> : null}
       {!loading && rows && rows.length > 0 ? (
         <ul style={styles.list}>
@@ -88,6 +93,10 @@ export function DriverSecurityDepositPanel({ balance, required, penalty, rows, l
     </section>
   );
 }
+
+const penaltyNoticeStyles: Record<string, CSSProperties> = {
+  meta: { margin: 0, fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 650 },
+};
 
 const styles: Record<string, CSSProperties> = {
   card: {
