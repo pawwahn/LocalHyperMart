@@ -370,24 +370,6 @@ export function HomeServiceOrderPage() {
                 }
               />
             ) : null}
-            {(order.status === 'AWAITING_PAYMENT' || order.status === 'BALANCE_DUE') && order.visitCashAtDoor ? (
-              <HomeServicePriceBreakup
-                visit={Number(order.visitOrFixedAmount || 0)}
-                platformFee={Number(order.platformFeeAmount || 0)}
-                commission={Number(order.buyerCommissionAmount || 0)}
-                commissionPercent={Number(order.buyerCommissionPercent || 0)}
-                codFee={0}
-                total={Number(order.buyerPayable ?? 0)}
-                helperLabourCommission={Number(order.labourCommissionAmount || 0)}
-                helperLabourCommissionPercent={Number(order.labourCommissionPercent || 0)}
-                cashAtVisit={Number(order.cashDueAtVisit || 0)}
-                payOnlineNow={
-                  Number(order.platformFeeAmount || 0) +
-                  Number(order.buyerCommissionAmount || 0) +
-                  Number(order.labourCommissionAmount || 0)
-                }
-              />
-            ) : null}
             {(order.status === 'AWAITING_PAYMENT' || order.status === 'BALANCE_DUE') && (
               <button type="button" className="hlm-hs-rate" disabled={busy} onClick={() => void syncPay()}>
                 {busy ? 'Checking…' : 'I paid — sync'}
