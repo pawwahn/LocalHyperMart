@@ -1,5 +1,4 @@
 import { apiRequest } from '@/shared/api/http';
-import { parseHomeServiceTechnicianStats } from '../lib/homeServiceTechnicianStats';
 
 export const HOME_SERVICE_SKILLS = [
   { code: 'INSTA_ASSIST', label: 'InstaAssist' },
@@ -132,11 +131,6 @@ export async function fetchTechInvites(token: string) {
 export async function fetchTechJobs(token: string) {
   const data = await apiRequest<HomeServiceJob[]>('/api/v1/orders/home-services/tech/jobs', { token });
   return Array.isArray(data) ? data : [];
-}
-
-export async function fetchHomeServiceTechnicianStats(token: string) {
-  const data = await apiRequest<Record<string, unknown>>('/api/v1/orders/home-services/tech/stats', { token });
-  return parseHomeServiceTechnicianStats(data);
 }
 
 export async function acceptTechInvite(token: string, orderId: string) {
