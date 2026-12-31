@@ -511,15 +511,70 @@ public class DriverHireOrderService {
     }
 
     @Transactional(readOnly = true)
-    public List<DriverHireOrderResponse> driverTripHistory(UUID driverUserId, int limit) {
-        int cap = Math.min(Math.max(limit, 1), 50);
-        return orderRepository
-                .findByAssignedDriverUserIdAndStatusOrderByCompletedAtDesc(
-                        driverUserId, DriverHireOrderStatus.COMPLETED)
-                .stream()
+    public List<DriverHireOrderResponse> driverTripHistory(
+            UUID driverUserId, int limit, LocalDate from, LocalDate to) {
+        int cap = Math.min(Math.max(limit, 1), 200);
+        List<DriverHireOrder> orders = completedTripsForDriver(driverUserId, from, to);
+        return orders.stream()
                 .limit(cap)
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public DriverHireDriverEarningsSummaryResponse driverEarningsSummary(
+            UUID driverUserId, LocalDate from, LocalDate to) {
+        LocalDate rangeFrom = requireDate(from, "from");
+        LocalDate rangeTo = requireDate(to, "to");
+        if (rangeTo.isBefore(rangeFrom)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "to must be on or after from");
+        }
+        List<DriverHireOrder> orders = completedTripsForDriver(driverUserId, rangeFrom, rangeTo);
+        BigDecimal totalFare = BigDecimal.ZERO;
+        BigDecimal totalFees = BigDecimal.ZERO;
+        for (DriverHireOrder order : orders) {
+            DriverHireOrderResponse row = toResponse(order);
+            if (row.getEstimatedFareAmount() != null) {
+                totalFare = totalFare.add(row.getEstimatedFareAmount());
+            }
+            if (row.getDriverPerRidePlatformFee() != null) {
+                totalFees = totalFees.add(row.getDriverPerRidePlatformFee());
+            }
+        }
+        BigDecimal net = totalFare.subtract(totalFees).max(BigDecimal.ZERO);
+        return DriverHireDriverEarningsSummaryResponse.builder()
+                .tripCount(orders.size())
+                .totalEstimatedFare(totalFare.setScale(2, RoundingMode.HALF_UP))
+                .totalKoyakartTripFees(totalFees.setScale(2, RoundingMode.HALF_UP))
+                .netEstimatedEarnings(net.setScale(2, RoundingMode.HALF_UP))
+                .fromDate(rangeFrom.toString())
+                .toDate(rangeTo.toString())
+                .truncated(false)
+                .build();
+    }
+
+    private static LocalDate requireDate(LocalDate value, String field) {
+        if (value == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, field + " is required (YYYY-MM-DD)");
+        }
+        return value;
+    }
+
+    private List<DriverHireOrder> completedTripsForDriver(
+            UUID driverUserId, LocalDate from, LocalDate to) {
+        if (from != null && to != null) {
+            LocalDate rangeFrom = requireDate(from, "from");
+            LocalDate rangeTo = requireDate(to, "to");
+            if (rangeTo.isBefore(rangeFrom)) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "to must be on or after from");
+            }
+            Instant fromInclusive = rangeFrom.atStartOfDay(IST).toInstant();
+            Instant toExclusive = rangeTo.plusDays(1).atStartOfDay(IST).toInstant();
+            return orderRepository.findCompletedForDriverInInstantRange(
+                    driverUserId, fromInclusive, toExclusive);
+        }
+        return orderRepository.findByAssignedDriverUserIdAndStatusOrderByCompletedAtDesc(
+                driverUserId, DriverHireOrderStatus.COMPLETED);
     }
 
     @Transactional(readOnly = true)

@@ -9,6 +9,7 @@ import com.hyperlocalmart.order.service.DriverHireOrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -158,11 +159,24 @@ public class DriverHireOrderController {
     @GetMapping("/driver/trips/history")
     public ResponseEntity<ApiResponse<List<DriverHireOrderResponse>>> driverTripHistory(
             @AuthenticationPrincipal AuthUserPrincipal principal,
-            @RequestParam(defaultValue = "30") int limit,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to,
             HttpServletRequest httpRequest) {
         DriverHireAccess.requireHireDriver(principal);
         return ResponseEntity.ok(ApiResponses.ok(
-                httpRequest, driverHireOrderService.driverTripHistory(principal.getUserId(), limit)));
+                httpRequest, driverHireOrderService.driverTripHistory(principal.getUserId(), limit, from, to)));
+    }
+
+    @GetMapping("/driver/trips/earnings-summary")
+    public ResponseEntity<ApiResponse<DriverHireDriverEarningsSummaryResponse>> driverEarningsSummary(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            HttpServletRequest httpRequest) {
+        DriverHireAccess.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, driverHireOrderService.driverEarningsSummary(principal.getUserId(), from, to)));
     }
 
     @GetMapping("/driver/trips/{orderId}")
