@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/shared/ui';
 import { fetchTechStats, type TechPerformanceStats } from '../api/technicianApi';
 import {
-  activityLabel,
   addDaysIso,
   formatInr,
-  formatIstDateTime,
+  groupActivityByOrder,
   monthStartIstIso,
   todayIstIso,
-  type TechActivityKind,
 } from '../lib/technicianPerformance';
 import '../technicianPerformance.css';
 
@@ -25,12 +24,6 @@ function presetRange(preset: Preset, today: string): { from: string; to: string 
     default:
       return { from: monthStartIstIso(today), to: today };
   }
-}
-
-function kindClass(kind: TechActivityKind): string {
-  if (kind === 'EARNED') return 'tech-perf__kind--earn';
-  if (kind === 'MISSED' || kind === 'IGNORED') return 'tech-perf__kind--miss';
-  return '';
 }
 
 export function TechnicianPerformancePanel({
@@ -66,6 +59,11 @@ export function TechnicianPerformancePanel({
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  const orderCount = useMemo(
+    () => (stats?.activity?.length ? groupActivityByOrder(stats.activity).length : 0),
+    [stats?.activity],
+  );
 
   function applyPreset(next: Preset) {
     setPreset(next);
@@ -160,36 +158,22 @@ export function TechnicianPerformancePanel({
             <StatCell label="Active now" value={stats.jobsActive} />
           </div>
 
-          <div className="tech-perf__detail-title">Details in this period</div>
-          {!stats.activity?.length ? (
-            <p className="tech-perf__empty">No invites or completed jobs in these dates.</p>
-          ) : (
-            <div className="tech-perf__table-wrap">
-              <table className="tech-perf__table">
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>What</th>
-                    <th>Order</th>
-                    <th>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.activity.map((row, i) => (
-                    <tr key={`${row.at}-${row.kind}-${i}`}>
-                      <td>{formatIstDateTime(row.at)}</td>
-                      <td className={kindClass(row.kind as TechActivityKind)}>
-                        {activityLabel(row.kind as TechActivityKind)}
-                        {row.detail ? ` · ${row.detail}` : ''}
-                      </td>
-                      <td>{row.orderNumber}</td>
-                      <td>{row.kind === 'EARNED' ? formatInr(row.amount) : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="tech-perf__activity-row">
+            <div>
+              <div className="tech-perf__detail-title">Orders in this period</div>
+              <p className="tech-perf__activity-hint">
+                {orderCount > 0
+                  ? `${orderCount} order${orderCount === 1 ? '' : 's'} · tap for timeline`
+                  : 'No invites or completed jobs in these dates.'}
+              </p>
             </div>
-          )}
+            <Link
+              className="tech-perf__activity-link"
+              to={`/tech/activity?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`}
+            >
+              View activity
+            </Link>
+          </div>
         </>
       ) : null}
     </section>
