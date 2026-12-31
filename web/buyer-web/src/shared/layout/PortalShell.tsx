@@ -25,6 +25,11 @@ import { buildShopServiceBanners } from '@/features/shop/config/shopServiceBanne
 import { ServicesPickerSheet } from '@/features/shop/components/ServicesPickerSheet';
 import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
 import { AccountRoleSwitch } from '@/features/auth/components/AccountRoleSwitch';
+import {
+  resolveBuyerActiveTabId,
+  useBuyerTabGlide,
+  type BuyerTabId,
+} from '@/shared/layout/useBuyerTabGlide';
 
 type Props = {
   title?: string;
@@ -181,6 +186,29 @@ export function PortalShell({
     };
   }, [shopChrome, townLabel, session, buyerName, deliveryWindowLabel]);
 
+  const activeTabId = resolveBuyerActiveTabId({
+    pathname: location.pathname,
+    homeTabTo,
+    categoriesTabTo,
+    servicesSheetOpen,
+    onServiceRoute,
+    showServicesTab,
+  });
+  const tabNavRef = useRef<HTMLElement>(null);
+  const tabGlide = useBuyerTabGlide(tabNavRef, activeTabId);
+
+  useEffect(() => {
+    if (!shopChrome) return;
+    const shell = shellRef.current;
+    if (!shell) return;
+    const onScroll = () => {
+      shell.classList.toggle('hlm-shop-header-compact', window.scrollY > 28);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [shopChrome, location.pathname]);
+
   return (
     <div
       ref={shellRef}
@@ -272,7 +300,7 @@ export function PortalShell({
                         <span style={styles.shopHiName}>Your home town</span>
                       )}
                     </span>
-                    <span style={styles.shopLocTitle}>
+                    <span className="hlm-shop-loc-title" style={styles.shopLocTitle}>
                       {townLabel}
                       <IconChevronDown style={{ color: 'var(--text-muted)' }} />
                     </span>
@@ -343,7 +371,9 @@ export function PortalShell({
         </div>
       ) : null}
 
-      <main style={styles.main}>{children}</main>
+      <main key={location.pathname} className="hlm-buyer-main" style={styles.main}>
+        {children}
+      </main>
 
       {footerSlot ? createPortal(footerSlot, document.body) : null}
 
@@ -352,6 +382,7 @@ export function PortalShell({
       ) : null}
 
       <nav
+        ref={tabNavRef}
         className="hlm-buyer-tabbar"
         style={{
           ...styles.tabbar,
@@ -359,7 +390,17 @@ export function PortalShell({
         }}
         aria-label="Primary"
       >
+        <span
+          className="hlm-buyer-tabbar-glide"
+          aria-hidden
+          style={{
+            transform: `translateX(${tabGlide.left}px)`,
+            width: tabGlide.width,
+            opacity: tabGlide.ready ? 1 : 0,
+          }}
+        />
         <Tab
+          tabId="home"
           to={homeTabTo}
           current={location.pathname}
           label="Home"
@@ -367,12 +408,14 @@ export function PortalShell({
           onSameRouteClick={() => navigate(homeTabTo, { replace: true, state: { shopHomeReset: true } })}
         />
         <Tab
+          tabId="categories"
           to={categoriesTabTo}
           current={location.pathname}
           label="Categories"
           icon={(active) => <IconGrid active={active} />}
         />
         <Tab
+          tabId="cart"
           to="/cart"
           current={location.pathname}
           label="Basket"
@@ -381,6 +424,7 @@ export function PortalShell({
         />
         {showServicesTab ? (
           <TabAction
+            tabId="services"
             label="Services"
             active={servicesSheetOpen || onServiceRoute}
             icon={(active) => <IconServices active={active} />}
@@ -394,12 +438,19 @@ export function PortalShell({
           />
         ) : null}
         <Tab
+          tabId="wallet"
           to="/wallet"
           current={location.pathname}
           label="Wallet"
           icon={(active) => <IconWallet active={active} />}
         />
-        <Tab to="/more" current={location.pathname} label="More" icon={(active) => <IconMore active={active} />} />
+        <Tab
+          tabId="more"
+          to="/more"
+          current={location.pathname}
+          label="More"
+          icon={(active) => <IconMore active={active} />}
+        />
       </nav>
     </div>
   );
@@ -419,6 +470,7 @@ function AlertBell({ unreadCount }: { unreadCount: number }) {
 }
 
 function Tab({
+  tabId,
   to,
   current,
   icon,
@@ -426,6 +478,7 @@ function Tab({
   badge = 0,
   onSameRouteClick,
 }: {
+  tabId: BuyerTabId;
   to: string;
   current: string;
   icon: (active: boolean) => ReactNode;
@@ -440,6 +493,7 @@ function Tab({
   return (
     <Link
       to={to}
+      data-hlm-tab-id={tabId}
       className={active ? 'hlm-buyer-tab hlm-buyer-tab--active' : 'hlm-buyer-tab'}
       style={active ? styles.tabActive : styles.tab}
       onClick={(e) => {
@@ -459,11 +513,13 @@ function Tab({
 }
 
 function TabAction({
+  tabId,
   icon,
   label,
   active,
   onClick,
 }: {
+  tabId: BuyerTabId;
   icon: (active: boolean) => ReactNode;
   label: string;
   active: boolean;
@@ -472,6 +528,7 @@ function TabAction({
   return (
     <button
       type="button"
+      data-hlm-tab-id={tabId}
       className={active ? 'hlm-buyer-tab hlm-buyer-tab--active' : 'hlm-buyer-tab'}
       style={{ ...(active ? styles.tabActive : styles.tab), ...styles.tabButton }}
       onClick={onClick}

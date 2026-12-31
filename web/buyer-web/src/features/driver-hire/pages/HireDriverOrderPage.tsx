@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
@@ -207,6 +207,36 @@ export function HireDriverOrderPage() {
     }
   };
 
+  const showRateCard =
+    order?.status === 'COMPLETED' &&
+    !!order.assignedDriverUserId &&
+    (order.canRateDriver || order.myRatingStars);
+
+  const submitDriverRating = () => {
+    if (!session?.accessToken || !order || ratingStars < 1) return;
+    setBusy(true);
+    void rateDriverHireBooking(session.accessToken, order.id, {
+      stars: ratingStars,
+      comment: ratingComment.trim() || undefined,
+    })
+      .then(setOrder)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not save rating'))
+      .finally(() => setBusy(false));
+  };
+
+  const ratingSection =
+    showRateCard && order ? (
+      <DriverHireRatingSection
+        order={order}
+        busy={busy}
+        ratingStars={ratingStars}
+        ratingComment={ratingComment}
+        onStarsChange={setRatingStars}
+        onCommentChange={setRatingComment}
+        onSubmit={submitDriverRating}
+      />
+    ) : null;
+
   return (
     <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
       <div style={customerRoleStrip} role="status">
@@ -222,56 +252,12 @@ export function HireDriverOrderPage() {
           tripOtp={tripOtp}
           tripEndOtp={tripEndOtp}
           busy={busy}
+          ratingSection={ratingSection}
           onRefund={() => void refund()}
           onCompletePayment={() => void completePayment()}
           onSyncPayment={() => void syncPayment()}
         />
       )}
-
-      {order?.status === 'COMPLETED' && order.assignedDriver && (order.canRateDriver || order.myRatingStars) ? (
-        <article style={{ padding: '0.55rem', borderRadius: 14, border: '1px solid var(--border)', display: 'grid', gap: '0.4rem' }}>
-          <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800 }}>
-            {order.myRatingStars ? 'Your driver rating' : 'Rate your driver'}
-          </p>
-          {order.myRatingStars ? (
-            <>
-              <StarRating value={order.myRatingStars} readOnly size="md" label={`You gave ${order.myRatingStars} hearts`} />
-              {order.myRatingComment ? (
-                <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)' }}>&ldquo;{order.myRatingComment}&rdquo;</p>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <StarRating value={ratingStars} onChange={setRatingStars} size="md" label="Tap hearts" />
-              <textarea
-                value={ratingComment}
-                onChange={(e) => setRatingComment(e.target.value)}
-                placeholder="Optional comment"
-                rows={2}
-                style={{ width: '100%', fontSize: '0.78rem', borderRadius: 10, border: '1px solid var(--border)', padding: '0.4rem' }}
-              />
-              <button
-                type="button"
-                disabled={busy || ratingStars < 1}
-                onClick={() => {
-                  if (!session?.accessToken) return;
-                  setBusy(true);
-                  void rateDriverHireBooking(session.accessToken, order.id, {
-                    stars: ratingStars,
-                    comment: ratingComment.trim() || undefined,
-                  })
-                    .then(setOrder)
-                    .catch((e) => setError(e instanceof Error ? e.message : 'Could not save rating'))
-                    .finally(() => setBusy(false));
-                }}
-                style={{ padding: '0.5rem', borderRadius: 12, border: 'none', fontWeight: 800, background: '#FFD100', cursor: 'pointer' }}
-              >
-                Submit rating
-              </button>
-            </>
-          )}
-        </article>
-      ) : null}
 
       {inviteOpen && order ? (
         <InviteMoreSheet
@@ -338,10 +324,81 @@ function formatRupee(amount?: number | null): string {
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: n % 1 === 0 ? 0 : 2 })}`;
 }
 
+const driverRatingCard: CSSProperties = {
+  marginTop: '0.15rem',
+  padding: '0.55rem 0.6rem',
+  borderRadius: 14,
+  border: '1px solid color-mix(in srgb, #e11d48 22%, var(--border))',
+  background: 'color-mix(in srgb, #fff1f2 45%, var(--bg-elevated))',
+  display: 'grid',
+  gap: '0.4rem',
+};
+
+function DriverHireRatingSection({
+  order,
+  busy,
+  ratingStars,
+  ratingComment,
+  onStarsChange,
+  onCommentChange,
+  onSubmit,
+}: {
+  order: DriverHireOrder;
+  busy: boolean;
+  ratingStars: number;
+  ratingComment: string;
+  onStarsChange: (n: number) => void;
+  onCommentChange: (v: string) => void;
+  onSubmit: () => void;
+}) {
+  const driverName = order.assignedDriver?.displayName;
+  return (
+    <article style={driverRatingCard}>
+      <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800 }}>
+        {order.myRatingStars ? 'Your driver rating' : `Rate your driver${driverName ? ` · ${maskBuyerDriverName(driverName)}` : ''}`}
+      </p>
+      {!order.myRatingStars ? (
+        <p style={{ margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' }}>
+          Trip is done. Tap liquid hearts — 1 is low, 5 is excellent.
+        </p>
+      ) : null}
+      {order.myRatingStars ? (
+        <>
+          <StarRating value={order.myRatingStars} readOnly size="md" label={`You gave ${order.myRatingStars} hearts`} />
+          {order.myRatingComment ? (
+            <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)' }}>&ldquo;{order.myRatingComment}&rdquo;</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <StarRating value={ratingStars} onChange={onStarsChange} size="md" label="Tap hearts" />
+          <textarea
+            value={ratingComment}
+            onChange={(e) => onCommentChange(e.target.value)}
+            placeholder="Optional comment for the driver"
+            maxLength={400}
+            rows={2}
+            style={{ width: '100%', fontSize: '0.78rem', borderRadius: 10, border: '1px solid var(--border)', padding: '0.4rem' }}
+          />
+          <button
+            type="button"
+            disabled={busy || ratingStars < 1}
+            onClick={onSubmit}
+            style={{ padding: '0.5rem', borderRadius: 12, border: 'none', fontWeight: 800, background: '#FFD100', cursor: 'pointer' }}
+          >
+            {busy ? 'Saving…' : 'Submit rating'}
+          </button>
+        </>
+      )}
+    </article>
+  );
+}
+
 function OrderStatusCard({
   order,
   tripOtp,
   tripEndOtp,
+  ratingSection,
   onRefund,
   onCompletePayment,
   onSyncPayment,
@@ -350,6 +407,7 @@ function OrderStatusCard({
   order: DriverHireOrder;
   tripOtp: string | null;
   tripEndOtp: string | null;
+  ratingSection?: ReactNode;
   onRefund: () => void;
   onCompletePayment: () => void;
   onSyncPayment: () => void;
@@ -516,6 +574,8 @@ function OrderStatusCard({
           Trip status: Completed — thank you for riding with Koyakart
         </p>
       ) : null}
+
+      {ratingSection}
 
       {order.status === 'DRIVER_NO_SHOW' ? (
         <article

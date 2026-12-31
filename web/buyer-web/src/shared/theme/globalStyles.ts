@@ -192,7 +192,10 @@ export function injectGlobalStyles(): void {
     button, input, select, textarea { font: inherit; color: inherit; }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     button, a, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-    a { color: var(--accent); }
+    a, a:hover, a:focus-visible {
+      color: var(--accent);
+      text-decoration: none;
+    }
     ::selection { background: var(--highlight); color: #0a1a08; }
     @keyframes hlm-fade-up {
       from { opacity: 0; transform: translateY(8px); }

@@ -443,6 +443,14 @@ public class DriverHireOrderService {
         order.setCompletedAt(Instant.now());
         order.setUpdatedBy(driverUserId);
         orderRepository.save(order);
+        notificationClient.notifyOrderStatusUpdated(
+                order.getTownId(),
+                order.getId(),
+                order.getBuyerId(),
+                order.getBuyerPhone(),
+                order.getOrderNumber(),
+                "Trip done — open the app to rate your driver",
+                "Driver hire");
         return toResponse(order);
     }
 

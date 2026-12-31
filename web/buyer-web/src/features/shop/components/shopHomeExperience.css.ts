@@ -217,11 +217,11 @@ export const SHOP_HOME_EXPERIENCE_CSS = `
   .hlm-product-rail-title {
     margin: 0;
     padding-left: 0.55rem;
-    font-family: var(--font-display);
-    font-size: 1rem;
-    font-weight: 800;
-    letter-spacing: -0.035em;
-    color: #14121a;
+    font-family: var(--font-editorial, var(--font-display));
+    font-size: 1.05rem;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    color: var(--text);
     min-width: 0;
     position: relative;
     text-wrap: balance;

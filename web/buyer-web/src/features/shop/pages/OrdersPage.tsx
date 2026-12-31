@@ -782,6 +782,6 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 700,
     cursor: 'pointer',
     padding: 0,
-    textDecoration: 'underline',
+    textDecoration: 'none',
   },
 };

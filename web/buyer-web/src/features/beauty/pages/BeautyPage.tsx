@@ -732,8 +732,7 @@ const SKIN = `
   font-size: 0.58rem;
   font-weight: 800;
   color: #db2777;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   cursor: pointer;
   justify-self: start;
   -webkit-tap-highlight-color: transparent;
