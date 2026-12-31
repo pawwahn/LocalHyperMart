@@ -14,4 +14,6 @@ public class VendorShopContextResponse {
     UUID shopId;
     String shopName;
     String serviceFor;
+    /** Vendor portal login mobile. */
+    String loginPhone;
 }

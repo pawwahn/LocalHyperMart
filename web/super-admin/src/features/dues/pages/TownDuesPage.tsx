@@ -1199,6 +1199,7 @@ export function TownDuesPage() {
                             >
                               {partyName(line)}
                             </div>
+                            {phone ? <div className="dues-who-phone">{phone}</div> : null}
                           </div>
                         );
                       })()}

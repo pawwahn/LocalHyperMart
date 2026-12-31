@@ -80,6 +80,7 @@ public class OpenAccountsService {
             });
 
     private final Map<UUID, String> vendorNameCache = new HashMap<>();
+    private final Map<UUID, String> vendorPhoneCache = new HashMap<>();
     private final Map<UUID, String> helperNameCache = new HashMap<>();
     private final Map<UUID, String> helperPhoneCache = new HashMap<>();
     private final Map<UUID, String> hubNameCache = new HashMap<>();
@@ -117,6 +118,7 @@ public class OpenAccountsService {
             end = swap;
         }
         vendorNameCache.clear();
+        vendorPhoneCache.clear();
         helperNameCache.clear();
         helperPhoneCache.clear();
         hubNameCache.clear();
@@ -397,7 +399,7 @@ public class OpenAccountsService {
                         periodStart(collect, start), periodEnd(collect, end),
                         fee, collect.size(), firstOrder(collect), commissionOnly,
                         feePart(platform), feePart(cod), feePart(membership), null,
-                        null, null, feePart(shopCodGoodsHeld(collect))));
+                        null, null, feePart(shopCodGoodsHeld(collect)), shopPhone(vendorId)));
             }
         }
         if (workScope != OpenWorkScope.RECEIVE_ONLY && !pay.isEmpty()) {
@@ -476,7 +478,8 @@ public class OpenAccountsService {
                         bagsDetail(pay, extra),
                         periodStart(pay, start), periodEnd(pay, end),
                         net, pay.size(), firstOrder(pay), commission,
-                        platformRetained, null, null, null, upiAppReceived, upiOrderCount, null));
+                        platformRetained, null, null, null, upiAppReceived, upiOrderCount, null,
+                        shopPhone(vendorId)));
             }
         }
         if (workScope != OpenWorkScope.RECEIVE_ONLY && !riderPassOpen.isEmpty()) {
@@ -1120,7 +1123,8 @@ public class OpenAccountsService {
                         bagsDetail(pay, extra),
                         periodStart(pay, start), periodEnd(pay, end),
                         net, pay.size(), firstOrder(pay), null,
-                        feePart(retained), null, null, null, upiAppReceived, upiOrderCount, null));
+                        feePart(retained), null, null, null, upiAppReceived, upiOrderCount, null,
+                        helperPhone(technicianUserId)));
             }
         }
     }
@@ -1168,21 +1172,52 @@ public class OpenAccountsService {
     }
 
     private String shopName(UUID vendorId) {
+        ensureShopCaches(vendorId);
+        return vendorNameCache.getOrDefault(vendorId, "Vendor");
+    }
+
+    private String shopPhone(UUID vendorId) {
+        ensureShopCaches(vendorId);
+        String phone = vendorPhoneCache.get(vendorId);
+        return phone == null || phone.isBlank() ? null : phone.trim();
+    }
+
+    private void ensureShopCaches(UUID vendorId) {
         if (vendorId == null) {
-            return "Vendor";
+            return;
         }
-        String cached = vendorNameCache.get(vendorId);
-        if (cached != null) {
-            return cached;
+        if (vendorNameCache.containsKey(vendorId)) {
+            return;
         }
+        String name = "Vendor";
+        String phone = null;
         try {
-            String name = vendorClient.getVendorShopDisplayName(vendorId);
-            cached = name == null || name.isBlank() ? "Vendor" : name;
+            VendorClient.VendorShopContext context = vendorClient.getVendorShopContext(vendorId);
+            if (context != null) {
+                if (context.shopName() != null && !context.shopName().isBlank()) {
+                    name = context.shopName().trim();
+                }
+                if (context.loginPhone() != null && !context.loginPhone().isBlank()) {
+                    phone = context.loginPhone().trim();
+                }
+            }
         } catch (RuntimeException ex) {
-            cached = "Vendor";
+            // fall through to display name
         }
-        vendorNameCache.put(vendorId, cached);
-        return cached;
+        if ("Vendor".equals(name)) {
+            try {
+                String display = vendorClient.getVendorShopDisplayName(vendorId);
+                if (display != null && !display.isBlank()) {
+                    name = display.trim();
+                }
+            } catch (RuntimeException ignored) {
+                // keep Vendor
+            }
+        }
+        vendorNameCache.put(vendorId, name);
+        if (phone != null) {
+            vendorPhoneCache.put(vendorId, phone);
+        }
     }
 
     private String hubName(UUID hubId) {

@@ -648,6 +648,7 @@ class OpenAccountsServiceTest {
         assertThat(pay.what()).contains("InstaAssist");
         assertThat(pay.amount()).isEqualByComparingTo("532.53");
         assertThat(pay.upiAppReceived()).isEqualByComparingTo("576.00");
+        assertThat(pay.partyPhone()).isEqualTo("9884445938");
     }
 
     @Test

@@ -79,6 +79,7 @@ public class ShopService {
                 .shopId(shop.getId())
                 .shopName(shop.getShopName())
                 .serviceFor(vendor.getServiceFor() == null ? null : vendor.getServiceFor().name())
+                .loginPhone(vendor.getPhone())
                 .build();
     }
 

@@ -213,7 +213,8 @@ public class VendorClient {
         }
     }
 
-    public record VendorShopContext(UUID vendorId, UUID townId, UUID shopId, String shopName) {
+    public record VendorShopContext(
+            UUID vendorId, UUID townId, UUID shopId, String shopName, String loginPhone) {
     }
 
     public record OrderLine(BigDecimal amount, Instant placedAt, Integer pieceCount) {
