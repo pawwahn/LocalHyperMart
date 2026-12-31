@@ -52,6 +52,13 @@ export function jobPhoto(jobCode: string, categoryCode?: string) {
 export function optionPhoto(option: { code: string; name: string; group: string }, jobCode?: string, categoryCode?: string) {
   const key = `${option.code} ${option.name} ${option.group}`.toUpperCase();
   if (key.includes('SERVING') || key.includes('CATER')) return `${BASE}/art-opt-serving.jpg`;
+  if (
+    key.includes('BE_A_STAFF') ||
+    key.includes('STAFF_AT_SHOP') ||
+    (key.includes('STAFF') && (key.includes('SHOP') || key.includes('OFFICE')))
+  ) {
+    return `${BASE}/art-opt-shop-staff.jpg`;
+  }
   if (key.includes('KITCHEN')) return `${BASE}/art-opt-kitchen.jpg`;
   if (key.includes('PACK') && !key.includes('PARCEL')) return `${BASE}/art-opt-pack.jpg`;
   if (key.includes('TIDY') || (key.includes('CLEAN') && option.group === 'TASK')) return `${BASE}/art-opt-tidy.jpg`;
