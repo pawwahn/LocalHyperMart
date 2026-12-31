@@ -1002,7 +1002,8 @@ export function DriverTripPage() {
                   </div>
                   <p className="hlm-dtrip-focus-title">Thank you — trip closed</p>
                   <p className="hlm-dtrip-focus-hint">
-                    This booking is complete. History &amp; pay → Trips for earnings; Bills if Koyakart sent a fee invoice.
+                    Ask the customer to rate you in the buyer app — liquid hearts after trip close. History &amp; pay →
+                    Trips for earnings; Bills if Koyakart sent a fee invoice.
                   </p>
                 </div>
               ) : null}
