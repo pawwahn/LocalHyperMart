@@ -440,7 +440,7 @@ export function HomeServicesPage() {
       setError('Please confirm the safety note below to continue');
       return;
     }
-    if (!noTechnicianWalletRefundAck) {
+    if (payMethod === 'UPI' && !noTechnicianWalletRefundAck) {
       setError('Please agree to the wallet refund terms below to continue');
       return;
     }
@@ -917,14 +917,16 @@ export function HomeServicesPage() {
           </div>
         </div>
         <div className="hlm-hs-dock-actions">
-          <label className="hlm-hs-dock-safety">
-            <input
-              type="checkbox"
-              checked={noTechnicianWalletRefundAck}
-              onChange={(e) => setNoTechnicianWalletRefundAck(e.target.checked)}
-            />
-            <span>I agree if no technician accepts, the refund goes back to wallet</span>
-          </label>
+          {payMethod === 'UPI' ? (
+            <label className="hlm-hs-dock-safety">
+              <input
+                type="checkbox"
+                checked={noTechnicianWalletRefundAck}
+                onChange={(e) => setNoTechnicianWalletRefundAck(e.target.checked)}
+              />
+              <span>I agree if no technician accepts, the refund goes back to wallet</span>
+            </label>
+          ) : null}
           {instaAssist ? (
             <label className="hlm-hs-dock-safety">
               <input
@@ -944,7 +946,7 @@ export function HomeServicesPage() {
               !addressId ||
               !chosenSlot ||
               Boolean(missingGroup) ||
-              !noTechnicianWalletRefundAck ||
+              (payMethod === 'UPI' && !noTechnicianWalletRefundAck) ||
               (instaAssist && !instaAssistSafeTaskAck)
             }
             onClick={() => void book()}
