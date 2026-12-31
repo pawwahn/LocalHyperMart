@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Navigate } from 'react-router-dom';
@@ -89,7 +90,7 @@ export function AgentVendorPickupsPage() {
       </div>
 
       {loading && groups.length === 0 ? (
-        <p style={styles.muted}>Loading…</p>
+        <LoadingBlock variant="panel" />
       ) : groups.length === 0 ? (
         <p style={styles.empty}>
           {filter === 'at_shop'

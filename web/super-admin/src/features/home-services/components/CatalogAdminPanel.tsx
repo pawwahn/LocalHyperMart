@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Banner, Button, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { getTownConfig, listTowns, listTownsByIds, saveTownInstaAssistCommissions, type TownVm } from '@/features/towns/api/townsApi';
 import {
   addHomeServiceCategory,
@@ -723,7 +723,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
             </div>
           )}
 
-          {loading ? <p className="hs-cat-empty">Loading catalog…</p> : null}
+          {loading ? <LoadingBlock variant="panel" /> : null}
           {!loading && visible.length === 0 ? <p className="hs-cat-empty">No job matches this search.</p> : null}
           {visible.map((category) => (
             <section key={category.code} className="hs-cat-section">

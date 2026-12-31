@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import type { CSSProperties } from 'react';
 import { PaginationBar } from '@/shared/components/PaginationBar';
 import { AgentShell } from '../layout/AgentShell';
@@ -87,7 +88,7 @@ export function AgentHistoryPage() {
       </div>
 
       {loading && assignments.length === 0 ? (
-        <p style={styles.muted}>Loading…</p>
+        <LoadingBlock variant="panel" />
       ) : assignments.length === 0 ? (
         <div style={styles.empty}>
           <p style={styles.emptyTitle}>No finished jobs yet</p>

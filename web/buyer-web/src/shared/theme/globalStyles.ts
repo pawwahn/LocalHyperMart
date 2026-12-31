@@ -39,6 +39,7 @@ export function injectGlobalStyles(): void {
       --shadow-card: ${tokens.shadow.card};
       --shadow-elevated: ${tokens.shadow.elevated};
       --shadow-soft: ${tokens.shadow.soft};
+      --hlm-primary-btn-bg: var(--accent);
       --motion-fast: ${tokens.motion.fast};
       --motion-normal: ${tokens.motion.normal};
       --shell-pad: 0.85rem;

@@ -7,7 +7,7 @@ import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listVendors, type VendorVm } from '@/features/vendors/api/vendorsApi';
 import {
@@ -1937,7 +1937,7 @@ export function SettlementsPage() {
             {!townId || !vendorId ? (
               <p style={styles.muted}>Select a town and vendor to load orders.</p>
             ) : loading ? (
-              <p style={styles.muted}>Loading…</p>
+              <LoadingBlock variant="panel" />
             ) : scopedCandidates.length === 0 ? (
               <p style={styles.muted}>
                 {collectFromVendor

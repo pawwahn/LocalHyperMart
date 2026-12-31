@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import {
   fetchAdminOrderDetail,
   formatAdminPaymentLabel,
@@ -60,7 +60,7 @@ export function OrderDetailPage() {
       </div>
 
       {error ? <Banner tone="danger">{error}</Banner> : null}
-      {loading && !order ? <p style={styles.muted}>Loading…</p> : null}
+      {loading && !order ? <LoadingBlock variant="panel" /> : null}
 
       {order ? (
         <>

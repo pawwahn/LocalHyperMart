@@ -6,7 +6,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog, SearchSelect, TextField } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, SearchSelect, TextField, LoadingBlock } from '@/shared/ui';
 import {
   createTown,
   listCountries,
@@ -461,7 +461,7 @@ export function TownsPage() {
         </div>
 
         {loading && towns.length === 0 ? (
-          <p style={styles.empty}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : towns.length === 0 ? (
           <div style={styles.emptyBox}>
             <p style={styles.emptyTitle}>No towns yet</p>

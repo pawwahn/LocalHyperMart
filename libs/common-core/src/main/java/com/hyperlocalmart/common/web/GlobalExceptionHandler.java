@@ -80,8 +80,18 @@ public class GlobalExceptionHandler {
                         "Hotel photos need DB migration V34 — restart vendor-service (port 8083) so Flyway runs, then refresh";
             } else if (lower.contains("work_photo_media_ids")) {
                 message = "Glam work photos need migration V24 — restart vendor-service (port 8083), then refresh";
+            } else if (lower.contains("wallet_applied_amount") && lower.contains("driver_hire_orders")) {
+                message =
+                        "Driver hire orders need DB migration V56 — restart order-service so Flyway runs, then refresh";
+            } else if (lower.contains("driver_hire_order_ratings")) {
+                message =
+                        "Driver hire ratings need DB migration V60 — restart order-service so Flyway runs, then refresh";
+            } else if (lower.contains("gross_collected_amount")
+                    && lower.contains("hire_driver_security_deposit_refund")) {
+                message =
+                        "Driver security refund needs DB migration V42 — restart user-service so Flyway runs, then refresh";
             } else if (lower.contains("does not exist")) {
-                message = "Database schema is out of date — restart vendor-service (Flyway migrations) or run the latest DB migrations";
+                message = "Database schema is out of date — restart affected services (Flyway migrations) or run the latest DB migrations";
             }
         }
         org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class)

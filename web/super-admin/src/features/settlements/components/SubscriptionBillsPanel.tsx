@@ -1,6 +1,6 @@
 import { PickerDateField } from '@hlm-dates';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Button, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { getPlatformSettings, type PlatformSettingsVm } from '@/features/settings/api/settingsApi';
 import type { TownVm } from '@/features/towns/api/townsApi';
 import type { VendorVm } from '@/features/vendors/api/vendorsApi';
@@ -394,7 +394,7 @@ export function SubscriptionBillsPanel({
         </span>
       </div>
       {loading && bills.length === 0 ? (
-        <p style={styles.muted}>Loading…</p>
+        <LoadingBlock variant="panel" />
       ) : bills.length === 0 ? (
         <p style={styles.muted}>No monthly subscription on this vendor&apos;s terms in the last 12 months.</p>
       ) : (

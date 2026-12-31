@@ -40,6 +40,7 @@ export function injectGlobalStyles(): void {
       --agent-assignment-rail: 32rem;
       --tabbar-h: 72px;
       --touch-min: 44px;
+      --hlm-primary-btn-bg: var(--accent);
     }
     *, *::before, *::after { box-sizing: border-box; }
     html, body, #root { min-height: 100%; }

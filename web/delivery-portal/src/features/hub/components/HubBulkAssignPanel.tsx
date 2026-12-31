@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import type { AgentDto } from '../api/hubApi';
 import { assignableCount, type VendorBulkGroup } from '../lib/hubBulkAssignModel';
 
@@ -52,7 +53,7 @@ export function HubBulkAssignPanel({
         <div style={styles.col}>
           <p style={styles.colTitle}>Agents</p>
           {loading && activeAgents.length === 0 ? (
-            <p style={styles.muted}>Loading agents…</p>
+            <LoadingBlock variant="panel" />
           ) : activeAgents.length === 0 ? (
             <p style={styles.muted}>No active agents.</p>
           ) : (
@@ -85,7 +86,7 @@ export function HubBulkAssignPanel({
         <div style={styles.col}>
           <p style={styles.colTitle}>Shops — ready bags</p>
           {loading && vendorGroups.length === 0 ? (
-            <p style={styles.muted}>Loading shops…</p>
+            <LoadingBlock variant="panel" />
           ) : vendorGroups.length === 0 ? (
             <p style={styles.muted}>No shop has ready bags right now.</p>
           ) : (

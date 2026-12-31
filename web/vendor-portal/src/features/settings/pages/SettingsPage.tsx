@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
-import { Banner, Button, Card, TextField } from '@/shared/ui';
+import { Banner, Button, Card, TextField, LoadingBlock } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { Link } from 'react-router-dom';
@@ -120,7 +120,7 @@ export function SettingsPage() {
         <Card padding="sm" elevated style={styles.panel}>
           <div style={styles.head}>
             <h2 style={styles.heading}>Shop</h2>
-            {loading && !shop ? <span style={styles.muted}>Loading…</span> : null}
+            {loading && !shop ? <LoadingBlock variant="panel" /> : null}
           </div>
           <TextField
             label="Shop name"

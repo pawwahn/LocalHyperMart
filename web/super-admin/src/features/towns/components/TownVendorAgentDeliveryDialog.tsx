@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import { LastChangeStrip } from '@/shared/audit/AdminHistoryPanel';
 import {
   getVendorAgentDeliveryConfig,
@@ -141,7 +141,7 @@ export const TownVendorAgentDeliveryDialog = forwardRef<VendorAgentDeliveryHandl
     );
 
     const content = loading ? (
-      <p style={styles.muted}>Loading…</p>
+      <LoadingBlock variant="panel" />
     ) : editing ? (
       <section style={styles.card} className="vendor-agent-delivery-card">
         <div style={styles.ruleHead}>

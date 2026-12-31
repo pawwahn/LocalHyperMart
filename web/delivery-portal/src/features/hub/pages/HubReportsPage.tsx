@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { useIsMobile } from '@/shared/hooks/useIsMobile';
@@ -278,7 +279,7 @@ export function HubReportsPage() {
       </section>
 
       {error ? <p style={styles.error}>{error}</p> : null}
-      {loading && !loaded ? <p style={styles.muted}>Loading report…</p> : null}
+      {loading && !loaded ? <LoadingBlock variant="panel" /> : null}
 
       {loaded ? (
         <HubReportContent

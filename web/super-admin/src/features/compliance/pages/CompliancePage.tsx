@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { Link } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import { getPlatformSettings, type PlatformSettingsVm } from '@/features/settings/api/settingsApi';
 
 const OPS_STORAGE_KEY = 'hlm.compliance.ops.v1';
@@ -143,7 +143,7 @@ export function CompliancePage() {
   return (
     <PortalShell title="Compliance" subtitle="Launch readiness for legal, privacy, and ops" onRefresh={() => void reload()}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
-      {loading ? <p style={styles.muted}>Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
 
       <div style={styles.summaryRow}>
         <Card style={styles.summaryCard}>

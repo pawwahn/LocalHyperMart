@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog, OriginAwareMenu, TextField } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, OriginAwareMenu, TextField, LoadingBlock } from '@/shared/ui';
 import {
   inviteAppAdmin,
   listAppAdmins,
@@ -206,7 +206,7 @@ export function AppAdminsPanel({ token }: Props) {
 
       <Card padding="sm">
         {loading ? (
-          <p style={styles.hint}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : items.length === 0 ? (
           <p style={styles.hint}>No app admins yet.</p>
         ) : (

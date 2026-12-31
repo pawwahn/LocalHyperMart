@@ -5,7 +5,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, TextField, SearchSelect, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, Card, TextField, SearchSelect, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listServices, type ServiceOffering } from '@/features/services/api/servicesApi';
@@ -920,7 +920,7 @@ export function VendorsPage() {
         ) : tab === 'pending' ? (
           <div style={styles.list}>
             {loading && pendingForTown.length === 0 ? (
-              <p style={styles.empty}>Loading…</p>
+              <LoadingBlock variant="panel" />
             ) : pendingForTown.length === 0 ? (
               <div style={styles.emptyBox}>
                 <p style={styles.emptyTitle}>Nothing pending</p>
@@ -1011,7 +1011,7 @@ export function VendorsPage() {
         ) : (
           <div style={styles.list}>
             {loading && vendors.length === 0 ? (
-              <p style={styles.empty}>Loading…</p>
+              <LoadingBlock variant="panel" />
             ) : vendors.length === 0 ? (
               <div style={styles.emptyBox}>
                 <p style={styles.emptyTitle}>No vendors yet</p>

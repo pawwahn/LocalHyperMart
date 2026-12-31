@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, ConfirmDialog, TextField } from '@/shared/ui';
+import { Banner, Button, ConfirmDialog, TextField, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import {
   listAgentAssignments,
@@ -426,7 +426,7 @@ export function AgentDetailDialog({
               </div>
             </div>
             {loading && rows.length === 0 ? (
-              <p style={styles.muted}>Loading deliveries…</p>
+              <LoadingBlock variant="panel" />
             ) : visible.length === 0 ? (
               <p style={styles.muted}>
                 {jobType === 'PICKUP'
@@ -483,7 +483,7 @@ export function AgentDetailDialog({
           <div style={styles.ratePanel}>
             {ratingsError ? <Banner tone="danger">{ratingsError}</Banner> : null}
             {ratingsLoading && !ratings ? (
-              <p style={styles.placeMeta}>Loading ratings…</p>
+              <LoadingBlock variant="panel" />
             ) : ratings ? (
               <>
                 <div style={styles.rateSummary}>

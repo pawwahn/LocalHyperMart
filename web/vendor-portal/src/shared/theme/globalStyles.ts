@@ -39,6 +39,7 @@ export function injectGlobalStyles(): void {
       --shell-max: 100%;
       --tabbar-h: 64px;
       --touch-min: 44px;
+      --hlm-primary-btn-bg: var(--accent);
       --hlm-row-stripe-a: #ffffff;
       --hlm-row-stripe-b: color-mix(in srgb, var(--bg-muted) 48%, var(--bg-elevated) 52%);
     }

@@ -3,7 +3,7 @@ import { APP_NAME } from '@hlm-brand';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { ApiError } from '@/shared/api/http';
-import { Toast } from '@/shared/ui';
+import { Toast, LoadingBlock } from '@/shared/ui';
 import {
   LAUNDRY_ITEMS,
   LAUNDRY_SERVICES,
@@ -219,7 +219,7 @@ export function LaundryDeskPage() {
   }
 
   if (loading) {
-    return <p style={styles.muted}>Loading laundry…</p>;
+    return <LoadingBlock variant="panel" />;
   }
   if (!profile?.enabled) {
     return <p style={styles.muted}>Laundry is not turned on for this shop. Super admin enables it.</p>;

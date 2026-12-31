@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/features/shop/components/ConfirmDialog';
 import { OrderStatusTimeline, type TimelineStep } from '@/features/shop/components/OrderStatusTimeline';
 import { buildBeautyBuyerTimeline } from '../lib/beautyOrderProgress';
 import { StarRating } from '@/features/shop/components/StarRating';
+import { LoadingBlock } from '@/shared/ui';
 import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
 import { beautyPaymentPlanView } from '@hlm-beauty';
 import { BUYER_ORDER_LAYOUT_CSS } from '@/shared/layout/buyerOrderLayout';
@@ -212,7 +213,7 @@ export function BeautyOrderPage() {
 
         {notice ? <p className="hlm-booking-notice">{notice}</p> : null}
         {error ? <p className="hlm-booking-error">{error}</p> : null}
-        {!order ? <p className="hlm-booking-muted">Loading…</p> : null}
+        {!order ? <LoadingBlock variant="buyer-order" label="Loading your glam booking…" /> : null}
 
         {order ? (
           <div className="hlm-booking-stack">
@@ -372,7 +373,7 @@ export function BeautyOrderPage() {
                 <h2 className="hlm-booking-card-title">{order.myRatingStars ? 'Your rating' : 'Rate your artist'}</h2>
                 {order.myRatingStars ? (
                   <>
-                    <StarRating value={order.myRatingStars} readOnly size="md" label={`You rated ${order.myRatingStars} stars`} />
+                    <StarRating value={order.myRatingStars} readOnly size="md" label={`You gave ${order.myRatingStars} hearts`} />
                     {order.myRatingComment ? (
                       <p className="hlm-booking-rate-comment">&ldquo;{order.myRatingComment}&rdquo;</p>
                     ) : null}

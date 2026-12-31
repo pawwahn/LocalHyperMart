@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useAuth } from '@/shared/auth/AuthContext';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Toast } from '@/shared/ui';
+import { Banner, Button, Toast, LoadingBlock } from '@/shared/ui';
 import { useIsNarrow } from '@/shared/hooks/useIsNarrow';
 import {
   createFoodCategory,
@@ -399,7 +399,7 @@ export function FoodDeskPage() {
         </span>
       </Link>
 
-      {loading ? <p style={S.muted}>Loading menu…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
 
       {!loading && categories.length === 0 ? (
         <section style={S.emptyHero}>

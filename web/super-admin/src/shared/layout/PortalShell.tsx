@@ -415,7 +415,7 @@ const shellCss = `
     width: 2rem;
     height: 2rem;
     border-radius: 0.55rem;
-    background: var(--accent);
+    background: var(--highlight);
     color: var(--text-inverse);
     display: grid;
     place-items: center;

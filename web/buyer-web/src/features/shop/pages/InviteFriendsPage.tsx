@@ -105,7 +105,7 @@ export function InviteFriendsPage() {
         {error ? <Banner tone="danger">{error}</Banner> : null}
 
         {loading ? (
-          <LoadingBlock label="Loading your invite…" />
+          <LoadingBlock variant="page" label="Loading your invite…" />
         ) : !info?.programEnabled ? (
           <div style={styles.emptyHero}>
             <span style={styles.emptyIcon} aria-hidden>🎁</span>

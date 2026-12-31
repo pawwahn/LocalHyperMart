@@ -2,7 +2,7 @@ import { PickerDateField } from '@hlm-dates';
 import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
 import { displayPayeeLabel } from '@/shared/display/displayNames';
-import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listHubs, type AdminHubVm } from '@/features/hubs/api/hubsApi';
 import { listAllAgents, type AdminAgentVm } from '@/features/agents/api/agentsApi';
@@ -703,7 +703,7 @@ export function DeliveryPayoutPanel({
       {!townId || !payeeId ? (
         <p style={styles.muted}>Select a town and {isHub ? 'hub' : 'agent'} to load delivered orders.</p>
       ) : loading ? (
-        <p style={styles.muted}>Loading…</p>
+        <LoadingBlock variant="panel" />
       ) : items.length === 0 ? (
         <p style={styles.muted}>No delivered orders in this range. Cancelled orders are excluded.</p>
       ) : filteredItems.length === 0 ? (

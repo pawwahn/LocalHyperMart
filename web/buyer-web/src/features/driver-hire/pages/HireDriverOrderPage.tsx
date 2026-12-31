@@ -32,6 +32,7 @@ import {
 } from '@/features/driver-hire/lib/driverHireFareEstimate';
 import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
 import { StarRating } from '@/features/shop/components/StarRating';
+import { LoadingBlock } from '@/shared/ui';
 
 export function HireDriverOrderPage() {
   const { orderId = '' } = useParams();
@@ -214,7 +215,7 @@ export function HireDriverOrderPage() {
       </div>
       {error ? <p style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{error}</p> : null}
       {!order ? (
-        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Loading your booking…</p>
+        <LoadingBlock variant="buyer-order" label="Loading your driver booking…" />
       ) : (
         <OrderStatusCard
           order={order}
@@ -234,14 +235,14 @@ export function HireDriverOrderPage() {
           </p>
           {order.myRatingStars ? (
             <>
-              <StarRating value={order.myRatingStars} readOnly size="md" label={`You rated ${order.myRatingStars} stars`} />
+              <StarRating value={order.myRatingStars} readOnly size="md" label={`You gave ${order.myRatingStars} hearts`} />
               {order.myRatingComment ? (
                 <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)' }}>&ldquo;{order.myRatingComment}&rdquo;</p>
               ) : null}
             </>
           ) : (
             <>
-              <StarRating value={ratingStars} onChange={setRatingStars} size="md" label="Tap stars" />
+              <StarRating value={ratingStars} onChange={setRatingStars} size="md" label="Tap hearts" />
               <textarea
                 value={ratingComment}
                 onChange={(e) => setRatingComment(e.target.value)}
@@ -777,7 +778,7 @@ function InviteMoreSheet(props: {
         </p>
         <div style={inviteSheetStyles.list}>
           {props.drivers.length === 0 ? (
-            <p style={inviteSheetStyles.empty}>Loading drivers nearby…</p>
+            <LoadingBlock variant="compact-list" label="Loading drivers nearby…" />
           ) : (
             props.drivers.map((d) => {
               const on = props.picked.has(d.userId);

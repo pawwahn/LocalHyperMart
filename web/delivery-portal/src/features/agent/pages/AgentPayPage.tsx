@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { Fragment, useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { AgentShell } from '../layout/AgentShell';
 import { useAuth } from '@/shared/auth/AuthContext';
@@ -178,7 +179,7 @@ export function AgentPayPage() {
       ) : null}
 
       {error ? <p style={styles.error}>{error}</p> : null}
-      {loading && !data ? <p style={styles.muted}>Loading pay…</p> : null}
+      {loading && !data ? <LoadingBlock variant="panel" /> : null}
 
       {data ? (
         <>

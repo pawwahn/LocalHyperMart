@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
 import {
@@ -188,7 +189,7 @@ export function HubPaymentRequestsPanel({ token, kind, from, to, preset, onSubmi
   const title = kind === 'COD' ? 'COD to KoyaKart' : 'Franchise to KoyaKart';
 
   if (loading && rows.length === 0) {
-    return <p style={styles.muted}>Loading {title} bills…</p>;
+    return <LoadingBlock variant="panel" />;
   }
 
   const billAmount = periodPreview ? Number(periodPreview.totalAmount) : 0;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, TextField } from '@/shared/ui';
+import { Banner, Button, Card, TextField, LoadingBlock } from '@/shared/ui';
 import { HubShell } from '../layout/HubShell';
 import {
   fetchHubClaims,
@@ -271,7 +271,7 @@ export function HubClaimsPage() {
         ) : null}
 
         {loading ? (
-          <p style={styles.muted}>Loading claims…</p>
+          <LoadingBlock variant="panel" />
         ) : claims.length === 0 ? (
           <Card padding="sm" style={styles.empty}>
             <p style={styles.emptyTitle}>{emptyTitle}</p>

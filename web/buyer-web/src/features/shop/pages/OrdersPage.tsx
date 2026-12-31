@@ -310,7 +310,7 @@ export function OrdersPage() {
     >
       <style>{BUYER_ORDER_LAYOUT_CSS}</style>
       {loading && history.length === 0 ? (
-        <LoadingBlock label="Loading your order history…" />
+        <LoadingBlock variant="list" label="Loading your order history…" />
       ) : error && history.length === 0 && !laundryLoading ? (
         <EmptyState
           icon="⚠️"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import type { CodCustodianReceivables } from '../api/codHandoverApi';
 import { codMoney, formatCodDate, formatDeliveredIst } from '../lib/codFormat';
 
@@ -33,7 +33,7 @@ export function CodReceivablesPanel({ data, loading, custodianLabel }: Props) {
   if (loading) {
     return (
       <Card elevated padding="sm" style={styles.shell}>
-        <p style={styles.loading}>Loading day summary…</p>
+        <LoadingBlock variant="panel" />
       </Card>
     );
   }

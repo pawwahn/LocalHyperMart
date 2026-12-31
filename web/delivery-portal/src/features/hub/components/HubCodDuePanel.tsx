@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import { ApiError } from '@/shared/api/http';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import {
@@ -104,7 +105,7 @@ export function HubCodDuePanel({ token, preset: presetProp, from: fromProp, to: 
           ariaLabel="COD period"
         />
       )}
-      {loading ? <p style={styles.muted}>Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
       {preview && reconcile && !loading ? (
         <>

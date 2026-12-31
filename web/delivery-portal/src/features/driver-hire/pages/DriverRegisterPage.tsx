@@ -4,7 +4,7 @@ import { BrandMark } from '@hlm-brand';
 import { LoginThemeCorner } from '@hlm-theme';
 import { LegalLinks } from '@hlm-legal';
 import { otpSendButtonLabel, useOtpSendCooldown } from '@hlm-otp';
-import { Banner, Button, TextField } from '@/shared/ui';
+import { Banner, Button, TextField, LoadingBlock } from '@/shared/ui';
 import { login } from '@/features/auth/api/authApi';
 import { saveSession } from '@/shared/auth/session';
 import {
@@ -504,7 +504,7 @@ export function DriverRegisterPage() {
                   </>
                 )}
                 {townHireBillingLoading ? (
-                  <p style={styles.mutedInline}>Loading town billing…</p>
+                  <LoadingBlock variant="panel" />
                 ) : subscriptionRegisterMode ? (
                   <label style={styles.selectLabel}>
                     <span>Subscription plan</span>

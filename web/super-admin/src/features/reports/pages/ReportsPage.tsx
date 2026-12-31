@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, KpiCard } from '@/shared/ui';
+import { Banner, Button, Card, KpiCard, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { fetchPlatformReport, type PlatformReport } from '../api/platformReportsApi';
 import { coverMonth, DailyCalendar } from '../components/DailyCalendar';
@@ -437,7 +437,7 @@ export function ReportsPage() {
             <button
               key={id}
               type="button"
-              style={preset === id ? styles.chipOn : styles.chip}
+              className={preset === id ? 'hlm-shadow-lift-chip hlm-shadow-lift-chip--on' : 'hlm-shadow-lift-chip'}
               onClick={() => applyPreset(id)}
             >
               {label}
@@ -476,10 +476,10 @@ export function ReportsPage() {
 
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {loading && !report && !ops && !moneyPack && !referrals && !scratch ? (
-        <p style={styles.muted}>Loading reports…</p>
+        <LoadingBlock variant="panel" />
       ) : null}
       {membershipLoading && tab === 'membership' && !membership ? (
-        <p style={styles.muted}>Loading membership figures…</p>
+        <LoadingBlock variant="panel" />
       ) : null}
 
       {report || ops || moneyPack || ads || referrals || scratch ? (
@@ -494,6 +494,7 @@ export function ReportsPage() {
                 type="button"
                 role="tab"
                 aria-selected={tab === item.id}
+                className={tab === item.id ? 'hlm-shadow-lift hlm-shadow-lift-tab' : undefined}
                 style={tab === item.id ? styles.tabActive : styles.tab}
                 onClick={() => setTab(item.id)}
               >
@@ -1263,25 +1264,6 @@ const styles: Record<string, CSSProperties> = {
     minWidth: 120,
   },
   presets: { display: 'flex', gap: '0.28rem', flexWrap: 'wrap' },
-  chip: {
-    border: '1px solid var(--border)',
-    background: 'var(--bg-elevated)',
-    borderRadius: 999,
-    padding: '0.28rem 0.55rem',
-    fontSize: '0.72rem',
-    fontWeight: 700,
-    cursor: 'pointer',
-  },
-  chipOn: {
-    border: '1px solid var(--accent)',
-    background: 'var(--accent-soft)',
-    color: 'var(--accent)',
-    borderRadius: 999,
-    padding: '0.28rem 0.55rem',
-    fontSize: '0.72rem',
-    fontWeight: 800,
-    cursor: 'pointer',
-  },
   range: { margin: '0.2rem 0 0', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' },
   tabs: {
     display: 'flex',
@@ -1305,14 +1287,12 @@ const styles: Record<string, CSSProperties> = {
   },
   tabActive: {
     border: 'none',
-    background: 'var(--bg-elevated)',
     color: 'var(--text)',
     fontWeight: 800,
     fontSize: '0.78rem',
     padding: '0.35rem 0.7rem',
     borderRadius: 999,
     cursor: 'pointer',
-    boxShadow: 'var(--shadow-soft)',
   },
   muted: { margin: 0, color: 'var(--text-muted)' },
   gmvIntro: { margin: '0 0 0.35rem', fontSize: '0.75rem', color: 'var(--text-muted)', maxWidth: 640 },

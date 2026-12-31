@@ -28,8 +28,8 @@ export function applyTheme(preference: ThemePreference): void {
       --accent-hover: ${accent.accentHover};
       --accent-soft: ${soft};
       --accent-rgb: ${accent.rgb};
-      --highlight: #F7CE46;
-      --highlight-soft: ${preference.mode === 'dark' ? 'rgba(247, 206, 70, 0.22)' : '#FFF6CC'};
+      --highlight: #E8C030;
+      --highlight-soft: ${preference.mode === 'dark' ? 'rgba(232, 192, 48, 0.24)' : '#FFF3B0'};
       /* KoyaKart brand green — independent of accent picker */
       --brand: ${preference.mode === 'dark' ? '#22A34A' : '#009111'};
       --brand-hover: ${preference.mode === 'dark' ? '#2BB854' : '#085516'};

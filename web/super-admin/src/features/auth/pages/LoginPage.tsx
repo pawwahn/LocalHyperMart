@@ -205,7 +205,7 @@ const styles: Record<string, CSSProperties> = {
     gap: '1rem',
   },
   hero: {
-    background: 'linear-gradient(155deg, #064E16 0%, #009111 55%, #149A2C 100%)',
+    background: 'linear-gradient(155deg, #063D3A 0%, var(--accent) 52%, #117A72 100%)',
     color: '#fff',
     borderRadius: 'var(--radius-xl)',
     padding: '2rem 1.75rem',

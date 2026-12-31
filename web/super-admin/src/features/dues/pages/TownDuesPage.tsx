@@ -4,7 +4,7 @@ import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Card, ConfirmDialog } from '@/shared/ui';
+import { Banner, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import {
   confirmVendorBillPayment,
   createDeliverySettlement,
@@ -1078,7 +1078,7 @@ export function TownDuesPage() {
         </p>
       </Card>
 
-      {loading && !report ? <p style={styles.hint}>Loading accounts…</p> : null}
+      {loading && !report ? <LoadingBlock variant="panel" /> : null}
       {!loading && view.length === 0 ? (
         <p style={styles.hint}>{tab === 'pay' ? 'Nothing to pay for this filter.' : 'Nothing to receive for this filter.'}</p>
       ) : null}

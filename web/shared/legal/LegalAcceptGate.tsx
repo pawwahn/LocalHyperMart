@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { LoadingBlock } from '@hlm-ui';
 import { useLocation } from 'react-router-dom';
 import { TermsAcceptBlock } from './TermsAcceptBlock';
 import { fetchPublicLegal } from './legalApi';
@@ -100,7 +101,7 @@ export function LegalAcceptGate({ accessToken, children, portalLabel, onSignOut 
   if (loading) {
     return (
       <div style={styles.center}>
-        <p style={styles.muted}>Loading policies…</p>
+        <LoadingBlock variant="panel" label="Loading policies…" />
       </div>
     );
   }

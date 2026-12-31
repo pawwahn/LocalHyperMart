@@ -1,4 +1,4 @@
-import { Card, Button, Banner } from '@/shared/ui';
+import { Card, Button, Banner, LoadingBlock } from '@/shared/ui';
 import { formatMoney } from '@/features/reports/api/reportsApi';
 import { useVendorGstFiling } from '@/features/reports/hooks/useVendorGstFiling';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
@@ -194,7 +194,7 @@ export function VendorGstFilingPanel({ active }: { active: boolean }) {
           </div>
         </Card>
       ) : g.loading ? (
-        <p style={styles.intro}>Loading GST data…</p>
+        <LoadingBlock variant="panel" />
       ) : null}
     </>
   );

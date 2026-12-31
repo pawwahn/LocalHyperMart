@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/http';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { displayPayeeLabel } from '@/shared/display/displayNames';
-import { Banner, Button, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { listHubs } from '@/features/hubs/api/hubsApi';
 import {
   confirmSubscriptionPayment,
@@ -572,7 +572,7 @@ export function OpsInbox({ refreshTick = 0 }: { refreshTick?: number }) {
       </div>
 
       {loading && items.length === 0 ? (
-        <p style={styles.muted}>Loading pending work…</p>
+        <LoadingBlock variant="panel" />
       ) : shown.length === 0 ? (
         <p style={styles.empty}>
           {query.trim()

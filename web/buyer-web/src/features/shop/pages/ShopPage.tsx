@@ -1082,7 +1082,7 @@ export function ShopPage({ browseOnly = false }: Props) {
             browseOnly || inCategory ? (
               <ShopHomeSkeleton />
             ) : (
-              <LoadingBlock label="Loading items…" />
+              <LoadingBlock variant="grid" label="Loading items…" />
             )
           ) : visibleProducts.length === 0 ? (
             <>
@@ -1102,7 +1102,7 @@ export function ShopPage({ browseOnly = false }: Props) {
                 onAction={offersOnly ? () => setOffersOnly(false) : goHome}
               />
               {hasMore ? <div ref={sentinelRef} style={styles.sentinel} /> : null}
-              {loadingMore ? <p style={styles.moreHint}>Loading more…</p> : null}
+              {loadingMore ? <LoadingBlock variant="panel" /> : null}
             </>
           ) : (
             <>
@@ -1133,7 +1133,7 @@ export function ShopPage({ browseOnly = false }: Props) {
                 ))}
               </div>
               <div ref={sentinelRef} style={styles.sentinel} />
-              {loadingMore ? <p style={styles.moreHint}>Loading more…</p> : null}
+              {loadingMore ? <LoadingBlock variant="panel" /> : null}
               {!hasMore && products.length > 0 ? (
                 <p style={styles.moreHint}>That’s all in this list</p>
               ) : null}
@@ -1354,7 +1354,7 @@ const styles: Record<string, CSSProperties> = {
   laundryBadge: {
     padding: '0.05rem 0.38rem',
     borderRadius: 999,
-    background: 'var(--highlight, #F7CE46)',
+    background: 'var(--highlight, #E8C030)',
     color: '#0a3d12',
     fontSize: '0.56rem',
     fontWeight: 900,

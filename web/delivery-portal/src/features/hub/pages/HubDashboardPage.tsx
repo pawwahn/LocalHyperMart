@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -510,7 +511,7 @@ export function HubDashboardPage() {
       title="Hub desk"
       onRefresh={refreshDesk}
     >
-      {loading && !dashboard ? <p style={styles.muted}>Loading…</p> : null}
+      {loading && !dashboard ? <LoadingBlock variant="dashboard" label="Loading hub dashboard…" /> : null}
 
       {!isMobile ? (
         <section style={styles.howto} aria-label="How delivery works">
@@ -650,7 +651,7 @@ export function HubDashboardPage() {
             />
             <div style={styles.list}>
               {loading && orders.length === 0 ? (
-                <p style={styles.muted}>Loading orders…</p>
+                <LoadingBlock variant="panel" />
               ) : orders.length === 0 ? (
                 <p style={styles.emptyBox}>
                   {search.trim()

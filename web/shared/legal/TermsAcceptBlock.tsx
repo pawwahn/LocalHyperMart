@@ -9,6 +9,7 @@ import {
   type PublicLegal,
 } from './legalApi';
 import { legalDocPath } from './legalDocPath';
+import { LoadingBlock } from '@hlm-ui';
 
 type Props = {
   accepted: boolean;
@@ -138,7 +139,11 @@ export function TermsAcceptBlock({
                 </button>
               ))}
             </div>
-            <pre style={styles.body}>{legal ? legalBody(legal, tab) : 'Loading…'}</pre>
+            {legal ? (
+              <pre style={styles.body}>{legalBody(legal, tab)}</pre>
+            ) : (
+              <LoadingBlock variant="legal" label="Loading policy…" />
+            )}
             <div style={styles.actions}>
               <button type="button" style={styles.ghost} onClick={() => setOpen(false)}>
                 Close

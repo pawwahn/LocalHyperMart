@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   fetchVendorBeautyReviews,
@@ -126,7 +127,7 @@ export function GlamCustomerReviewsPanel({ token, vendorId, artistName, preview 
   const reviewsBlock = (list: BeautyCustomerReview[], listClass: string) => (
     <div className={listClass}>
       {loading && list.length === 0 ? (
-        <p className="hlm-glam-reviews-muted">Loading reviews…</p>
+        <LoadingBlock variant="panel" />
       ) : (
         list.map((review, index) => <ReviewCard key={`${review.createdAt ?? 'r'}-${index}`} review={review} />)
       )}
@@ -217,7 +218,10 @@ export function GlamCustomerReviewsPanel({ token, vendorId, artistName, preview 
           {snippetPreview && !loading ? (
             <span className="hlm-glam-reviews-compact-quote">&ldquo;{snippetPreview}&rdquo;</span>
           ) : loading ? (
-            <span className="hlm-glam-reviews-compact-quote hlm-glam-reviews-compact-quote--muted">Loading…</span>
+            <span className="hlm-glam-reviews-compact-skel" aria-hidden>
+              <span className="hlm-skeleton" style={{ display: 'block', height: '0.72rem', width: '88%', borderRadius: 8 }} />
+              <span className="hlm-skeleton" style={{ display: 'block', height: '0.72rem', width: '62%', marginTop: '0.28rem', borderRadius: 8 }} />
+            </span>
           ) : null}
         </button>
         <button type="button" className="hlm-glam-reviews-compact-cta" onClick={openSheet}>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import { TechnicianAdminPanel } from '../components/TechnicianAdminPanel';
 import { TechnicianRosterPanel } from '../components/TechnicianRosterPanel';
 import { CatalogAdminPanel } from '../components/CatalogAdminPanel';
@@ -240,7 +240,7 @@ export function HomeServicesAdminPage() {
           onScopeChange={setHistoryScope}
         />
       ) : null}
-      {tab === 'settings' && loading ? <p className="hs-set-hint">Loading…</p> : null}
+      {tab === 'settings' && loading ? <LoadingBlock variant="panel" /> : null}
       {tab === 'settings' && error ? <Banner tone="danger">{error}</Banner> : null}
       {tab === 'settings' && notice ? <Banner tone="success">{notice}</Banner> : null}
       {tab === 'settings' && !loading ? (

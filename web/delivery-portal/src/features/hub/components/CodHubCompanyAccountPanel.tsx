@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import { isoIstDate, type TransferHistoryPreset } from '@hlm-dates/istReportPresets';
 import type { CodHubLedger } from '../api/codApi';
@@ -187,7 +187,7 @@ export function CodHubCompanyAccountPanel({
     return (
       <Card style={styles.card}>
         <p style={styles.title}>Company account (COD)</p>
-        <p style={styles.muted}>Loading receipts…</p>
+        <LoadingBlock variant="panel" />
       </Card>
     );
   }

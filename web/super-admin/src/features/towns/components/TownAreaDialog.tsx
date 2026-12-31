@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Button, TextField } from '@/shared/ui';
+import { Button, TextField, LoadingBlock } from '@/shared/ui';
 import { getTown, updateTownCoverage, type TownVm } from '../api/townsApi';
 
 type Props = {
@@ -112,7 +112,7 @@ export function TownAreaDialog({ town, token, onClose, onSaved, readOnly = false
           {town.displayName}. GPS suggests this town inside the radius. Orders are allowed only for these pincodes.
         </p>
         {error ? <p style={styles.error}>{error}</p> : null}
-        {loading ? <p style={styles.sub}>Loading…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         <div style={styles.row}>
           <TextField
             label="Latitude"

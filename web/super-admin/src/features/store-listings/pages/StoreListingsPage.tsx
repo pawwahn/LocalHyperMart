@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listVendors, type VendorVm } from '@/features/vendors/api/vendorsApi';
 import { listStoreListings, type AdminListingVm } from '../api/storeListingsApi';
@@ -225,7 +225,7 @@ export function StoreListingsPage() {
         </p>
 
         {loading ? (
-          <p style={styles.muted}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : items.length === 0 ? (
           <p style={styles.muted}>No listings match these filters.</p>
         ) : (

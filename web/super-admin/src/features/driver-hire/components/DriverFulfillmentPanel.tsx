@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   DEFAULT_REPORT_DATE_PRESET,
@@ -161,7 +161,7 @@ export function DriverFulfillmentPanel({ token }: Props) {
         </Button>
       </div>
 
-      {loading ? <p className="dh-fulfill-hint">Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {!loading && visible.length === 0 ? <p className="dh-fulfill-hint">No approved drivers in this town.</p> : null}
       {!loading && visible.length > 0 ? (
         <div className="dh-fulfill-table-wrap">

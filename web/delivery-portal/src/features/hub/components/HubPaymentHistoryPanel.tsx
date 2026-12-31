@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 
 import { ApiError } from '@/shared/api/http';
 
-import { Button } from '@/shared/ui';
+import { Button, LoadingBlock } from '@/shared/ui';
 
 import { fetchHubPaymentSubmissions, type HubPaymentSubmission } from '../api/hubPaymentApi';
 import { HubPendingPaymentEditDialog } from './HubPendingPaymentEditDialog';
@@ -287,7 +287,7 @@ export function HubPaymentHistoryPanel({ token, refreshKey = 0, from, to }: Prop
 
       {bulkNotice ? <p style={styles.notice}>{bulkNotice}</p> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
-      {loading && rows.length === 0 ? <p style={styles.muted}>Loading…</p> : null}
+      {loading && rows.length === 0 ? <LoadingBlock variant="panel" /> : null}
       {!loading && filtered.length === 0 ? (
         <div style={styles.empty}>
           <span style={styles.emptyIcon} aria-hidden>

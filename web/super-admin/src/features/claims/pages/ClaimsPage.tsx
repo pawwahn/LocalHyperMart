@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, SearchSelect, TextField } from '@/shared/ui';
+import { Banner, Button, SearchSelect, TextField, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
@@ -298,7 +298,7 @@ export function ClaimsPage() {
       </p>
 
       {!townId ? null : loading && claims.length === 0 ? (
-        <p style={styles.empty}>Loading claims…</p>
+        <LoadingBlock variant="panel" />
       ) : claims.length === 0 ? (
         <p style={styles.empty}>
           {status === 'OPEN'

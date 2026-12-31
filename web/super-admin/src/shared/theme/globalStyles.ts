@@ -17,6 +17,10 @@ export function injectGlobalStyles(): void {
       --accent: ${tokens.color.accent};
       --accent-hover: ${tokens.color.accentHover};
       --accent-soft: ${tokens.color.accentSoft};
+      --brand: ${tokens.color.accent};
+      --highlight: ${tokens.color.highlight};
+      --highlight-hover: ${tokens.color.highlightHover};
+      --highlight-soft: ${tokens.color.highlightSoft};
       --danger: ${tokens.color.danger};
       --danger-soft: ${tokens.color.dangerSoft};
       --warning: ${tokens.color.warning};
@@ -37,6 +41,8 @@ export function injectGlobalStyles(): void {
       --motion-fast: ${tokens.motion.fast};
       --motion-normal: ${tokens.motion.normal};
       --touch-min: 44px;
+      --hlm-primary-btn-bg: var(--highlight);
+      --hlm-primary-btn-fg: var(--text-inverse);
     }
     *, *::before, *::after { box-sizing: border-box; }
     html, body, #root { min-height: 100%; }
@@ -45,8 +51,8 @@ export function injectGlobalStyles(): void {
       margin: 0;
       font-family: var(--font-body);
       background:
-        radial-gradient(ellipse at 10% -8%, rgba(12, 131, 31, 0.12), transparent 42%),
-        radial-gradient(ellipse at 92% 8%, rgba(12, 131, 31, 0.06), transparent 40%),
+        radial-gradient(ellipse at 8% -6%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 44%),
+        radial-gradient(ellipse at 94% 6%, color-mix(in srgb, var(--highlight) 9%, transparent), transparent 40%),
         var(--bg);
       color: var(--text);
       line-height: 1.5;

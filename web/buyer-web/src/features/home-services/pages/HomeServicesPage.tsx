@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
@@ -591,7 +592,7 @@ export function HomeServicesPage() {
         </div>
       )}
 
-      {loading ? <p className="hlm-hs-muted">Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {error ? <p className="hlm-hs-error">{error}</p> : null}
 
       {screen === 'discover' ? (

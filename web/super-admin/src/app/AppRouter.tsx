@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { routerBasename } from '../../../shared/routerBasename';
 import { PlatformBrandProvider } from '@hlm-brand';
@@ -117,7 +118,7 @@ const PaymentLookupPage = lazy(() =>
 );
 
 function RouteFallback() {
-  return <p style={{ margin: '1rem', color: 'var(--text-muted)' }}>Loading…</p>;
+  return <LoadingBlock variant="route" label="Loading page…" />;
 }
 
 export function AppRouter() {
