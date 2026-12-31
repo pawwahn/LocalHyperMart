@@ -92,6 +92,8 @@ export type FinanceLedgerReport = {
   walletReferral?: number;
   walletStoreCredit?: number;
   walletDriverHireRefund?: number;
+  walletBuyerTopUp?: number;
+  walletTopUpCash?: number;
   entryCount: number;
   truncated: boolean;
   complianceNote: string;

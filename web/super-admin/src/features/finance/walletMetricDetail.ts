@@ -5,6 +5,7 @@ export type WalletMetricKey =
   | 'referral'
   | 'storeCredit'
   | 'hireRefund'
+  | 'topUp'
   | 'gifted'
   | 'spent';
 
@@ -30,9 +31,13 @@ export const WALLET_METRIC_META: Record<WalletMetricKey, WalletMetricMeta> = {
     title: 'Hire booking refunds',
     lead: 'Chauffeur booking fees moved to the buyer wallet when no driver accepted — not a bank/Razorpay refund.',
   },
+  topUp: {
+    title: 'Buyer top-up',
+    lead: 'Store credit the buyer paid for online (matches wallet top-up lines on the cash book).',
+  },
   gifted: {
-    title: 'Gifted (all wallet credits)',
-    lead: 'Every rupee added to buyer wallets in this period (scratch, referral, store credit, hire refunds, and other credits).',
+    title: 'Gifted (promotional credits)',
+    lead: 'Scratch, referral, store credit from cancels, hire refunds, and other free credits — not buyer-paid top-up.',
   },
   spent: {
     title: 'Spent at checkout',
@@ -70,8 +75,10 @@ export function filterWalletMetricRows(key: WalletMetricKey, rows: FinanceLedger
       return rows.filter((e) => isWalletOut(e) && e.category === 'WALLET_STORE_CREDIT');
     case 'hireRefund':
       return rows.filter((e) => isWalletOut(e) && e.category === 'WALLET_DRIVER_HIRE_REFUND');
+    case 'topUp':
+      return rows.filter((e) => isWalletOut(e) && e.category === 'WALLET_TOPUP');
     case 'gifted':
-      return rows.filter((e) => isWalletOut(e));
+      return rows.filter((e) => isWalletOut(e) && e.category !== 'WALLET_TOPUP');
     case 'spent':
       return rows.filter((e) => isWalletIn(e));
     default:
@@ -98,6 +105,8 @@ export function movementLabel(e: FinanceLedgerEntry): string {
       return 'Store credit after cancel';
     case 'WALLET_DRIVER_HIRE_REFUND':
       return 'Hire booking fee refund';
+    case 'WALLET_TOPUP':
+      return 'Buyer wallet top-up';
     case 'WALLET_REDEEMED':
       return 'Used on an order';
     case 'WALLET_RESTORED':
