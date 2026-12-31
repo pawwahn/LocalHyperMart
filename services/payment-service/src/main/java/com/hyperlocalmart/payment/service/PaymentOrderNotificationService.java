@@ -17,8 +17,12 @@ public class PaymentOrderNotificationService {
     private final PaymentEventPublisher paymentEventPublisher;
     private final OrderClient orderClient;
     private final com.hyperlocalmart.payment.client.HireDriverClient hireDriverClient;
+    private final BuyerWalletLoadService buyerWalletLoadService;
 
     public void notifyPaymentSuccess(Payment payment) {
+        if (buyerWalletLoadService.completeLoadOnPaymentSuccess(payment)) {
+            return;
+        }
         if (tryKafkaSuccess(payment)) {
             return;
         }
@@ -41,6 +45,9 @@ public class PaymentOrderNotificationService {
     }
 
     public void notifyPaymentFailed(Payment payment, String reason) {
+        if (buyerWalletLoadService.markLoadFailed(payment)) {
+            return;
+        }
         if (tryKafkaFailed(payment, reason)) {
             return;
         }

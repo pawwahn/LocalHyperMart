@@ -20,6 +20,7 @@ import {
 import { HERO_PHOTO, HOW_PAY_PHOTO, HOW_SEE_PHOTO, HOW_WINDOW_PHOTO, categoryPhoto, jobHint, jobPhoto, optionPhoto } from './homeServiceImages';
 import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
 import { useWallet } from '@/features/shop/hooks/useWallet';
+import { rupeeCommission } from '@/shared/lib/rupeeCommission';
 import './homeServicesUi.css';
 
 type SlotChoice = {
@@ -40,11 +41,6 @@ type VisitDayChoice = {
 
 function money(n: number) {
   return `₹${Number(n || 0).toFixed(0)}`;
-}
-
-function rupeeCommission(amount: number, percent: number) {
-  const n = (Number(amount || 0) * Number(percent || 0)) / 100;
-  return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
 function durationLabel(mins: number) {
@@ -341,7 +337,7 @@ export function HomeServicesPage() {
       ? Math.min(walletBalance, onlineBookingDue)
       : 0;
   const payNow = Math.max(0, onlineBookingDue - walletCredit);
-  const showSplitPayBreakdown = instaAssistSplitPay || (showBreakup && payMethod === 'UPI');
+  const showSplitPayBreakdown = showBreakup && payMethod === 'UPI';
 
   const missingGroup = groups.find((g) => !g.multi && !(selection[g.group]?.length));
   const chosenSlot =
@@ -364,9 +360,6 @@ export function HomeServicesPage() {
     }
   }, [slotsForDay, slotId]);
 
-  useEffect(() => {
-    if (instaAssistSplitPay) setShowBreakup(true);
-  }, [instaAssistSplitPay]);
   const screen: 'discover' | 'jobs' | 'book' = selectedJob ? 'book' : selectedCategory ? 'jobs' : 'discover';
 
   const searchHits = useMemo(() => {
@@ -818,20 +811,6 @@ export function HomeServicesPage() {
             {payMethod === 'UPI' ? (
               <PaymentGatewayChoices value={gateway} onChange={setGateway} options={gateways.options} />
             ) : null}
-            {instaAssistSplitPay ? (
-              <HomeServicePriceBreakup
-                visit={visit}
-                platformFee={platformFee}
-                commission={buyerCommission}
-                commissionPercent={instaAssistBuyerCommissionPercent}
-                codFee={0}
-                total={total}
-                helperLabourCommission={helperLabourCommission}
-                helperLabourCommissionPercent={instaAssistLabourCommissionPercent}
-                cashAtVisit={helperCashAtVisit}
-                payOnlineNow={onlineBookingDue}
-              />
-            ) : null}
             {payMethod === 'UPI' && walletBalance > 0 ? (
               <label className="hlm-hs-wallet-use">
                 <input
@@ -881,7 +860,7 @@ export function HomeServicesPage() {
                 {money(total)} total · {money(walletCredit)} from wallet
               </span>
             ) : null}
-            {!instaAssistSplitPay ? (
+            {payMethod === 'UPI' ? (
               <button
                 type="button"
                 className="hlm-hs-breakup-link"

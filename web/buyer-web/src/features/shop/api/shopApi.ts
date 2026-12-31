@@ -1002,6 +1002,17 @@ export async function fetchWalletBalance(token: string): Promise<WalletBalanceDt
   return apiRequest<WalletBalanceDto>('/api/v1/payments/wallet/me', { token });
 }
 
+export async function initiateWalletLoad(
+  token: string,
+  body: { townId: string; amount: number; gateway?: string },
+) {
+  return apiRequest<{ paymentId?: string; checkout?: GatewayCheckout }>('/api/v1/payments/wallet/load', {
+    method: 'POST',
+    token,
+    body,
+  });
+}
+
 export async function fetchWalletTransactions(
   token: string,
   opts: { limit?: number; offset?: number } = {},

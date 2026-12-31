@@ -1,18 +1,20 @@
 package com.hyperlocalmart.payment.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
+import com.hyperlocalmart.payment.dto.request.WalletLoadRequest;
+import com.hyperlocalmart.payment.dto.response.PaymentResponse;
 import com.hyperlocalmart.payment.dto.response.WalletBalanceResponse;
 import com.hyperlocalmart.payment.dto.response.WalletTransactionListResponse;
 import com.hyperlocalmart.payment.security.AuthUserPrincipal;
+import com.hyperlocalmart.payment.service.BuyerWalletLoadService;
 import com.hyperlocalmart.payment.service.WalletService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/payments/wallet")
@@ -20,12 +22,28 @@ import org.springframework.web.bind.annotation.RestController;
 public class WalletController {
 
     private final WalletService walletService;
+    private final BuyerWalletLoadService buyerWalletLoadService;
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<WalletBalanceResponse>> myBalance(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, walletService.getBalance(principal.getUserId())));
+    }
+
+    @PostMapping("/load")
+    public ResponseEntity<ApiResponse<PaymentResponse>> load(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody WalletLoadRequest request,
+            HttpServletRequest httpRequest) {
+        PaymentResponse payment = buyerWalletLoadService.initiate(
+                principal.getUserId(),
+                request.getTownId(),
+                request.getAmount(),
+                request.getGateway(),
+                idempotencyKey);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest, payment));
     }
 
     @GetMapping("/me/transactions")

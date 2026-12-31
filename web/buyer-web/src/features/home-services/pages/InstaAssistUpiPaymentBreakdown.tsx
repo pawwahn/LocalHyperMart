@@ -25,7 +25,6 @@ export function InstaAssistUpiPaymentBreakdown({
   buyerCommission,
   buyerCommissionPercent,
   helperLabourCommission,
-  helperLabourCommissionPercent,
   cashToHelper,
   payOnlineNow,
   total,
@@ -33,10 +32,7 @@ export function InstaAssistUpiPaymentBreakdown({
 }: InstaAssistUpiBreakdownProps) {
   const buyerLabel =
     buyerCommissionPercent > 0 ? `Service commission (${buyerCommissionPercent}%)` : 'Service commission';
-  const helperLabel =
-    helperLabourCommissionPercent > 0
-      ? `Helper commission (${helperLabourCommissionPercent}%)`
-      : 'Helper commission';
+  const helperLabel = 'Helper Advance';
 
   return (
     <div

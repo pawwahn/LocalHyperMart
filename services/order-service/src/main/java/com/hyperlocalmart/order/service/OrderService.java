@@ -671,6 +671,7 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.PAYMENT_PENDING) {
             return;
         }
+        refundStoreCreditOnPaymentFailed(order, request.getBuyerId());
         order.setStatus(OrderStatus.PAYMENT_FAILED);
         order.setPaymentStatus(PaymentStatus.FAILED);
         orderRepository.save(order);
@@ -685,6 +686,27 @@ public class OrderService {
         notificationClient.notifyPaymentFailed(
                 order.getTownId(), order.getId(), order.getBuyerId(), order.getBuyerPhoneSnapshot(),
                 order.getOrderNumber());
+    }
+
+    private void refundStoreCreditOnPaymentFailed(Order order, UUID buyerId) {
+        if (order == null || buyerId == null) {
+            return;
+        }
+        BigDecimal applied = order.getStoreCreditApplied() == null
+                ? BigDecimal.ZERO
+                : order.getStoreCreditApplied().max(BigDecimal.ZERO);
+        if (applied.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        paymentClient.creditWallet(
+                buyerId,
+                applied,
+                "ORDER_CHECKOUT_REFUND",
+                order.getId(),
+                order.getId(),
+                null,
+                "Payment failed — wallet restored for " + order.getOrderNumber());
+        order.setStoreCreditApplied(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
     }
 
     @Transactional

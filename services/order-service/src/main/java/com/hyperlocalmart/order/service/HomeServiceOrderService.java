@@ -158,9 +158,8 @@ public class HomeServiceOrderService {
         BigDecimal buyerCommissionPercent = instaAssist
                 ? money(settings.instaAssistBuyerCommissionPercent())
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal buyerCommissionAmount = visitOrFixed
-                .multiply(buyerCommissionPercent)
-                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal buyerCommissionAmount = com.hyperlocalmart.order.money.RupeeCommissionRounding.percentOf(
+                visitOrFixed, buyerCommissionPercent);
         BigDecimal labourCommissionPercent = instaAssist
                 ? money(settings.instaAssistLabourCommissionPercent())
                 : money(settings.labourCommissionPercent());
@@ -261,6 +260,7 @@ public class HomeServiceOrderService {
         if (order.getStatus() != HomeServiceOrderStatus.AWAITING_PAYMENT) {
             return;
         }
+        refundWalletIfApplied(order, buyerId, "Online payment failed");
         order.setPaymentStatus(HomeServicePaymentStatus.FAILED);
         order.setUpdatedBy(buyerId);
         orderRepository.save(order);
@@ -292,6 +292,9 @@ public class HomeServiceOrderService {
             markOnlinePaid(orderId, buyerId, BigDecimal.ZERO);
             throw new BusinessException(ErrorCode.CONFLICT, "Booking is already covered");
         }
+        applyWalletTowardBooking(order, buyerId, true);
+        orderRepository.save(order);
+        due = bookingDueOnline(order);
         return paymentClient.initiatePayment(
                 buyerId,
                 order.getId(),

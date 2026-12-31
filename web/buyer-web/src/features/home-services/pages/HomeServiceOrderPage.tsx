@@ -9,9 +9,12 @@ import {
   realertHomeServiceHelpers,
   requestHomeServiceCompleteOtp,
   requestHomeServiceStartOtp,
+  retryHomeServicePayment,
   syncHomeServicePayment,
   type HomeServiceOrder,
 } from '../api/homeServicesApi';
+import { CheckoutDismissedError, openGatewayCheckout } from '@/features/shop/lib/gatewayCheckout';
+import { confirmOnlinePaymentResilient } from '@/features/shop/api/shopApi';
 import { StarRating } from '@/features/shop/components/StarRating';
 import { fetchLatestHomeServiceVisitOtp } from '../lib/homeServiceVisitOtpFromAlerts';
 import { jobPhoto } from './homeServiceImages';
@@ -145,6 +148,34 @@ export function HomeServiceOrderPage() {
       setOrder(o);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Payment sync failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retryPay() {
+    if (!token || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payment = await retryHomeServicePayment(token, orderId);
+      const checkout = payment?.checkout;
+      if (!checkout?.gatewayOrderId) {
+        throw new Error('Could not start payment');
+      }
+      const paid = await openGatewayCheckout(checkout);
+      await confirmOnlinePaymentResilient(token, {
+        gateway: 'RAZORPAY',
+        gatewayOrderId: checkout.gatewayOrderId,
+        razorpayOrderId: paid.razorpayOrderId,
+        razorpayPaymentId: paid.razorpayPaymentId,
+        razorpaySignature: paid.razorpaySignature,
+      });
+      setOrder(await syncHomeServicePayment(token, orderId));
+    } catch (e) {
+      if (!(e instanceof CheckoutDismissedError)) {
+        setError(e instanceof Error ? e.message : 'Payment failed');
+      }
     } finally {
       setBusy(false);
     }
@@ -370,11 +401,22 @@ export function HomeServiceOrderPage() {
                 }
               />
             ) : null}
-            {(order.status === 'AWAITING_PAYMENT' || order.status === 'BALANCE_DUE') && (
-              <button type="button" className="hlm-hs-rate" disabled={busy} onClick={() => void syncPay()}>
-                {busy ? 'Checking…' : 'I paid — sync'}
-              </button>
-            )}
+            {(order.status === 'AWAITING_PAYMENT' || order.status === 'BALANCE_DUE') ? (
+              <div className="hlm-hs-pay-actions">
+                <p className="hlm-hs-muted hlm-hs-pay-hint">
+                  Payment failed or closed? Tap <strong>Pay again</strong>. Already paid on UPI? Tap{' '}
+                  <strong>Sync status</strong> (wallet used earlier is restored if the online payment failed).
+                </p>
+                <div className="hlm-hs-pay-btns">
+                  <button type="button" className="hlm-hs-pay-primary" disabled={busy} onClick={() => void retryPay()}>
+                    {busy ? 'Please wait…' : 'Pay again'}
+                  </button>
+                  <button type="button" className="hlm-hs-rate" disabled={busy} onClick={() => void syncPay()}>
+                    {busy ? 'Checking…' : 'Sync status'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {showRateCard ? (
               <div className="hlm-hs-rating">
                 <p>

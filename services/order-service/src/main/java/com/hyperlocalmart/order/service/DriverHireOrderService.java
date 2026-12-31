@@ -26,6 +26,7 @@ import com.hyperlocalmart.order.entity.OrderStatus;
 import com.hyperlocalmart.order.entity.PaymentStatus;
 import com.hyperlocalmart.order.repository.DriverHireDaySeqRepository;
 import com.hyperlocalmart.order.repository.DriverHireInviteRepository;
+import com.hyperlocalmart.order.repository.DriverHireOrderRatingRepository;
 import com.hyperlocalmart.order.repository.DriverHireOrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,6 +63,7 @@ public class DriverHireOrderService {
     private final NotificationClient notificationClient;
     private final DriverHireOtpService otpService;
     private final DriverHireDriverSearchService driverSearchService;
+    private final DriverHireOrderRatingRepository ratingRepository;
 
     @Transactional(readOnly = true)
     public DriverHireAvailableDriversResponse availableDrivers(
@@ -190,6 +192,7 @@ public class DriverHireOrderService {
         if (order.getStatus() != DriverHireOrderStatus.AWAITING_PAYMENT) {
             return;
         }
+        refundWalletIfApplied(order, buyerId, "Online payment failed");
         order.setPaymentStatus("FAILED");
         order.setUpdatedBy(buyerId);
         orderRepository.save(order);
@@ -211,6 +214,9 @@ public class DriverHireOrderService {
             markOnlinePaid(orderId, buyerId);
             throw new BusinessException(ErrorCode.CONFLICT, "Booking fee is already covered");
         }
+        applyWalletTowardBookingFee(order, buyerId, true);
+        orderRepository.save(order);
+        due = bookingFeeDueOnline(order);
         return paymentClient.initiatePayment(
                 buyerId,
                 order.getId(),
@@ -477,8 +483,9 @@ public class DriverHireOrderService {
 
     @Transactional(readOnly = true)
     public DriverHireOrderResponse buyerOrder(UUID buyerId, UUID orderId) {
-        return toResponse(orderRepository.findByIdAndBuyerId(orderId, buyerId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found")));
+        DriverHireOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        return enrichBuyerRating(toResponse(order));
     }
 
     @Transactional(readOnly = true)
@@ -631,6 +638,81 @@ public class DriverHireOrderService {
     }
 
     private static final int TRIP_START_LEAD_MINUTES = 15;
+
+    private void refundWalletIfApplied(DriverHireOrder order, UUID buyerId, String reason) {
+        BigDecimal applied = walletAppliedOnOrder(order);
+        if (applied.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        paymentClient.creditWallet(
+                buyerId,
+                applied,
+                "DRIVER_HIRE_BOOKING_REFUND",
+                order.getId(),
+                order.getId(),
+                null,
+                reason + " — " + order.getOrderNumber());
+        order.setWalletAppliedAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    @Transactional
+    public DriverHireOrderResponse rateDriver(UUID buyerId, UUID orderId, RateDriverHireOrderRequest request) {
+        DriverHireOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        if (order.getStatus() != DriverHireOrderStatus.COMPLETED) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Rate your driver after the trip is completed");
+        }
+        if (order.getAssignedDriverUserId() == null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "No driver was assigned on this booking");
+        }
+        if (ratingRepository.findByOrderId(orderId).isPresent()) {
+            return enrichBuyerRating(toResponse(order));
+        }
+        int stars = request.getStars() == null ? 0 : request.getStars();
+        if (stars < 1 || stars > 5) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Choose 1 to 5 stars");
+        }
+        String comment = request.getComment() == null ? null : request.getComment().trim();
+        if (comment != null && comment.length() > 400) {
+            comment = comment.substring(0, 400);
+        }
+        ratingRepository.save(DriverHireOrderRating.builder()
+                .orderId(order.getId())
+                .buyerId(buyerId)
+                .driverUserId(order.getAssignedDriverUserId())
+                .townId(order.getTownId())
+                .stars((short) stars)
+                .comment(comment == null || comment.isBlank() ? null : comment)
+                .build());
+        syncDriverRatingAggregate(order.getAssignedDriverUserId());
+        return enrichBuyerRating(toResponse(order));
+    }
+
+    private void syncDriverRatingAggregate(UUID driverUserId) {
+        List<DriverHireOrderRating> rows =
+                ratingRepository.findByDriverUserIdOrderByCreatedAtDesc(driverUserId);
+        if (rows.isEmpty()) {
+            return;
+        }
+        int count = rows.size();
+        int starSum = rows.stream().mapToInt(DriverHireOrderRating::getStars).sum();
+        BigDecimal avg = BigDecimal.valueOf(starSum)
+                .divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+        hireDriverClient.applyRatingAggregate(driverUserId, avg, count);
+    }
+
+    private DriverHireOrderResponse enrichBuyerRating(DriverHireOrderResponse response) {
+        if (response == null || response.getId() == null) {
+            return response;
+        }
+        DriverHireOrderRating rating = ratingRepository.findByOrderId(response.getId()).orElse(null);
+        boolean completed = DriverHireOrderStatus.COMPLETED.name().equals(response.getStatus());
+        boolean hasRating = rating != null;
+        response.setMyRatingStars(hasRating ? (int) rating.getStars() : null);
+        response.setMyRatingComment(hasRating ? rating.getComment() : null);
+        response.setCanRateDriver(completed && response.getAssignedDriverUserId() != null && !hasRating);
+        return response;
+    }
 
     private void applyWalletTowardBookingFee(DriverHireOrder order, UUID buyerId, boolean useWallet) {
         if (!useWallet) {

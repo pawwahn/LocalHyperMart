@@ -5,6 +5,7 @@ import com.hyperlocalmart.common.exception.ErrorCode;
 import com.hyperlocalmart.user.client.TownPlatformClient;
 import com.hyperlocalmart.user.dto.request.HireDriverModerationRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRatesRequest;
+import com.hyperlocalmart.user.dto.request.ApplyHireDriverRatingAggregateRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverRegisterRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverRegisterOtpVerifyResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverBlockedDateView;
@@ -847,6 +848,26 @@ public class HireDriverService {
             return trimmed.toLowerCase();
         }
         return normalizePlan(trimmed);
+    }
+
+    @Transactional
+    public void applyRatingAggregate(UUID userId, ApplyHireDriverRatingAggregateRequest request) {
+        if (userId == null || request == null || request.getRatingScore() == null) {
+            return;
+        }
+        HireDriverProfile profile = profileRepository.findByUserId(userId).orElse(null);
+        if (profile == null) {
+            return;
+        }
+        BigDecimal score = request.getRatingScore().setScale(2, RoundingMode.HALF_UP);
+        if (score.compareTo(BigDecimal.ONE) < 0) {
+            score = BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (score.compareTo(BigDecimal.valueOf(5)) > 0) {
+            score = BigDecimal.valueOf(5).setScale(2, RoundingMode.HALF_UP);
+        }
+        profile.setDisplayRating(score);
+        profileRepository.save(profile);
     }
 
     static LocalDate requireDlValidUntil(LocalDate date) {

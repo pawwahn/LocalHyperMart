@@ -9,6 +9,7 @@ import {
   fetchDriverHireOrder,
   inviteMoreDrivers,
   refundDriverHireBooking,
+  rateDriverHireBooking,
   retryDriverHirePayment,
   syncDriverHirePayment,
   type DriverCard,
@@ -30,6 +31,7 @@ import {
   type DriverHireFareEstimateOpts,
 } from '@/features/driver-hire/lib/driverHireFareEstimate';
 import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
+import { StarRating } from '@/features/shop/components/StarRating';
 
 export function HireDriverOrderPage() {
   const { orderId = '' } = useParams();
@@ -43,6 +45,8 @@ export function HireDriverOrderPage() {
   const [busy, setBusy] = useState(false);
   const [tripOtp, setTripOtp] = useState<string | null>(null);
   const [tripEndOtp, setTripEndOtp] = useState<string | null>(null);
+  const [ratingStars, setRatingStars] = useState(0);
+  const [ratingComment, setRatingComment] = useState('');
 
   const refresh = useCallback(async () => {
     if (!session?.accessToken || !orderId) return;
@@ -222,6 +226,51 @@ export function HireDriverOrderPage() {
           onSyncPayment={() => void syncPayment()}
         />
       )}
+
+      {order?.status === 'COMPLETED' && order.assignedDriver && (order.canRateDriver || order.myRatingStars) ? (
+        <article style={{ padding: '0.55rem', borderRadius: 14, border: '1px solid var(--border)', display: 'grid', gap: '0.4rem' }}>
+          <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800 }}>
+            {order.myRatingStars ? 'Your driver rating' : 'Rate your driver'}
+          </p>
+          {order.myRatingStars ? (
+            <>
+              <StarRating value={order.myRatingStars} readOnly size="md" label={`You rated ${order.myRatingStars} stars`} />
+              {order.myRatingComment ? (
+                <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)' }}>&ldquo;{order.myRatingComment}&rdquo;</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <StarRating value={ratingStars} onChange={setRatingStars} size="md" label="Tap stars" />
+              <textarea
+                value={ratingComment}
+                onChange={(e) => setRatingComment(e.target.value)}
+                placeholder="Optional comment"
+                rows={2}
+                style={{ width: '100%', fontSize: '0.78rem', borderRadius: 10, border: '1px solid var(--border)', padding: '0.4rem' }}
+              />
+              <button
+                type="button"
+                disabled={busy || ratingStars < 1}
+                onClick={() => {
+                  if (!session?.accessToken) return;
+                  setBusy(true);
+                  void rateDriverHireBooking(session.accessToken, order.id, {
+                    stars: ratingStars,
+                    comment: ratingComment.trim() || undefined,
+                  })
+                    .then(setOrder)
+                    .catch((e) => setError(e instanceof Error ? e.message : 'Could not save rating'))
+                    .finally(() => setBusy(false));
+                }}
+                style={{ padding: '0.5rem', borderRadius: 12, border: 'none', fontWeight: 800, background: '#FFD100', cursor: 'pointer' }}
+              >
+                Submit rating
+              </button>
+            </>
+          )}
+        </article>
+      ) : null}
 
       {inviteOpen && order ? (
         <InviteMoreSheet
@@ -556,7 +605,7 @@ function OrderStatusCard({
               cursor: 'pointer',
             }}
           >
-            {busy ? 'Opening payment…' : 'Pay booking fee'}
+            {busy ? 'Opening payment…' : Number(order.walletAppliedAmount ?? 0) > 0 ? 'Pay again' : 'Pay booking fee'}
           </button>
           <button
             type="button"
@@ -572,8 +621,11 @@ function OrderStatusCard({
               cursor: 'pointer',
             }}
           >
-            I already paid — alert drivers
+            Sync status — alert drivers
           </button>
+          <p style={{ margin: 0, fontSize: '0.68rem', lineHeight: 1.35, color: 'var(--text-muted)', fontWeight: 600 }}>
+            Sync checks Razorpay if you already paid. If UPI failed after wallet was used, tap Pay again — wallet is credited back automatically.
+          </p>
         </article>
       ) : null}
 

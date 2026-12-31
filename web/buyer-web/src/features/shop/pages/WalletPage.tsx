@@ -1,9 +1,12 @@
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { Banner, EmptyState, LoadingBlock } from '@/shared/ui';
+import { useAuth } from '@/shared/auth/AuthContext';
+import { useTown } from '@/shared/town/TownContext';
 import { useShop } from '../hooks/useShop';
 import { useWallet } from '../hooks/useWallet';
-import type { WalletTransactionDto } from '../api/shopApi';
+import { confirmOnlinePaymentResilient, initiateWalletLoad, type WalletTransactionDto } from '../api/shopApi';
+import { CheckoutDismissedError, openRazorpayCheckout } from '../lib/razorpayCheckout';
 
 function money(n: number): string {
   return `₹${n.toFixed(2)}`;
@@ -24,6 +27,8 @@ function shortTitle(tx: WalletTransactionDto): string {
   if (ref === 'ORDER_ITEM_CANCEL') return 'Cancelled';
   if (ref === 'ORDER_ITEM_RESTORE') return 'Restored';
   if (ref === 'SCRATCH_CARD') return 'Scratch card';
+  if (ref === 'WALLET_LOAD') return 'Top-up';
+  if (ref === 'ORDER_CHECKOUT_REFUND') return 'Refund';
 
   const raw = (tx.title ?? tx.note ?? '').trim().toLowerCase();
   if (raw.includes('checkout')) return 'Checkout';
@@ -42,10 +47,16 @@ function rowLabel(tx: WalletTransactionDto): string {
   return parts.join(' · ');
 }
 
+const TOP_UP_AMOUNTS = [100, 250, 500, 1000];
+
 export function WalletPage() {
+  const { session } = useAuth();
+  const { townId } = useTown();
   const { cart } = useShop();
   const { balance, transactions, hasMore, loading, loadingMore, error, reload, loadMore } =
     useWallet();
+  const [topUpBusy, setTopUpBusy] = useState(false);
+  const [topUpError, setTopUpError] = useState<string | null>(null);
 
   // Always refresh when opening Wallet so balance matches recent cancel credits.
   useEffect(() => {
@@ -73,6 +84,66 @@ export function WalletPage() {
           <p style={styles.balanceAmount}>{money(balance)}</p>
         )}
       </div>
+
+      {session?.accessToken && townId ? (
+        <div style={styles.topUp}>
+          <p style={styles.topUpTitle}>Add money</p>
+          <p style={styles.topUpHint}>Use wallet credit at checkout on grocery, InstaAssist, driver hire, and more.</p>
+          {topUpError ? <p style={styles.topUpErr}>{topUpError}</p> : null}
+          <div style={styles.chips}>
+            {TOP_UP_AMOUNTS.map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                disabled={topUpBusy}
+                style={styles.chip}
+                onClick={() => {
+                  const token = session.accessToken;
+                  if (!token || !townId) return;
+                  setTopUpBusy(true);
+                  setTopUpError(null);
+                  void initiateWalletLoad(token, { townId, amount: amt, gateway: 'RAZORPAY' })
+                    .then(async (payInfo) => {
+                      const checkout = payInfo.checkout;
+                      if (!checkout?.gatewayOrderId || !checkout.keyId) {
+                        throw new Error('Online payment is not available right now.');
+                      }
+                      const paid = await openRazorpayCheckout(
+                        {
+                          keyId: checkout.keyId,
+                          gatewayOrderId: checkout.gatewayOrderId,
+                          amountPaise: checkout.amountPaise ?? amt * 100,
+                          currency: checkout.currency ?? 'INR',
+                          name: checkout.name ?? 'KoyaKart',
+                          description: checkout.description ?? `Wallet top-up ₹${amt}`,
+                        },
+                        { contact: session.phone },
+                      );
+                      await confirmOnlinePaymentResilient(token, {
+                        gateway: 'RAZORPAY',
+                        gatewayOrderId: checkout.gatewayOrderId,
+                        razorpayOrderId: paid.razorpayOrderId,
+                        razorpayPaymentId: paid.razorpayPaymentId,
+                        razorpaySignature: paid.razorpaySignature,
+                      });
+                      await reload();
+                    })
+                    .catch((e) => {
+                      if (!(e instanceof CheckoutDismissedError)) {
+                        setTopUpError(e instanceof Error ? e.message : 'Top-up failed');
+                      }
+                    })
+                    .finally(() => setTopUpBusy(false));
+                }}
+              >
+                +₹{amt}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <Banner tone="warning">Choose your town to add money to the wallet.</Banner>
+      )}
 
       {loading && transactions.length === 0 ? (
         <LoadingBlock label="Loading…" />
@@ -167,6 +238,27 @@ const styles: Record<string, CSSProperties> = {
     padding: '0.4rem 0',
     fontWeight: 700,
     fontSize: '0.82rem',
+    cursor: 'pointer',
+  },
+  topUp: {
+    marginBottom: '0.85rem',
+    padding: '0.55rem',
+    borderRadius: 14,
+    border: '1px solid var(--border)',
+    display: 'grid',
+    gap: '0.4rem',
+  },
+  topUpTitle: { margin: 0, fontSize: '0.86rem', fontWeight: 800 },
+  topUpHint: { margin: 0, fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' },
+  topUpErr: { margin: 0, fontSize: '0.72rem', color: '#b91c1c', fontWeight: 600 },
+  chips: { display: 'flex', flexWrap: 'wrap', gap: '0.4rem' },
+  chip: {
+    padding: '0.45rem 0.7rem',
+    borderRadius: 999,
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+    fontWeight: 800,
+    fontSize: '0.8rem',
     cursor: 'pointer',
   },
 };
