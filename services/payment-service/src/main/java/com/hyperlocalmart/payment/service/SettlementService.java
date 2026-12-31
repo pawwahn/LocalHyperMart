@@ -685,6 +685,7 @@ public class SettlementService {
             case HUB -> collection ? "HUB_COLLECTION" : "HUB_PAYOUT";
             case AGENT -> "AGENT_PAYOUT";
             case HIRE_DRIVER -> collection ? "DRIVER_COLLECTION" : "DRIVER_PAYOUT";
+            case SERVICE_TECHNICIAN -> "TECHNICIAN_PAYOUT";
         };
         townClient.appendAdminAudit(
                 "settlements",

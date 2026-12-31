@@ -4,9 +4,11 @@ import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   fetchDriverDepositRefunds,
+  fetchTechnicianDepositRefunds,
   formatMoney,
   listSettlements,
   payDriverDepositRefund,
+  payTechnicianDepositRefund,
   type DriverDepositRefundRequest,
   type SettlementVm,
 } from '../api/settlementsApi';
@@ -14,6 +16,8 @@ import { PayoutTxnFields, payoutTxnFieldsCss } from './PayoutTxnFields';
 import { settlementPayStripCss } from './SettlementPayStrip';
 import { SettlementAuditSection, type SettlementChangeLogProps } from './SettlementAuditSection';
 import { ListPager } from './ListPager';
+
+type PendingRefund = DriverDepositRefundRequest & { workerKind: 'DRIVER' | 'TECHNICIAN' };
 
 function settlementPaymentLabel(s: SettlementVm): string {
   const mode = (s.payoutMethod ?? '').trim() || '—';
@@ -40,7 +44,7 @@ function isDepositRefundSettlement(s: SettlementVm): boolean {
 export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Props) {
   const [towns, setTowns] = useState<TownVm[]>([]);
   const [townId, setTownId] = useState('');
-  const [pending, setPending] = useState<DriverDepositRefundRequest[]>([]);
+  const [pending, setPending] = useState<PendingRefund[]>([]);
   const [history, setHistory] = useState<SettlementVm[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [payoutMethod, setPayoutMethod] = useState('UPI');
@@ -69,10 +73,14 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
   const refundHistory = useMemo(
     () =>
       history.filter(
-        (s) =>
-          (s.payeeType ?? '').toUpperCase() === 'HIRE_DRIVER'
-          && (s.direction ?? '').toUpperCase() === 'PAYOUT'
-          && isDepositRefundSettlement(s),
+        (s) => {
+          const payee = (s.payeeType ?? '').toUpperCase();
+          return (
+            (payee === 'HIRE_DRIVER' || payee === 'SERVICE_TECHNICIAN')
+            && (s.direction ?? '').toUpperCase() === 'PAYOUT'
+            && isDepositRefundSettlement(s)
+          );
+        },
       ),
     [history],
   );
@@ -86,17 +94,26 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
     setLoading(true);
     setError(null);
     try {
-      const [townList, requests, settlements] = await Promise.all([
+      const [townList, driverRequests, techRequests, driverSettlements, techSettlements] = await Promise.all([
         listTowns(token),
         fetchDriverDepositRefunds(token, townId || undefined),
+        fetchTechnicianDepositRefunds(token, townId || undefined),
         listSettlements(token, {
           payeeType: 'HIRE_DRIVER',
           townId: townId || undefined,
         }),
+        listSettlements(token, {
+          payeeType: 'SERVICE_TECHNICIAN',
+          townId: townId || undefined,
+        }),
       ]);
+      const requests: PendingRefund[] = [
+        ...driverRequests.map((r) => ({ ...r, workerKind: 'DRIVER' as const })),
+        ...techRequests.map((r) => ({ ...r, workerKind: 'TECHNICIAN' as const })),
+      ].sort((a, b) => String(a.requestedAt ?? '').localeCompare(String(b.requestedAt ?? '')));
       setTowns(townList);
       setPending(requests);
-      setHistory(settlements);
+      setHistory([...driverSettlements, ...techSettlements]);
       if (selectedId && !requests.some((r) => r.id === selectedId)) {
         setSelectedId('');
       }
@@ -121,14 +138,19 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
     setError(null);
     setSuccess(null);
     try {
-      const saved = await payDriverDepositRefund(token, {
+      const payInput = {
         refundRequestId: selected.id,
         payoutMethod,
         transactionReference: transactionReference.trim(),
         transactionNotes: transactionNotes.trim() || undefined,
-      });
+      };
+      const saved =
+        selected.workerKind === 'TECHNICIAN'
+          ? await payTechnicianDepositRefund(token, payInput)
+          : await payDriverDepositRefund(token, payInput);
+      const who = selected.displayName ?? (selected.workerKind === 'TECHNICIAN' ? 'technician' : 'driver');
       setSuccess(
-        `Paid ${formatMoney(saved.netAmount)} security deposit refund to ${selected.displayName ?? 'driver'} · ref ${saved.transactionReference ?? transactionReference}`,
+        `Paid ${formatMoney(saved.netAmount)} security deposit refund to ${who} · ref ${saved.transactionReference ?? transactionReference}`,
       );
       setSelectedId('');
       setTransactionReference('');
@@ -207,8 +229,9 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
         <div className="dp-main">
           <Card padding="sm" style={styles.cardPad}>
             <p style={styles.hint}>
-              Drivers who want to leave duty request a refund of their held security deposit. Pay after they are offline
-              with no active trip — books as pass-through payout and clears their deposit ledger.
+              Hire drivers and home-service technicians can request a refund of held security deposit when leaving duty.
+              Penalties are deducted automatically before the request reaches you. Pay after they are offline with no
+              active trip or job — books to finance ledger and clears their deposit balance.
             </p>
             <div className="dp-filters">
               <label style={styles.label}>
@@ -242,7 +265,8 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
                     <tr>
                       <th />
                       <th>Requested</th>
-                      <th>Driver</th>
+                      <th>Role</th>
+                      <th>Name</th>
                       <th>Net refund</th>
                       <th>Note</th>
                     </tr>
@@ -259,7 +283,8 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
                           />
                         </td>
                         <td>{shortWhen(row.requestedAt)}</td>
-                        <td>{row.displayName ?? 'Driver'}</td>
+                        <td>{row.workerKind === 'TECHNICIAN' ? 'Technician' : 'Driver'}</td>
+                        <td>{row.displayName ?? (row.workerKind === 'TECHNICIAN' ? 'Technician' : 'Driver')}</td>
                         <td>
                           {formatMoney(row.requestedAmount)}
                           {(row.penaltiesDeductedAmount ?? 0) > 0

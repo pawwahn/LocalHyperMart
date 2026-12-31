@@ -615,3 +615,55 @@ export async function payDriverDepositRefund(
     body: input,
   });
 }
+
+export type TechnicianDepositRefundRequest = DriverDepositRefundRequest & {
+  workerNote?: string | null;
+};
+
+export async function fetchTechnicianDepositRefunds(
+  token: string,
+  townId?: string,
+): Promise<TechnicianDepositRefundRequest[]> {
+  const q = townId ? `?townId=${encodeURIComponent(townId)}` : '';
+  const data = await apiRequest<{ items: Record<string, unknown>[] }>(
+    `/api/v1/payments/settlements/technician-deposit-refunds${q}`,
+    { token },
+  );
+  return (data.items ?? []).map((row) => ({
+    id: String(row.id),
+    userId: String(row.userId),
+    townId: String(row.townId),
+    displayName: (row.displayName as string) ?? null,
+    requestedAmount: numDeposit(row.requestedAmount),
+    grossCollectedAmount: row.grossCollectedAmount != null ? numDeposit(row.grossCollectedAmount) : null,
+    penaltiesDeductedAmount:
+      row.penaltiesDeductedAmount != null ? numDeposit(row.penaltiesDeductedAmount) : null,
+    penaltyTripCount:
+      row.penaltyTripCount != null && Number.isFinite(Number(row.penaltyTripCount))
+        ? Number(row.penaltyTripCount)
+        : null,
+    currentDepositBalance: row.currentDepositBalance != null ? numDeposit(row.currentDepositBalance) : null,
+    status: String(row.status ?? ''),
+    driverNote: (row.workerNote as string) ?? null,
+    workerNote: (row.workerNote as string) ?? null,
+    settlementId: row.settlementId != null ? String(row.settlementId) : null,
+    requestedAt: (row.requestedAt as string) ?? null,
+    paidAt: (row.paidAt as string) ?? null,
+  }));
+}
+
+export async function payTechnicianDepositRefund(
+  token: string,
+  input: {
+    refundRequestId: string;
+    payoutMethod: string;
+    transactionReference: string;
+    transactionNotes?: string;
+  },
+): Promise<SettlementVm> {
+  return apiRequest<SettlementVm>('/api/v1/payments/settlements/technician-deposit-refunds/pay', {
+    method: 'POST',
+    token,
+    body: input,
+  });
+}

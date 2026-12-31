@@ -1063,6 +1063,15 @@ public class PlatformFinanceLedgerService {
             cashNature = "PASS_THROUGH";
             counterpartyRole = "DELIVERY_AGENT";
             narrative = "Paid delivery agent for completed trips/orders.";
+        } else if (settlement.getPayeeType() == SettlementPayeeType.SERVICE_TECHNICIAN
+                && settlement.getLineItems() != null
+                && settlement.getLineItems().stream()
+                .anyMatch(l -> "SECURITY_DEPOSIT_REFUND".equalsIgnoreCase(l.getLineType()))) {
+            category = "TECHNICIAN_SECURITY_DEPOSIT_REFUND";
+            categoryLabel = "Technician security deposit refund";
+            cashNature = "PASS_THROUGH";
+            counterpartyRole = "SERVICE_TECHNICIAN";
+            narrative = "Refunded refundable security deposit held for home-services technician duty.";
         } else if (settlement.getPayeeType() == SettlementPayeeType.HIRE_DRIVER
                 && settlement.getLineItems() != null
                 && settlement.getLineItems().stream()

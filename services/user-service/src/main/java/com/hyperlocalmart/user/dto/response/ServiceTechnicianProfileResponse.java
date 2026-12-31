@@ -3,6 +3,7 @@ package com.hyperlocalmart.user.dto.response;
 import lombok.Builder;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,4 +31,10 @@ public class ServiceTechnicianProfileResponse {
     private boolean onlineStatus;
     private List<String> skills;
     private Instant updatedAt;
+    private BigDecimal securityDepositBalance;
+    private String securityDepositRefundStatus;
+    private Instant securityDepositRefundRequestedAt;
+    private BigDecimal securityDepositRefundRequestedAmount;
+    private BigDecimal securityDepositRefundPenaltiesDeducted;
+    private Integer securityDepositRefundPenaltyJobCount;
 }
