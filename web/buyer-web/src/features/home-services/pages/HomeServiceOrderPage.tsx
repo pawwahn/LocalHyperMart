@@ -506,7 +506,7 @@ function VisitOtpPanel({
         <p className="hlm-hs-muted">Code sent — check alerts if it is not shown yet.</p>
       ) : (
         <button type="button" className="hlm-hs-rate" disabled={busy} onClick={onRequest}>
-          {busy ? 'Please wait…' : 'Ask for code'}
+          {busy ? 'Please wait…' : 'Show the code'}
         </button>
       )}
       {otp ? (
