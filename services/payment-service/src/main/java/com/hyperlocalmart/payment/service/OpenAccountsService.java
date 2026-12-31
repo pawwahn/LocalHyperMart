@@ -81,6 +81,7 @@ public class OpenAccountsService {
 
     private final Map<UUID, String> vendorNameCache = new HashMap<>();
     private final Map<UUID, String> helperNameCache = new HashMap<>();
+    private final Map<UUID, String> helperPhoneCache = new HashMap<>();
     private final Map<UUID, String> hubNameCache = new HashMap<>();
 
     /** Per scan() — bag keys and vendor-town lists are reused; settlement candidates cached across worker threads. */
@@ -117,6 +118,7 @@ public class OpenAccountsService {
         }
         vendorNameCache.clear();
         helperNameCache.clear();
+        helperPhoneCache.clear();
         hubNameCache.clear();
         scanBagKeys = null;
         settlementBagKeysUnavailable = false;
@@ -1082,16 +1084,21 @@ public class OpenAccountsService {
                         item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
                 .toList();
         if (workScope != OpenWorkScope.PAY_ONLY && !collect.isEmpty()) {
+            BigDecimal labourCommission = labourCommissions(collect);
             BigDecimal platform = platformFees(collect);
             BigDecimal cod = codFees(collect);
-            BigDecimal fee = platform.add(cod);
+            BigDecimal fee = labourCommission.add(platform).add(cod);
             if (fee.signum() > 0) {
+                String extra = labourCommission.signum() > 0
+                        ? "commission " + inr(labourCommission) + " · platform + booker fees · " + cashNote(collect)
+                        : "platform + booker fees · " + cashNote(collect);
                 out.add(line(townId, "VENDOR", technicianUserId, helper, "SEND_BILL",
                         "InstaAssist / home service — helper held COD",
-                        bagsDetail(collect, "platform + booker fees · " + cashNote(collect)),
+                        bagsDetail(collect, extra),
                         periodStart(collect, start), periodEnd(collect, end),
-                        fee, collect.size(), firstOrder(collect), null,
-                        feePart(platform), feePart(cod), null, null, null, null, feePart(shopCodGoodsHeld(collect))));
+                        fee, collect.size(), firstOrder(collect), feePart(labourCommission),
+                        feePart(platform), feePart(cod), null, null, null, null,
+                        feePart(shopCodGoodsHeld(collect)), helperPhone(technicianUserId)));
             }
         }
         if (workScope != OpenWorkScope.RECEIVE_ONLY && !pay.isEmpty()) {
@@ -1134,6 +1141,9 @@ public class OpenAccountsService {
                     .orElse("")
                     .trim();
             String phone = profile.phone() == null ? "" : profile.phone().trim();
+            if (!phone.isEmpty()) {
+                helperPhoneCache.put(userId, phone);
+            }
             if (!name.isEmpty()) {
                 cached = name;
             } else if (!phone.isEmpty()) {
@@ -1146,6 +1156,15 @@ public class OpenAccountsService {
         }
         helperNameCache.put(userId, cached);
         return cached;
+    }
+
+    private String helperPhone(UUID userId) {
+        if (userId == null) {
+            return null;
+        }
+        helperName(userId);
+        String phone = helperPhoneCache.get(userId);
+        return phone == null || phone.isBlank() ? null : phone.trim();
     }
 
     private String shopName(UUID vendorId) {
@@ -1221,6 +1240,12 @@ public class OpenAccountsService {
     private static BigDecimal codFees(List<SettlementCandidateView.Item> items) {
         return items.stream()
                 .map(item -> money(item.getCodFee()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal labourCommissions(List<SettlementCandidateView.Item> items) {
+        return items.stream()
+                .map(item -> money(item.getLabourCommissionAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
@@ -1511,9 +1536,36 @@ public class OpenAccountsService {
             BigDecimal upiAppReceived,
             Integer upiOrderCount,
             BigDecimal shopCodCash) {
+        return line(townId, party, partyId, partyName, action, what, detail, periodStart, periodEnd, amount,
+                itemCount, reference, commission, platformFee, codFee, membershipFee, penalty, upiAppReceived,
+                upiOrderCount, shopCodCash, null);
+    }
+
+    private static Line line(
+            UUID townId,
+            String party,
+            UUID partyId,
+            String partyName,
+            String action,
+            String what,
+            String detail,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            BigDecimal amount,
+            int itemCount,
+            String reference,
+            BigDecimal commission,
+            BigDecimal platformFee,
+            BigDecimal codFee,
+            BigDecimal membershipFee,
+            BigDecimal penalty,
+            BigDecimal upiAppReceived,
+            Integer upiOrderCount,
+            BigDecimal shopCodCash,
+            String partyPhone) {
         return new Line(townId, party, partyId, partyName, action, what, detail,
                 periodStart, periodEnd, amount, itemCount, reference, commission,
-                platformFee, codFee, membershipFee, penalty, upiAppReceived, upiOrderCount, shopCodCash);
+                platformFee, codFee, membershipFee, penalty, upiAppReceived, upiOrderCount, shopCodCash, partyPhone);
     }
 
     public record Line(
@@ -1536,7 +1588,8 @@ public class OpenAccountsService {
             BigDecimal penalty,
             BigDecimal upiAppReceived,
             Integer upiOrderCount,
-            BigDecimal shopCodCash) {
+            BigDecimal shopCodCash,
+            String partyPhone) {
     }
 
     public static Line driverSecurityDepositRefundLine(

@@ -43,6 +43,8 @@ public class TownDuesResponse {
         String party;
         UUID partyId;
         String partyName;
+        /** Login mobile for tooltip / support (helpers, vendors, agents when known). */
+        String partyPhone;
         /** SEND_BILL, COLLECT, PAY, or CONFIRM. */
         String action;
         String what;

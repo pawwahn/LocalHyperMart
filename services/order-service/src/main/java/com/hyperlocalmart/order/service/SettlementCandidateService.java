@@ -451,6 +451,9 @@ public class SettlementCandidateService {
                 .setScale(2, RoundingMode.HALF_UP);
         boolean splitVisitCash = HomeServiceSettlementMoney.instaAssistVisitCashAtDoor(order);
         BigDecimal sendBillFees = HomeServiceSettlementMoney.technicianSendBillFees(order);
+        BigDecimal labourCommission = heldCash && !splitVisitCash
+                ? HomeServiceSettlementMoney.commissionAmount(order)
+                : null;
         BigDecimal buyerUpiCheckout = heldCash && splitVisitCash
                 ? HomeServiceSettlementMoney.onlineAmountDueBeforeWallet(order)
                 : order.buyerPayableSnapshot();
@@ -477,6 +480,7 @@ public class SettlementCandidateService {
                 .parlourPaymentFee(null)
                 .onlineRemittanceAmount(heldCash ? null : remittance)
                 .buyerPayableTotal(buyerUpiCheckout)
+                .labourCommissionAmount(labourCommission)
                 .build();
     }
 

@@ -85,5 +85,7 @@ public class SettlementCandidateView {
         BigDecimal buyerDeliveryFee;
         /** InstaAssist / home-service buyer checkout total (UPI). */
         BigDecimal buyerPayableTotal;
+        /** Helper labour commission when technician held buyer COD. */
+        BigDecimal labourCommissionAmount;
     }
 }

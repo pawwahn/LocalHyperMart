@@ -61,5 +61,10 @@ public class SettlementCandidateResponse {
         BigDecimal buyerDeliveryFee;
         /** InstaAssist / home-service: buyer payable at checkout (UPI total). */
         BigDecimal buyerPayableTotal;
+        /**
+         * Helper labour commission KoyaKart bills when the technician held buyer COD
+         * (not InstaAssist split-pay — commission already collected online).
+         */
+        BigDecimal labourCommissionAmount;
     }
 }

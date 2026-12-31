@@ -563,6 +563,50 @@ class OpenAccountsServiceTest {
     }
 
     @Test
+    void homeServiceCodHeld_showsLabourCommissionOnSendBill() {
+        UUID helperUserId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        when(orderClient.deliveredVendorTowns(any(), any())).thenReturn(List.of(
+                new OrderClient.VendorTown(helperUserId, townId)));
+        when(orderClient.settlementBagKeys(any(), any())).thenReturn(
+                List.of(new OrderClient.BagKey(helperUserId, townId, orderId)));
+        when(userClient.getById(helperUserId)).thenReturn(new UserClient.UserProfileInternal(
+                helperUserId, "9884445938", "Manohar", "Reddy", null, List.of(), null, "ACTIVE"));
+        when(settlementService.listCandidates(eq(townId), eq(helperUserId), any(), any())).thenReturn(
+                SettlementCandidateView.builder()
+                        .vendorId(helperUserId)
+                        .townId(townId)
+                        .pendingClaimChargebacks(BigDecimal.ZERO)
+                        .items(List.of(
+                                SettlementCandidateView.Item.builder()
+                                        .subOrderId(orderId)
+                                        .orderId(orderId)
+                                        .orderNumber("HS3112260010")
+                                        .paymentMethod("COD")
+                                        .vendorAgentDelivery(true)
+                                        .codCashLocation("WITH_VENDOR")
+                                        .subtotal(new BigDecimal("427.00"))
+                                        .platformFee(new BigDecimal("5.00"))
+                                        .labourCommissionAmount(new BigDecimal("21.35"))
+                                        .placedAt(Instant.parse("2026-12-31T10:00:00Z"))
+                                        .deliveredAt(Instant.parse("2026-12-31T12:00:00Z"))
+                                        .alreadySettled(false)
+                                        .build()))
+                        .build());
+
+        List<OpenAccountsService.Line> lines = openAccountsService.scan(null, null);
+
+        OpenAccountsService.Line bill = lines.stream()
+                .filter(l -> "SEND_BILL".equals(l.action()) && helperUserId.equals(l.partyId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(bill.commission()).isEqualByComparingTo("21.35");
+        assertThat(bill.platformFee()).isEqualByComparingTo("5.00");
+        assertThat(bill.amount()).isEqualByComparingTo("26.35");
+        assertThat(bill.partyPhone()).isEqualTo("9884445938");
+    }
+
+    @Test
     void homeServiceUpiBooking_showsPayHelperOnAccountsTab() {
         UUID helperUserId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();

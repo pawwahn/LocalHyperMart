@@ -7,6 +7,7 @@ export type TownDueLine = {
   party: DueParty;
   partyId?: string | null;
   partyName?: string | null;
+  partyPhone?: string | null;
   action: DueAction;
   what: string;
   detail?: string | null;
@@ -79,6 +80,7 @@ function normalizeLine(raw: TownDueLine & Record<string, unknown>): TownDueLine 
     upiAppReceived: asFee(raw.upiAppReceived ?? snake.upi_app_received),
     upiOrderCount: asFee(raw.upiOrderCount ?? snake.upi_order_count),
     detail: (raw.detail ?? snake.detail) as string | null | undefined,
+    partyPhone: (raw.partyPhone ?? snake.party_phone) as string | null | undefined,
     hubPaymentRequestId: (raw.hubPaymentRequestId ?? snake.hub_payment_request_id) as string | null | undefined,
     paymentNotes: (raw.paymentNotes ?? snake.payment_notes) as string | null | undefined,
   };

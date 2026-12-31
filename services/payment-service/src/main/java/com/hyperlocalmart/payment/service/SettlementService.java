@@ -165,6 +165,7 @@ public class SettlementService {
                             .shopRiderPayAmount(item.shopRiderPayAmount())
                             .buyerDeliveryFee(item.buyerDeliveryFee())
                             .buyerPayableTotal(item.buyerPayableTotal())
+                            .labourCommissionAmount(item.labourCommissionAmount())
                             .alreadySettled(settled.contains(item.subOrderId()))
                             .riderPassThroughSettled(riderSettled.contains(item.subOrderId()))
                             .build();
@@ -268,6 +269,7 @@ public class SettlementService {
                 .setScale(2, RoundingMode.HALF_UP);
 
         List<VendorClient.OrderLine> orderLines = resolved.stream()
+                .filter(item -> !isHomeServiceOrder(item.orderNumber()))
                 .map(item -> new VendorClient.OrderLine(
                         item.subtotal() == null ? BigDecimal.ZERO : item.subtotal(),
                         item.placedAt(),
@@ -280,9 +282,18 @@ public class SettlementService {
                 orderLines,
                 false,
                 collection);
-        BigDecimal commission = feeQuote.totalFeeAmount() == null
+        BigDecimal labourCommission = collection
+                ? resolved.stream()
+                .filter(item -> isHomeServiceOrder(item.orderNumber()))
+                .map(item -> nz(item.labourCommissionAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal commission = (feeQuote.totalFeeAmount() == null
                 ? BigDecimal.ZERO
-                : feeQuote.totalFeeAmount().setScale(2, RoundingMode.HALF_UP);
+                : feeQuote.totalFeeAmount().setScale(2, RoundingMode.HALF_UP))
+                .add(labourCommission)
+                .setScale(2, RoundingMode.HALF_UP);
         if (commission.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Billing fees cannot be negative");
         }
@@ -1765,6 +1776,7 @@ public class SettlementService {
                         null,
                         null,
                         null,
+                        null,
                         null))
                 .toList();
 
@@ -2221,6 +2233,10 @@ public class SettlementService {
         }
         String key = paymentMethod.trim().toUpperCase();
         return "COD".equals(key) || "CASH".equals(key);
+    }
+
+    private static boolean isHomeServiceOrder(String orderNumber) {
+        return orderNumber != null && orderNumber.startsWith("HS");
     }
 
     private void requireVendorPayeeId(UUID vendorId) {

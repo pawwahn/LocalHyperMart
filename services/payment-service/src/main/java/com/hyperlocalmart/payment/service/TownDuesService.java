@@ -230,6 +230,7 @@ public class TownDuesService {
                         open.upiAppReceived(),
                         open.upiOrderCount(),
                         open.shopCodCash(),
+                        open.partyPhone(),
                         null,
                         null,
                         null,
@@ -270,6 +271,7 @@ public class TownDuesService {
                     date(row[5]),
                     amount,
                     count,
+                    null,
                     null,
                     null,
                     null,
@@ -330,6 +332,7 @@ public class TownDuesService {
                     money(row.getTotalAmount()),
                     1,
                     row.getDocumentNumber(),
+                    null,
                     null,
                     null,
                     null,
@@ -429,6 +432,7 @@ public class TownDuesService {
                     null,
                     null,
                     shopCod,
+                    null,
                     settlementDueId(row, action),
                     null,
                     null,
@@ -487,6 +491,7 @@ public class TownDuesService {
                             end,
                             money(franchise.amount()),
                             1,
+                            null,
                             null,
                             null,
                             null,
@@ -569,6 +574,7 @@ public class TownDuesService {
                             end,
                             money(allowance.amount()),
                             1,
+                            null,
                             null,
                             null,
                             null,
@@ -775,6 +781,7 @@ public class TownDuesService {
             BigDecimal upiAppReceived,
             Integer upiOrderCount,
             BigDecimal shopCodCash,
+            String partyPhone,
             UUID settlementId,
             UUID submissionId,
             UUID hubPaymentRequestId,
@@ -786,6 +793,7 @@ public class TownDuesService {
                     .party(party)
                     .partyId(partyId)
                     .partyName(partyName)
+                    .partyPhone(partyPhone)
                     .action(action)
                     .what(what)
                     .detail(detail)

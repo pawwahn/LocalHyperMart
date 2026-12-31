@@ -529,7 +529,11 @@ export function TownDuesPage() {
   );
 
   const partyPhone = useCallback(
-    (line: TownDueLine) => (line.partyId ? loginPhones.get(line.partyId) : undefined),
+    (line: TownDueLine) => {
+      const fromApi = line.partyPhone?.trim();
+      if (fromApi) return fromApi;
+      return line.partyId ? loginPhones.get(line.partyId) : undefined;
+    },
     [loginPhones],
   );
 
