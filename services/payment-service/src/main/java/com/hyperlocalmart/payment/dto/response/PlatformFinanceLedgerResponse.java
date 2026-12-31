@@ -56,6 +56,10 @@ public class PlatformFinanceLedgerResponse {
     private BigDecimal walletStoreCredit;
     /** Chauffeur booking fees credited to buyer wallet (not a Razorpay refund). */
     private BigDecimal walletDriverHireRefund;
+    /** Buyer-funded wallet credits in the period (paired with {@link #walletTopUpCash}). */
+    private BigDecimal walletBuyerTopUp;
+    /** Online collections for buyer wallet top-up — increases wallet liability, not platform revenue. */
+    private BigDecimal walletTopUpCash;
 
     @Builder.Default
     private List<CategoryTotal> categoryTotals = new ArrayList<>();

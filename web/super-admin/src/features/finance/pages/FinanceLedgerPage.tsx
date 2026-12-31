@@ -534,9 +534,24 @@ export function FinanceLedgerPage() {
               />
               <SummaryCard
                 compact
+                label="Top-up (bank)"
+                value={money(report?.walletTopUpCash)}
+                help="Buyer paid online to load wallet · cash book"
+                tone="in"
+              />
+              <SummaryCard
+                compact
+                label="Top-up (wallet)"
+                value={money(report?.walletBuyerTopUp)}
+                help="Same amount credited to buyer store credit · tap for list"
+                tone="out"
+                onClick={() => setWalletMetricOpen('topUp')}
+              />
+              <SummaryCard
+                compact
                 label="Gifted"
                 value={money(report?.walletGranted)}
-                help="All wallet credits in period · tap for list"
+                help="Promotional wallet credits (not buyer top-up) · tap for list"
                 tone="out"
                 onClick={() => setWalletMetricOpen('gifted')}
               />

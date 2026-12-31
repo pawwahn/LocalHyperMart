@@ -21,6 +21,7 @@ import com.hyperlocalmart.payment.entity.VendorShopRiderPayment;
 import com.hyperlocalmart.payment.entity.WalletAccount;
 import com.hyperlocalmart.payment.entity.WalletTransaction;
 import com.hyperlocalmart.payment.repository.BuyerMembershipPurchaseRepository;
+import com.hyperlocalmart.payment.repository.BuyerWalletLoadRequestRepository;
 import com.hyperlocalmart.payment.repository.CodHubPlatformRemittanceRepository;
 import com.hyperlocalmart.payment.repository.PaymentRepository;
 import com.hyperlocalmart.payment.repository.RefundRepository;
@@ -61,8 +62,8 @@ public class PlatformFinanceLedgerService {
             "Cash book of platform bank/gateway movements for the period (IST). "
                     + "PASS_THROUGH rows are buyer collections or vendor/agent payouts for marketplace goods/services; "
                     + "OPERATING rows are KoyaKart revenue (membership, driver hire subscription, franchise) or refunds. "
-                    + "WALLET rows (scratch, referral, store credit, checkout use) are every rupee of wallet "
-                    + "liability — they are not bank/UTR movements. "
+                    + "WALLET rows (scratch, referral, store credit, buyer top-up credit, checkout use) track wallet "
+                    + "liability — only buyer top-up has a matching bank line (WALLET_TOPUP collection). "
                     + "SHOP_DISBURSE rows are shops paying vendor-agent delivery partners (cash/UPI at shop) — "
                     + "shown for audit visibility; they are not KoyaKart bank outflows. "
                     + "Reconcile bank lines with Razorpay settlement reports; reconcile wallet with Scratch and Referrals reports.";
@@ -74,6 +75,7 @@ public class PlatformFinanceLedgerService {
     private final BuyerMembershipPurchaseRepository membershipPurchaseRepository;
     private final WalletTransactionRepository walletTransactionRepository;
     private final WalletAccountRepository walletAccountRepository;
+    private final BuyerWalletLoadRequestRepository buyerWalletLoadRequestRepository;
     private final PayeeDisplayNameService payeeDisplayNameService;
     private final HireDriverClient hireDriverClient;
     private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
@@ -98,6 +100,8 @@ public class PlatformFinanceLedgerService {
                 rows.add(fromDriverHireAcceptTopUpPayment(payment));
             } else if (isDriverHireBookingPayment(payment)) {
                 rows.add(fromDriverHireBookingPayment(payment));
+            } else if (isBuyerWalletLoadPayment(payment)) {
+                rows.add(fromBuyerWalletLoadPayment(payment));
             } else {
                 rows.add(fromOnlinePayment(payment));
             }
@@ -198,6 +202,8 @@ public class PlatformFinanceLedgerService {
         BigDecimal walletReferral = BigDecimal.ZERO;
         BigDecimal walletStoreCredit = BigDecimal.ZERO;
         BigDecimal walletDriverHireRefund = BigDecimal.ZERO;
+        BigDecimal walletBuyerTopUp = BigDecimal.ZERO;
+        BigDecimal walletTopUpCash = BigDecimal.ZERO;
 
         Map<String, PlatformFinanceLedgerResponse.CategoryTotal> categoryMap = new LinkedHashMap<>();
         Map<UUID, PlatformFinanceLedgerResponse.TownCashTotal> townMap = new LinkedHashMap<>();
@@ -238,16 +244,20 @@ public class PlatformFinanceLedgerService {
             }
             if (wallet) {
                 if ("OUT".equals(row.getDirection())) {
-                    walletGranted = walletGranted.add(amt);
-                    if ("WALLET_SCRATCH".equals(row.getCategory())) {
-                        walletScratch = walletScratch.add(amt);
-                    } else if ("WALLET_REFERRAL_REFEREE".equals(row.getCategory())
-                            || "WALLET_REFERRAL_REFERRER".equals(row.getCategory())) {
-                        walletReferral = walletReferral.add(amt);
-                    } else if ("WALLET_STORE_CREDIT".equals(row.getCategory())) {
-                        walletStoreCredit = walletStoreCredit.add(amt);
-                    } else if ("WALLET_DRIVER_HIRE_REFUND".equals(row.getCategory())) {
-                        walletDriverHireRefund = walletDriverHireRefund.add(amt);
+                    if ("WALLET_TOPUP".equals(row.getCategory())) {
+                        walletBuyerTopUp = walletBuyerTopUp.add(amt);
+                    } else {
+                        walletGranted = walletGranted.add(amt);
+                        if ("WALLET_SCRATCH".equals(row.getCategory())) {
+                            walletScratch = walletScratch.add(amt);
+                        } else if ("WALLET_REFERRAL_REFEREE".equals(row.getCategory())
+                                || "WALLET_REFERRAL_REFERRER".equals(row.getCategory())) {
+                            walletReferral = walletReferral.add(amt);
+                        } else if ("WALLET_STORE_CREDIT".equals(row.getCategory())) {
+                            walletStoreCredit = walletStoreCredit.add(amt);
+                        } else if ("WALLET_DRIVER_HIRE_REFUND".equals(row.getCategory())) {
+                            walletDriverHireRefund = walletDriverHireRefund.add(amt);
+                        }
                     }
                 } else {
                     walletRedeemed = walletRedeemed.add(amt);
@@ -256,7 +266,9 @@ public class PlatformFinanceLedgerService {
             }
             if ("IN".equals(row.getDirection())) {
                 totalIn = totalIn.add(amt);
-                if ("PASS_THROUGH".equals(row.getCashNature())) {
+                if ("WALLET_TOPUP".equals(row.getCategory())) {
+                    walletTopUpCash = walletTopUpCash.add(amt);
+                } else if ("PASS_THROUGH".equals(row.getCashNature())) {
                     passIn = passIn.add(amt);
                 } else {
                     platformIn = platformIn.add(amt);
@@ -326,6 +338,8 @@ public class PlatformFinanceLedgerService {
                 .walletReferral(scale(walletReferral))
                 .walletStoreCredit(scale(walletStoreCredit))
                 .walletDriverHireRefund(scale(walletDriverHireRefund))
+                .walletBuyerTopUp(scale(walletBuyerTopUp))
+                .walletTopUpCash(scale(walletTopUpCash))
                 .entryCount(allRows.size())
                 .truncated(truncated)
                 .complianceNote(COMPLIANCE_NOTE)
@@ -645,6 +659,10 @@ public class PlatformFinanceLedgerService {
             narrative = firstNonBlank(
                     sanitizeWalletNote(tx.getNote()),
                     "Booking fee returned to buyer wallet when no driver accepted.");
+        } else if (credit && "WALLET_LOAD".equals(ref)) {
+            category = "WALLET_TOPUP";
+            label = "Buyer wallet top-up";
+            narrative = "Buyer paid online to add store credit; matched on the cash book as wallet top-up collection.";
         } else if (!credit && "DRIVER_HIRE_BOOKING".equals(ref)) {
             category = "WALLET_REDEEMED";
             label = "Hire booking fee";
@@ -699,6 +717,52 @@ public class PlatformFinanceLedgerService {
                         "")
                 .replaceAll("\\s{2,}", " ")
                 .trim();
+    }
+
+    /** Buyer prepaid wallet load (Razorpay/UPI) — not a marketplace order pass-through. */
+    boolean isBuyerWalletLoadPayment(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        if (payment.getOrderId() != null && buyerWalletLoadRequestRepository.existsById(payment.getOrderId())) {
+            return true;
+        }
+        String orderNumber = payment.getOrderNumber();
+        if (orderNumber != null && orderNumber.startsWith("WL")) {
+            return true;
+        }
+        String idem = payment.getIdempotencyKey();
+        return idem != null && idem.startsWith("wallet-load");
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromBuyerWalletLoadPayment(Payment payment) {
+        Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String ref = firstNonBlank(
+                payment.getOrderNumber(),
+                payment.getGatewayPaymentId(),
+                payment.getGatewayOrderId(),
+                payment.getId().toString());
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(payment.getId())
+                .sourceType("BUYER_WALLET_LOAD")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("WALLET_TOPUP")
+                .categoryLabel("Buyer wallet top-up")
+                .cashNature("OPERATING")
+                .amount(money(payment.getAmount()))
+                .currency(payment.getCurrency())
+                .counterpartyRole("BUYER")
+                .counterpartyName(maskPhone(payment.getBuyerPhone(), "Buyer"))
+                .counterpartyId(payment.getBuyerId())
+                .townId(payment.getTownId())
+                .paymentRail(payment.getGateway().name() + " / " + payment.getMethod())
+                .transactionReference(ref)
+                .narrative(
+                        "Buyer added money to KoyaKart wallet — bank receipt; same amount increases wallet liability until spent at checkout.")
+                .orderId(payment.getOrderId())
+                .build();
     }
 
     private static boolean isDriverHireSubscriptionPayment(Payment payment) {
