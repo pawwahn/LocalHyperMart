@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import { CallPhoneLink } from '@/shared/ui/CallPhoneLink';
 import type { CodCustodianPendingDetail } from '../api/codApi';
 import type { AgentDto } from '../api/hubApi';
@@ -144,7 +144,7 @@ export function CodPendingByAgentPanel({
     return (
       <Card style={styles.card}>
         <p style={styles.title}>By agent</p>
-        <p style={styles.muted}>Loading pending COD by agent…</p>
+        <LoadingBlock variant="panel" />
       </Card>
     );
   }

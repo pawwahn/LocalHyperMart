@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type { CodCustodianOutstanding, CodHubLedger } from '../api/codApi';
@@ -14,7 +15,7 @@ export function HubDeskCodPanel({ data, ledger, loading, error }: Props) {
   if (loading && !data) {
     return (
       <section style={styles.wrap} aria-label="COD with agents" aria-busy="true">
-        <p style={styles.muted}>Loading COD with agents…</p>
+        <LoadingBlock variant="panel" />
       </section>
     );
   }

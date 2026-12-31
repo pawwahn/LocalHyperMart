@@ -3,7 +3,7 @@ import { ConfirmCodHandoverDialog } from '../components/ConfirmCodHandoverDialog
 import { AgentShell } from '../layout/AgentShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import {
   declareCodHandover,
   fetchAgentCodHandoverSummary,
@@ -185,7 +185,7 @@ export function AgentCodHandoverPage() {
 
       {loading && !summary ? (
         <Card style={styles.card}>
-          <p style={styles.muted}>Loading orders…</p>
+          <LoadingBlock variant="panel" />
         </Card>
       ) : !refreshing && pendingOrders.length === 0 ? (
         <Card style={styles.card}>

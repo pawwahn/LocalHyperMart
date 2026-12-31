@@ -12,7 +12,7 @@ import {
 } from '../labAgentRoles';
 import { useVendorShop } from '@/features/shop/hooks/useVendorShop';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, TextField } from '@/shared/ui';
+import { Banner, Button, Card, TextField, LoadingBlock } from '@/shared/ui';
 import {
   createVendorDeliveryAgent,
   fetchVendorDeliveryAgents,
@@ -353,7 +353,7 @@ export function DeliveryAgentsPage() {
     : agents.filter((a) => a.status === 'ACTIVE').length;
 
   if (!diagnosticsVendor && shopLoading && !shop) {
-    return <p style={styles.muted}>Loading shop…</p>;
+    return <LoadingBlock variant="panel" />;
   }
   if (!diagnosticsVendor && !scope) {
     return (
@@ -409,7 +409,7 @@ export function DeliveryAgentsPage() {
 
       {diagnosticsVendor && tab === 'list' ? (
         loading ? (
-          <p style={styles.muted}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : labStaff.length === 0 ? (
           <Card style={styles.empty}>
             <p style={styles.emptyTitle}>No agents yet</p>
@@ -466,7 +466,7 @@ export function DeliveryAgentsPage() {
 
       {!diagnosticsVendor && tab === 'list' ? (
         loading ? (
-          <p style={styles.muted}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : agents.length === 0 ? (
           <Card style={styles.empty}>
             <p style={styles.emptyTitle}>No delivery agents yet</p>

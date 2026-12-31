@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSingleExpandedCard } from '../hooks/useSingleExpandedCard';
 import { Link } from 'react-router-dom';
 import type { CSSProperties } from 'react';
-import { Banner, Card } from '@/shared/ui';
+import { Banner, Card, LoadingBlock } from '@/shared/ui';
 import { RouteErrorBoundary } from '@/shared/ui/RouteErrorBoundary';
 import { AgentShell } from '../layout/AgentShell';
 import { BuyerDeliveryCard } from '../components/AssignmentCards';
@@ -104,7 +104,7 @@ export function AgentBuyerDeliveriesPage() {
 
       {loading && filtered.length === 0 ? (
         <Card style={styles.stateCard}>
-          <p style={styles.emptyTitle}>Loading trips…</p>
+          <LoadingBlock variant="panel" />
           <p style={styles.emptyBody}>Fetching your home-delivery assignments.</p>
         </Card>
       ) : filtered.length === 0 ? (

@@ -32,6 +32,7 @@ import {
 } from '@/features/driver-hire/lib/driverHireFareEstimate';
 import { maskBuyerDriverName } from '@/features/driver-hire/lib/driverDisplayName';
 import { StarRating } from '@/features/shop/components/StarRating';
+import { LoadingBlock } from '@/shared/ui';
 
 export function HireDriverOrderPage() {
   const { orderId = '' } = useParams();
@@ -214,7 +215,7 @@ export function HireDriverOrderPage() {
       </div>
       {error ? <p style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{error}</p> : null}
       {!order ? (
-        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Loading your booking…</p>
+        <LoadingBlock variant="buyer-order" label="Loading your driver booking…" />
       ) : (
         <OrderStatusCard
           order={order}
@@ -777,7 +778,7 @@ function InviteMoreSheet(props: {
         </p>
         <div style={inviteSheetStyles.list}>
           {props.drivers.length === 0 ? (
-            <p style={inviteSheetStyles.empty}>Loading drivers nearby…</p>
+            <LoadingBlock variant="compact-list" label="Loading drivers nearby…" />
           ) : (
             props.drivers.map((d) => {
               const on = props.picked.has(d.userId);

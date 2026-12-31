@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
@@ -71,7 +72,7 @@ export function FoodPage() {
           </p>
         ) : null}
         {error ? <p className="hlm-desi-error">{error}</p> : null}
-        {loading ? <p className="hlm-desi-muted">Loading hotels…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         {!loading && token && hotels.length === 0 ? (
           <p className="hlm-desi-muted">No hotels are live in {townLabel} yet.</p>
         ) : null}

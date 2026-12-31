@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import type { DeliveryManifestView, PickupManifestView } from '../api/agentApi';
 
 function formatRupee(amount: number): string {
@@ -71,7 +72,7 @@ export function PickupItemsList({
   const [open, setOpen] = useState(defaultOpen);
 
   if (loading && !manifest) {
-    return <p style={styles.loading}>Loading items…</p>;
+    return <LoadingBlock variant="panel" />;
   }
 
   if (!manifest) {

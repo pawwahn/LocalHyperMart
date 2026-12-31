@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Banner, Button, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   HOME_SERVICE_SKILLS,
@@ -249,7 +249,7 @@ export function TechnicianAdminPanel({ token }: Props) {
           </Button>
         </div>
 
-        {loading ? <p className="hs-tech-empty">Loading technicians…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         {!loading && visible.length === 0 ? (
           <p className="hs-tech-empty">
             No technicians match this view.{' '}

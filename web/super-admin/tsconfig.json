@@ -41,6 +41,8 @@
       "@hlm-money-flow/*": ["../shared/moneyFlow/*"],
       "@hlm-catalog": ["../shared/catalog/index.ts"],
       "@hlm-catalog/*": ["../shared/catalog/*"],
+      "@hlm-ui": ["../shared/ui/index.ts"],
+      "@hlm-ui/*": ["../shared/ui/*"],
       "@hlm-native": ["../shared/native"],
       "@hlm-native/*": ["../shared/native/*"],
       "react-router-dom": ["./node_modules/react-router-dom/dist/index.d.ts"],

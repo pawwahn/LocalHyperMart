@@ -1,7 +1,7 @@
 import { PickerDateField } from '@hlm-dates';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Button, Card, Toast } from '@/shared/ui';
+import { Button, Card, Toast, LoadingBlock } from '@/shared/ui';
 import { APP_NAME } from '@hlm-brand';
 import {
   cancelHubPaymentRequest,
@@ -752,7 +752,7 @@ function CodRequestList({
     downloadHubCodStatementCsv(`${r.documentRef}.csv`, csv);
   }
 
-  if (loading && rows.length === 0) return <p style={styles.muted}>Loading bills…</p>;
+  if (loading && rows.length === 0) return <LoadingBlock variant="panel" />;
   if (rows.length === 0) return <p style={styles.muted}>No bills yet.</p>;
 
   return (
@@ -810,7 +810,7 @@ function CodRequestList({
               </div>
               {open ? (
                 linesLoading ? (
-                  <p style={styles.muted}>Loading orders…</p>
+                  <LoadingBlock variant="panel" />
                 ) : (
                   <>
                     <ListPager

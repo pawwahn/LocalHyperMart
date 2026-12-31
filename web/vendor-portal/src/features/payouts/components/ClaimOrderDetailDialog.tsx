@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react';
-import { Button } from '@/shared/ui';
+import { Button, LoadingBlock } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { fetchSubOrder, type SubOrderView } from '@/features/orders/api/ordersApi';
@@ -100,7 +100,7 @@ export function ClaimOrderDetailDialog({
           </Button>
         </div>
 
-        {loading ? <p style={styles.muted}>Loading order…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         {error ? <p style={styles.error}>{error}</p> : null}
 
         {order && !loading ? (

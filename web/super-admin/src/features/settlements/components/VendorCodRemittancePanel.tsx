@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import { listAllAgents, type AdminAgentVm } from '@/features/agents/api/agentsApi';
 import { listHubs, type AdminHubVm } from '@/features/hubs/api/hubsApi';
 import { formatMoney } from '../api/settlementsApi';
@@ -267,7 +267,7 @@ export function VendorCodRemittancePanel({
         </form>
       ) : null}
       {loading ? (
-        <p style={styles.muted}>Loading close-days…</p>
+        <LoadingBlock variant="panel" />
       ) : !activeHubId ? (
         <p style={styles.muted}>Select a town with a hub to see COD remittance history.</p>
       ) : closes.length === 0 ? (

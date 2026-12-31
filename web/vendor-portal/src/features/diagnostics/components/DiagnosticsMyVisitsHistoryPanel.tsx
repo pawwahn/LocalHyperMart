@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
 import { fetchMyVisitsHistory, type DiagnosticsVendorOrder } from '../api/diagnosticsApi';
@@ -132,7 +133,7 @@ export function DiagnosticsMyVisitsHistoryPanel({
           placeholder="Search order no., patient, phone…"
           aria-label="Search history"
         />
-        {loading ? <span style={styles.loadHint}>Loading…</span> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
       </div>
       {error ? <p style={styles.error}>{error}</p> : null}
       <div style={styles.calHead}>

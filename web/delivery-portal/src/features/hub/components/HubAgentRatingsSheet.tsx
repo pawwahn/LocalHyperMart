@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import { listAgentRatings, type AgentDto, type AgentRatingListVm } from '../api/hubApi';
 
 type Props = {
@@ -103,7 +103,7 @@ export function HubAgentRatingsSheet({ agent, token, onClose }: Props) {
 
         {error ? <Banner tone="danger">{error}</Banner> : null}
 
-        {loading && !data ? <p style={styles.muted}>Loading ratings…</p> : null}
+        {loading && !data ? <LoadingBlock variant="panel" /> : null}
 
         {data ? (
           <>

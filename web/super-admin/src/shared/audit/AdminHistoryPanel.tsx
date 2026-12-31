@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Button, Card } from '@/shared/ui';
+import { Button, Card, LoadingBlock } from '@/shared/ui';
 import {
   formatAuditActor,
   formatAuditChange,
@@ -353,7 +353,7 @@ export function AdminHistoryPanel({
           {emptyHint || 'Search a town above to see its settings, pay, and enable/disable history.'}
         </p>
       ) : loading ? (
-        <p style={styles.muted}>Loading history…</p>
+        <LoadingBlock variant="panel" />
       ) : rows.length === 0 ? (
         <p style={styles.muted}>
           {emptyHint

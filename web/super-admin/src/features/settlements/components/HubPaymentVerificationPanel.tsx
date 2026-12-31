@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Card, Button, ConfirmDialog } from '@/shared/ui';
+import { Card, Button, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import {
   fetchHubPaymentSubmissions,
   isFranchiseOnlySubmission,
@@ -104,7 +104,7 @@ export function HubPaymentVerificationPanel({
   return (
     <Card padding="sm" style={styles.card}>
       <h2 style={styles.title}>To confirm</h2>
-      {loading ? <p style={styles.muted}>Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
       {pending.length === 0 && !loading ? <p style={styles.muted}>None waiting.</p> : null}
       {pending.map((row) => (

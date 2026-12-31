@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'reac
 
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Button, Card } from '@/shared/ui';
+import { Button, Card, LoadingBlock } from '@/shared/ui';
 import { CallPhoneLink } from '@/shared/ui/CallPhoneLink';
 
 import { confirmCodHandover, type CodCustodianPendingDetail } from '../api/codApi';
@@ -142,7 +142,7 @@ export function CodPendingByDatePanel({
     return (
       <Card style={styles.card}>
         <p style={styles.title}>Hub agent COD</p>
-        <p style={styles.muted}>Loading pending COD…</p>
+        <LoadingBlock variant="panel" />
       </Card>
     );
   }

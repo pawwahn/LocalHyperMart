@@ -4,7 +4,7 @@ import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useVendorShop } from '@/features/shop/hooks/useVendorShop';
 import { ApiError } from '@/shared/api/http';
-import { Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Button, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import { formatIsoDateRange } from '@hlm-dates/formatDateRange';
 import { DEFAULT_REPORT_DATE_PRESET, isoIstDate, rangeForReportPreset, type ReportDatePreset } from '@hlm-dates/istReportPresets';
@@ -255,7 +255,7 @@ export function ShopRiderPayPage({ embedded }: ShopRiderPayPageProps) {
         </div>
 
         {error ? <p className="rp-error">{error}</p> : null}
-        {loading && !data ? <p className="rp-muted rp-loading">Loading rider pay…</p> : null}
+        {loading && !data ? <LoadingBlock variant="panel" /> : null}
 
         {!loading && data && agentsOwing.length === 0 ? (
           <div className="rp-empty">

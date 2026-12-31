@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useMemo, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { QuantityStepper } from '@/features/shop/components/QuantityStepper';
@@ -115,7 +116,7 @@ export function FoodMenuView({
     return (
       <div className="hlm-food-menu-shell" style={styles.shell}>
         {backBar}
-        <p style={styles.mutedPad}>Loading menu…</p>
+        <LoadingBlock variant="panel" />
       </div>
     );
   }

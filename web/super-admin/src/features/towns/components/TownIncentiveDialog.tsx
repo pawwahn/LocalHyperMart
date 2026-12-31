@@ -12,7 +12,7 @@ import {
 import { createPortal } from 'react-dom';
 import { ApiError } from '@/shared/api/http';
 import { APP_NAME } from '@hlm-brand';
-import { Banner, Button, Toast } from '@/shared/ui';
+import { Banner, Button, Toast, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel, LastChangeStrip } from '@/shared/audit/AdminHistoryPanel';
 import {
   getTownPayoutConfig,
@@ -515,7 +515,7 @@ export const TownIncentiveDialog = forwardRef<HubPaySettingsHandle, Props>(funct
         <>
         <div style={embedded ? styles.bodyEmbedded : styles.body} className={embedded ? 'hub-pay-embedded-body' : undefined}>
           {loading || !cfg ? (
-            <p style={styles.muted}>Loading…</p>
+            <LoadingBlock variant="panel" />
           ) : (
             <div className={embedded ? 'hub-pay-embedded-grid' : undefined}>
               {editing ? (

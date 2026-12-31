@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   fetchCatalogPage,
@@ -162,7 +163,7 @@ export function BestDealsSheet({
           <div style={styles.grid} className="hlm-deals-grid hlm-hide-scrollbar">
             {loadError ? <p style={styles.banner}>{loadError}</p> : null}
             {loading && items.length === 0 ? (
-              <p style={styles.empty}>Loading deals…</p>
+              <LoadingBlock variant="panel" />
             ) : items.length === 0 ? (
               <p style={styles.empty}>No deals in this lane yet. Try another price.</p>
             ) : (

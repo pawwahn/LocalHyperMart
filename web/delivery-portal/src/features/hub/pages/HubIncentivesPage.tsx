@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import { useIsMobile } from '@/shared/hooks/useIsMobile';
 import { HubShell } from '../layout/HubShell';
 import { fetchMyHub } from '../api/hubApi';
@@ -103,7 +103,7 @@ export function HubIncentivesPage() {
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
       {loading || !cfg ? (
-        <p style={styles.muted}>Loading…</p>
+        <LoadingBlock variant="panel" />
       ) : (
         <div style={styles.stack}>
           {!canEdit ? (

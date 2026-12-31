@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { OrderStatusTimeline } from '@/features/shop/components/OrderStatusTimeline';
 import { buildLaundryBuyerTimeline } from '../lib/laundryOrderProgress';
@@ -122,7 +123,7 @@ export function LaundryOrderPage() {
           My orders
         </Link>
 
-        {loading ? <p className="hlm-buyer-order-muted">Loading order…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         {error ? <p className="hlm-buyer-order-error">{error}</p> : null}
         {order ? (
           <div className="hlm-buyer-order-stack">

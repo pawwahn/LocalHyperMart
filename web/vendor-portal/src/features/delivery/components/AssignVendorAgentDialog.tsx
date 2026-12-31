@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import { fetchVendorDeliveryAgents, type VendorAgentDto } from '../api/deliveryAgentsApi';
 
 type ShopScope = {
@@ -82,7 +82,7 @@ export function AssignVendorAgentDialog({
         <p style={styles.sub}>{subOrderLabel}</p>
         {error ? <Banner tone="danger">{error}</Banner> : null}
         {loading ? (
-          <p style={styles.muted}>Loading agents…</p>
+          <LoadingBlock variant="panel" />
         ) : activeAgents.length === 0 ? (
           <p style={styles.muted}>
             No active agents.{' '}

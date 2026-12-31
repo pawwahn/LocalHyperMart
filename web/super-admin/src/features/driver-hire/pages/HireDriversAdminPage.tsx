@@ -817,7 +817,7 @@ export function HireDriversAdminPage() {
           </section>
 
           {loading ? (
-            <LoadingBlock label="Loading drivers…" />
+            <LoadingBlock variant="table" label="Loading drivers…" />
           ) : drivers.length === 0 ? (
             <section style={styles.card}>
               <p style={styles.muted}>No hire drivers in {townName} yet. They register from the driver app.</p>
@@ -968,7 +968,7 @@ export function HireDriversAdminPage() {
           </section>
 
           {loading ? (
-            <LoadingBlock label="Loading queue…" />
+            <LoadingBlock variant="list" label="Loading queue…" />
           ) : drivers.length === 0 ? (
             <Card style={styles.emptyCard}>
               <p style={styles.emptyTitle}>No drivers in this filter</p>
@@ -1023,7 +1023,7 @@ export function HireDriversAdminPage() {
           </section>
 
           {loading ? (
-            <LoadingBlock label="Loading town requests…" />
+            <LoadingBlock variant="list" label="Loading town requests…" />
           ) : townRequests.length === 0 ? (
             <Card style={styles.emptyCard}>
               <p style={styles.emptyTitle}>No town requests</p>
@@ -1257,7 +1257,7 @@ function DriverCard({
 
       {row.approvalStatus === 'APPROVED' ? (
         activityLoading ? (
-          <p style={styles.mutedInline}>Loading hire activity…</p>
+          <LoadingBlock variant="panel" />
         ) : activityStats ? (
           <DriverHireActivityMetrics
             audience="admin"

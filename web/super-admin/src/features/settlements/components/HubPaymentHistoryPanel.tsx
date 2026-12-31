@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import { fetchHubPaymentSubmissions, isFranchiseOnlySubmission, type HubPaymentSubmission } from '../api/hubPaymentApi';
 
 type Props = {
@@ -145,7 +145,7 @@ export function HubPaymentHistoryPanel({
         </div>
       </div>
 
-      {loading ? <p style={styles.muted}>Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
       {!loading && filtered.length === 0 ? (
         <p style={styles.muted}>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AgentShell } from '../layout/AgentShell';
 import { useAgentWorkspace } from '../hooks/useAgentWorkspace';
@@ -228,7 +229,7 @@ export function AgentHomePage() {
       </Link>
 
       {loading && workSummary.totalActive === 0 ? (
-        <p style={styles.muted}>Loading…</p>
+        <LoadingBlock variant="panel" />
       ) : (
         <section style={styles.list} aria-label="Job types">
           {vendorShop ? null : (

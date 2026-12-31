@@ -41,6 +41,7 @@ export function HeaderIconButton({
       type={type}
       title={label}
       aria-label={label}
+      className={tone === 'neutral' ? 'hlm-shadow-lift hlm-shadow-lift--secondary' : tone === 'accent' ? 'hlm-shadow-lift hlm-shadow-lift--primary' : 'hlm-shadow-lift hlm-shadow-lift--danger'}
       style={{
         ...styles.base,
         ...toneStyles[tone],

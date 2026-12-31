@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, SearchSelect } from '@/shared/ui';
+import { Banner, Button, Card, SearchSelect, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listVendors, type VendorVm } from '../api/vendorsApi';
@@ -360,12 +360,16 @@ export function VendorBillingPage() {
 
       {tab === 'fees' && !vendorId ? (
         <Card padding="sm">
-          <p style={styles.muted}>{loading ? 'Loading…' : 'Select town and vendor.'}</p>
+          {loading ? (
+            <LoadingBlock variant="panel" label="Loading vendors…" />
+          ) : (
+            <p style={styles.muted}>Select town and vendor.</p>
+          )}
         </Card>
       ) : null}
       {tab === 'fees' && vendorId && loadingTerms ? (
         <Card padding="sm">
-          <p style={styles.muted}>Loading terms…</p>
+          <LoadingBlock variant="panel" />
         </Card>
       ) : null}
       {tab === 'fees' && vendorId && !loadingTerms ? (

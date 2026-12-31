@@ -20,6 +20,7 @@ import { fetchLatestHomeServiceVisitOtp } from '../lib/homeServiceVisitOtpFromAl
 import { jobPhoto } from './homeServiceImages';
 import { HomeServicePriceBreakup } from './HomeServicePriceBreakup';
 import './homeServicesUi.css';
+import { LoadingBlock } from '@/shared/ui';
 
 function money(n: number) {
   return `₹${Number(n || 0).toFixed(0)}`;
@@ -256,21 +257,23 @@ export function HomeServiceOrderPage() {
   return (
     <PortalShell hideTitle showDeliveryBanner={false} showStickyCart={false}>
       <div className="hlm-hs hlm-hs-order">
-        <header className="hlm-hs-banner">
-          <img src={`${jobPhoto(order?.subJobCode || '', order?.categoryCode)}?v=4`} alt={order?.subJobName || 'Service booking'} />
-          <div className="hlm-hs-banner-copy">
-            <p className="hlm-hs-kicker">Koya Home booking</p>
-            <h1>{order?.subJobName || 'Service booking'}</h1>
-            <p>{order?.orderNumber || 'Loading your visit details…'}</p>
-          </div>
-        </header>
+        {!order ? (
+          <LoadingBlock variant="service-booking" label="Loading your visit details…" />
+        ) : (
+          <header className="hlm-hs-banner">
+            <img src={`${jobPhoto(order.subJobCode || '', order.categoryCode)}?v=4`} alt={order.subJobName || 'Service booking'} />
+            <div className="hlm-hs-banner-copy">
+              <p className="hlm-hs-kicker">Koya Home booking</p>
+              <h1>{order.subJobName || 'Service booking'}</h1>
+              <p>{order.orderNumber}</p>
+            </div>
+          </header>
+        )}
         <Link to="/services" className="hlm-hs-back">
           ← Book another service
         </Link>
         {error ? <p className="hlm-hs-error">{error}</p> : null}
-        {!order ? (
-          <p className="hlm-hs-muted">Loading…</p>
-        ) : (
+        {order ? (
           <section className="hlm-hs-panel">
             <div className="hlm-hs-summary no-thumb">
               <span>
@@ -465,7 +468,7 @@ export function HomeServiceOrderPage() {
               </div>
             ) : null}
           </section>
-        )}
+        ) : null}
       </div>
     </PortalShell>
   );

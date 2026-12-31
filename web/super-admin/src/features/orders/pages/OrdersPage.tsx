@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, SearchSelect } from '@/shared/ui';
+import { Banner, Button, SearchSelect, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   formatAdminPaymentLabel,
@@ -216,7 +216,7 @@ export function OrdersPage() {
       </p>
 
       {!townId ? null : loading && orders.length === 0 ? (
-        <p style={styles.empty}>Loading orders…</p>
+        <LoadingBlock variant="panel" />
       ) : orders.length === 0 ? (
         <p style={styles.empty}>No orders match.</p>
       ) : (

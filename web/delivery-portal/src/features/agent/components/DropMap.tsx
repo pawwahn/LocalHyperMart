@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Map, Marker, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -104,7 +105,7 @@ export function DropMap({ address, height = 168 }: { address: string; height?: n
   }, [pin]);
 
   if (!settings) {
-    return <p style={noteStyle}>Loading map…</p>;
+    return <LoadingBlock variant="panel" />;
   }
 
   if (settings.mapProvider === 'GOOGLE') {

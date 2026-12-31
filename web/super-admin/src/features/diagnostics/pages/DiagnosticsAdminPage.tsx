@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Toast } from '@/shared/ui';
+import { Banner, Toast, LoadingBlock } from '@/shared/ui';
 import {
   getTownConfig,
   listTowns,
@@ -470,7 +470,7 @@ export function DiagnosticsAdminPage() {
                 }}
               />
             ) : (
-              <p style={styles.muted}>Loading lab catalog…</p>
+              <LoadingBlock variant="panel" />
             )}
           </section>
           <section style={styles.card}>

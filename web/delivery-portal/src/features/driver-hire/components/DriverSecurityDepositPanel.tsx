@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '@/shared/ui';
+import { Button, LoadingBlock } from '@/shared/ui';
 import type { DriverSecurityLedgerRow } from '../api/driverHireDriverApi';
 import { summarizeSecurityDepositLedger } from '../lib/securityDepositLedger';
 
@@ -236,7 +236,7 @@ export function DriverSecurityDepositPanel({
               ) : null}
             </div>
           ) : null}
-          {loading && !rows ? <p style={styles.meta}>Loading ledger…</p> : null}
+          {loading && !rows ? <LoadingBlock variant="panel" /> : null}
           {rows && rows.length > 0 ? (
             <ul style={styles.list}>
               {rows.map((row) => (

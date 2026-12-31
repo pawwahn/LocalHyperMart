@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { fetchScratchGiftReport, type ScratchGiftReport } from '../api/scratchGiftApi';
 import {
@@ -240,7 +240,7 @@ export function ScratchGiftReportPage() {
 
       <Card>
         {loading && !report ? (
-          <p style={styles.muted}>Loading last 7 days…</p>
+          <LoadingBlock variant="panel" />
         ) : (report?.towns?.length ?? 0) === 0 ? (
           <p style={styles.muted}>No scratch cards in this range.</p>
         ) : (

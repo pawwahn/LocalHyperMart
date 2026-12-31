@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import { TechnicianProfileEditDialog } from './TechnicianProfileEditDialog';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
@@ -253,7 +253,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
       </div>
 
       <section className="hs-tech-card hs-roster-table-card">
-        {loading ? <p className="hs-tech-empty">Loading roster…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         {!loading && visible.length === 0 ? <p className="hs-tech-empty">No people match these filters.</p> : null}
         {!loading && visible.length > 0 ? (
           <div className="hs-tech-table-wrap">

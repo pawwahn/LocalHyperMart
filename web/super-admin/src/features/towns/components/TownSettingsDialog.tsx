@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/http';
 import { APP_NAME } from '@hlm-brand';
-import { Banner, Button, TextField, Toast } from '@/shared/ui';
+import { Banner, Button, TextField, Toast, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel, LastChangeStrip, type HistoryTab } from '@/shared/audit/AdminHistoryPanel';
 import {
   defaultScratchByService,
@@ -723,7 +723,7 @@ export function TownSettingsDialog({
               </div>
             )}
 
-            {isConfigSection && loading ? <p style={styles.muted}>Loading…</p> : null}
+            {isConfigSection && loading ? <LoadingBlock variant="panel" /> : null}
 
             <div
               ref={bodyRef}

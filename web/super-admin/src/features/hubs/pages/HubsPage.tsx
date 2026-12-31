@@ -4,7 +4,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, SearchSelect, TextField } from '@/shared/ui';
+import { Banner, Button, Card, SearchSelect, TextField, LoadingBlock } from '@/shared/ui';
 import { AdminHistoryPanel } from '@/shared/audit/AdminHistoryPanel';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { HubDetailDialog } from '../components/HubDetailDialog';
@@ -466,7 +466,7 @@ export function HubsPage() {
         <Card style={styles.listCard}>
           <style>{`.hub-row:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}`}</style>
           {loading ? (
-            <p style={styles.muted}>Loading…</p>
+            <LoadingBlock variant="panel" />
           ) : hubs.length === 0 ? (
             <p style={styles.muted}>No hubs yet. Add the first town hub above.</p>
           ) : filteredHubs.length === 0 ? (

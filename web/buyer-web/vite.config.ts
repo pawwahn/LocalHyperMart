@@ -24,6 +24,7 @@ export default defineConfig({
       '@hlm-native': fileURLToPath(new URL('../shared/native', import.meta.url)),
       '@hlm-vendor': fileURLToPath(new URL('../shared/vendor/index.ts', import.meta.url)),
       '@hlm-rating': fileURLToPath(new URL('../shared/rating/index.ts', import.meta.url)),
+      '@hlm-ui': fileURLToPath(new URL('../shared/ui', import.meta.url)),
       react: fileURLToPath(new URL('./node_modules/react', import.meta.url)),
       'react-dom': fileURLToPath(new URL('./node_modules/react-dom', import.meta.url)),
       'react-router-dom': fileURLToPath(new URL('./node_modules/react-router-dom', import.meta.url)),

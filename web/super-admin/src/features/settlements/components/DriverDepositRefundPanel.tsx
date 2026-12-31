@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import {
   fetchDriverDepositRefunds,
@@ -256,7 +256,7 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
             <h3 style={styles.sectionTitle}>
               Pending requests {pending.length > 0 ? <span style={styles.count}>({pending.length})</span> : null}
             </h3>
-            {loading ? <p style={styles.hint}>Loading…</p> : null}
+            {loading ? <LoadingBlock variant="panel" /> : null}
             {!loading && pending.length === 0 ? <p style={styles.hint}>No open refund requests.</p> : null}
             {!loading && pending.length > 0 ? (
               <div style={styles.tableWrap}>

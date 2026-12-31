@@ -10,6 +10,7 @@ import {
 } from './legalApi';
 import { appPathToRouterTo } from './appPathToRouterTo';
 import { legalDocPath } from './legalDocPath';
+import { LoadingBlock } from '@hlm-ui';
 
 const KEYS: LegalDocKey[] = ['terms', 'privacy', 'refund'];
 
@@ -65,7 +66,11 @@ export function LegalDocumentPage({ homeTo = '/' }: Props) {
         </div>
         <h1 style={styles.title}>{legalTitle(key)}</h1>
         {error ? <p style={styles.error}>{error}</p> : null}
-        <pre style={styles.body}>{body || (error ? '' : 'Loading…')}</pre>
+        {body ? (
+          <pre style={styles.body}>{body}</pre>
+        ) : error ? null : (
+          <LoadingBlock variant="legal" label="Loading policy…" />
+        )}
         {legal?.supportPhone ? (
           <p style={styles.support}>
             Support{' '}

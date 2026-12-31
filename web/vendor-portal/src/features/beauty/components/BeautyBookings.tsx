@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Button, Card } from '@/shared/ui';
+import { Button, Card, LoadingBlock } from '@/shared/ui';
 import { ConfirmDialog } from '@/features/orders/components/ConfirmDialog';
 import { beautyBookingTotal, beautyPaymentPlanView, primaryBeautyWorkflowAction } from '@hlm-beauty';
 import {
@@ -157,12 +157,7 @@ export function BeautyBookings({ active = true, reloadToken = 0 }: { active?: bo
   }
 
   if (loading && orders.length === 0) {
-    return (
-      <div style={styles.loadingWrap}>
-        <span style={styles.loadingDot} aria-hidden />
-        <p style={styles.muted}>Loading glam bookings…</p>
-      </div>
-    );
+    return <LoadingBlock variant="list" label="Loading glam bookings…" />;
   }
 
   return (
@@ -347,19 +342,6 @@ const styles: Record<string, CSSProperties> = {
     display: 'grid',
     gap: '0.75rem',
     marginTop: '0.25rem',
-  },
-  loadingWrap: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    padding: '1rem 0',
-  },
-  loadingDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 99,
-    background: GLAM,
-    boxShadow: '0 0 0 4px color-mix(in srgb, #db2777 22%, transparent)',
   },
   hero: {
     display: 'flex',

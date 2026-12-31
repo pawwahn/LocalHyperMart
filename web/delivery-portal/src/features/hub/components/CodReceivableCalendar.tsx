@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Card, Button } from '@/shared/ui';
+import { Card, Button, LoadingBlock } from '@/shared/ui';
 import { ApiError } from '@/shared/api/http';
 import { fetchCodCustodianPendingDetail, type CodCustodianPendingDetail } from '../api/codApi';
 import {
@@ -134,7 +134,7 @@ export function CodReceivableCalendar({ token, townId, hubId, selectedDate, onSe
         </div>
       </div>
 
-      {loading ? <p style={styles.muted}>Loading {monthLabel}…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
 
       {!loading && !error ? (

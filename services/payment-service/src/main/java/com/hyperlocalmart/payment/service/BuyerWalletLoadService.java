@@ -9,7 +9,7 @@ import com.hyperlocalmart.payment.entity.BuyerWalletLoadRequest;
 import com.hyperlocalmart.payment.entity.Payment;
 import com.hyperlocalmart.payment.entity.PaymentGateway;
 import com.hyperlocalmart.payment.repository.BuyerWalletLoadRequestRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +19,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 public class BuyerWalletLoadService {
 
     private static final BigDecimal MIN = new BigDecimal("50");
@@ -28,6 +27,15 @@ public class BuyerWalletLoadService {
     private final BuyerWalletLoadRequestRepository loadRepository;
     private final PaymentService paymentService;
     private final WalletService walletService;
+
+    public BuyerWalletLoadService(
+            BuyerWalletLoadRequestRepository loadRepository,
+            @Lazy PaymentService paymentService,
+            WalletService walletService) {
+        this.loadRepository = loadRepository;
+        this.paymentService = paymentService;
+        this.walletService = walletService;
+    }
 
     @Transactional
     public PaymentResponse initiate(

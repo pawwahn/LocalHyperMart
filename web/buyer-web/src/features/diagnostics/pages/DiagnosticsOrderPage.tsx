@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PortalShell } from '@/shared/layout/PortalShell';
@@ -201,7 +202,7 @@ export function DiagnosticsOrderPage() {
           </span>
           My orders
         </Link>
-        {loading ? <p className="hlm-buyer-order-muted">Loading…</p> : null}
+        {loading ? <LoadingBlock variant="panel" /> : null}
         {error ? <p className="hlm-buyer-order-error">{error}</p> : null}
         {order ? (
           <div className="hlm-buyer-order-stack">

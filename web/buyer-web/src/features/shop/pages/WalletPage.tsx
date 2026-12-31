@@ -79,7 +79,7 @@ export function WalletPage() {
       <div style={styles.balance}>
         <p style={styles.balanceLabel}>Store credit</p>
         {loading && transactions.length === 0 ? (
-          <LoadingBlock label="Loading…" />
+          <LoadingBlock variant="wallet" label="Loading wallet…" />
         ) : (
           <p style={styles.balanceAmount}>{money(balance)}</p>
         )}
@@ -146,7 +146,7 @@ export function WalletPage() {
       )}
 
       {loading && transactions.length === 0 ? (
-        <LoadingBlock label="Loading…" />
+        <LoadingBlock variant="wallet" label="Loading wallet…" />
       ) : transactions.length === 0 ? (
         <EmptyState title="No activity yet" description="Credits and checkout usage show up here." />
       ) : (

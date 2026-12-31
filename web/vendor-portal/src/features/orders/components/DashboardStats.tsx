@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import type { DashboardView } from '../api/ordersApi';
 import { useIsNarrow } from '@/shared/hooks/useIsNarrow';
 
@@ -21,7 +21,7 @@ export function DashboardStats({
   const narrow = useIsNarrow();
 
   if (loading && !dashboard) {
-    return <p style={styles.muted}>Loading dashboard…</p>;
+    return <LoadingBlock variant="panel" />;
   }
   if (!dashboard) return null;
 

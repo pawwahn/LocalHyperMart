@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { fetchSalesReport, type ItemPerformance } from '@/features/reports/api/reportsApi';
@@ -94,7 +94,7 @@ export function SellersPage() {
           </button>
         </div>
         {loading && topItems.length === 0 && leastItems.length === 0 ? (
-          <p style={styles.muted}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : productTab === 'top' ? (
           <ItemRankTable empty="No sold items in this range." rows={topItems} />
         ) : (

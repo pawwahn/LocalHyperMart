@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { PickerDateField } from '@hlm-dates';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -2506,7 +2507,7 @@ export function BeautyPage() {
           to book an artist in your town.
         </p>
       ) : null}
-      {!beautyReady || loading ? <p style={styles.muted}>Loading artists…</p> : null}
+      {!beautyReady || loading ? <LoadingBlock variant="panel" /> : null}
       {beautyReady && !beautyEnabled ? (
         <p style={styles.muted}>Makeup & beauty is not live in this town yet.</p>
       ) : null}
@@ -2681,7 +2682,7 @@ export function BeautyPage() {
                       fontSize: '0.78rem',
                     }}
                   />
-                  {availLoading ? <p className="hlm-glam-section-sub">Loading times…</p> : null}
+                  {availLoading ? <LoadingBlock variant="panel" /> : null}
                   {!availLoading && visibleSlots.length > 0 && bookableSlots.length === 0 ? (
                     <p className="hlm-glam-slots-empty">
                       No open times (1 hr notice). Try another day.

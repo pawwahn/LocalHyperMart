@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { useTown } from '@/shared/town/TownContext';
 import { listEnabledTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { nearestOpenTown } from '@/features/towns/nearestTown';
-import { Button } from '@/shared/ui';
+import { Button, LoadingBlock } from '@/shared/ui';
 
 export function TownPickerSheet() {
   const {
@@ -149,7 +149,7 @@ export function TownPickerSheet() {
           </div>
         ) : null}
 
-        {loading && towns.length === 0 ? <p style={styles.muted}>Loading…</p> : null}
+        {loading && towns.length === 0 ? <LoadingBlock variant="panel" /> : null}
 
         <ul style={styles.list} className="hlm-hide-scrollbar">
           {towns.map((town) => {

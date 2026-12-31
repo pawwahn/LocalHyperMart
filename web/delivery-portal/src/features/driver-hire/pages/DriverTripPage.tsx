@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DriverShell } from '../layout/DriverShell';
@@ -737,7 +738,7 @@ export function DriverTripPage() {
             {loadError}
           </p>
         ) : !trip ? (
-          <p className="hlm-dtrip-skeleton">Loading trip…</p>
+          <LoadingBlock variant="panel" />
         ) : (
           <>
             <article className="hlm-dtrip-hero" aria-label="Trip summary">

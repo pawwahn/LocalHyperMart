@@ -76,8 +76,8 @@ export function DateRangePresetBar<P extends TransferHistoryPreset = ReportDateP
               <button
                 key={id}
                 type="button"
+                className={preset === id ? 'hlm-shadow-lift-chip hlm-shadow-lift-chip--on' : 'hlm-shadow-lift-chip'}
                 style={{
-                  ...(preset === id ? styles.chipOn : styles.chip),
                   width: '100%',
                   boxSizing: 'border-box',
                   textAlign: 'center',
@@ -167,31 +167,6 @@ const styles: Record<string, CSSProperties> = {
     width: '100%',
     minWidth: 0,
     overflow: 'hidden',
-  },
-  chip: {
-    border: '1px solid var(--border)',
-    borderRadius: 999,
-    padding: '0.38rem 0.72rem',
-    background: 'var(--bg)',
-    color: 'var(--text-muted)',
-    fontWeight: 650,
-    fontSize: '0.72rem',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    lineHeight: 1.25,
-  },
-  chipOn: {
-    border: '1.5px solid var(--accent)',
-    borderRadius: 999,
-    padding: '0.38rem 0.72rem',
-    background: 'var(--accent-soft)',
-    color: 'var(--accent-hover)',
-    fontWeight: 800,
-    fontSize: '0.72rem',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    lineHeight: 1.25,
-    boxShadow: '0 1px 3px color-mix(in srgb, var(--accent) 18%, transparent)',
   },
   dateRowDense: {
     display: 'flex',

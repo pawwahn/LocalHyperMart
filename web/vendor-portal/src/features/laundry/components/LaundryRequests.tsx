@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Button, Card } from '@/shared/ui';
+import { Button, Card, LoadingBlock } from '@/shared/ui';
 import { ConfirmDialog } from '@/features/orders/components/ConfirmDialog';
 import { AssignVendorAgentDialog } from '@/features/delivery/components/AssignVendorAgentDialog';
 import { useVendorShop } from '@/features/shop/hooks/useVendorShop';
@@ -342,7 +342,7 @@ export function LaundryRequests({ active = true, reloadToken = 0 }: { active?: b
         ))}
       </div>
       {error ? <p style={styles.error}>{error}</p> : null}
-      {loading && orders.length === 0 ? <p style={styles.muted}>Loading requests…</p> : null}
+      {loading && orders.length === 0 ? <LoadingBlock variant="panel" /> : null}
       {!loading && visible.length === 0 ? (
         <Card style={styles.empty}>
           <strong>{filter === 'open' ? 'No open requests' : 'Nothing in this list'}</strong>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Card } from '@/shared/ui';
+import { Card, LoadingBlock } from '@/shared/ui';
 import { HubShell } from '../layout/HubShell';
 import { fetchMyHub } from '../api/hubApi';
 import { fetchHubAccountSummary, payoutsReceivedTotal, type HubAccountSummary, type HubCommissionOrder } from '../api/hubAccountApi';
@@ -180,7 +180,7 @@ export function HubAccountPage() {
       onRefresh={refreshAll}
     >
       {error ? <p style={styles.error}>{error}</p> : null}
-      {loading && !data ? <p style={styles.muted}>Loading…</p> : null}
+      {loading && !data ? <LoadingBlock variant="panel" /> : null}
 
       {data ? (
         <>

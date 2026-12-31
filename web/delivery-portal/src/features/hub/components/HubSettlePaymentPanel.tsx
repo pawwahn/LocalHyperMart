@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { LoadingBlock } from '@/shared/ui';
 import { ApiError } from '@/shared/api/http';
 import {
   fetchHubPaymentPayable,
@@ -95,7 +96,7 @@ export function HubSettlePaymentPanel({ token, submissions, onSubmitted }: Props
   }
 
   if (loading && !payable) {
-    return <p style={styles.muted}>Loading amounts…</p>;
+    return <LoadingBlock variant="panel" />;
   }
 
   if (pending) {

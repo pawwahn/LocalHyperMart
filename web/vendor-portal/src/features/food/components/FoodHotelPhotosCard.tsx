@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   fetchFoodProfile,
@@ -148,7 +149,7 @@ export function FoodHotelPhotosCard({ token, vendorId, onToast, onError, layout 
           {saving ? 'Saving…' : dirty ? 'Save order' : 'Saved'}
         </button>
       </div>
-      {loading ? <p style={styles.muted}>Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       <ThumbGrid page={page}>
         {visible.map((index) => (
           <PhotoSlot

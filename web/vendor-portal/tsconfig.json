@@ -33,6 +33,8 @@
       "@hlm-diagnostics/*": ["../shared/diagnostics/*"],
       "@hlm-native": ["../shared/native"],
       "@hlm-native/*": ["../shared/native/*"],
+      "@hlm-ui": ["../shared/ui/index.ts"],
+      "@hlm-ui/*": ["../shared/ui/*"],
       "@hlm-dates": ["../shared/dates"],
       "@hlm-dates/*": ["../shared/dates/*"],
       "@hlm-otp": ["../shared/otp"],

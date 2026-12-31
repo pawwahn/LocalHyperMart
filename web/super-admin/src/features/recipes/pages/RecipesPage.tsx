@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, ConfirmDialog, TextField } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, TextField, LoadingBlock } from '@/shared/ui';
 import { listMasterItemsPage, type MasterItemVm } from '@/features/catalog/api/catalogApi';
 import {
   createAdminRecipe,
@@ -265,7 +265,7 @@ export function RecipesPage() {
             />
             <Button onClick={startCreate}>New recipe</Button>
           </div>
-          {listLoading ? <p style={styles.muted}>Loading…</p> : null}
+          {listLoading ? <LoadingBlock variant="panel" /> : null}
           <ul style={styles.list}>
             {list.map((r) => (
               <li key={r.id}>

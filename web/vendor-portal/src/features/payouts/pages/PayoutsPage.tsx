@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
-import { Banner, Button, Card, ConfirmDialog } from '@/shared/ui';
+import { Banner, Button, Card, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { fetchSalesReport, formatMoney, type SalesReportRow } from '@/features/reports/api/reportsApi';
@@ -1921,7 +1921,7 @@ export function PayoutsPage() {
 
           {activePane === 'orders' ? (
             loading && deliveredRows.length === 0 ? (
-              <p style={styles.muted}>Loading…</p>
+              <LoadingBlock variant="panel" />
             ) : visibleOrders.length === 0 ? (
               <p style={styles.empty}>No delivered orders in this period.</p>
             ) : (
@@ -2142,7 +2142,7 @@ export function PayoutsPage() {
             )
           ) : activePane === 'awaiting' ? (
             loading && awaitingRows.length === 0 ? (
-              <p style={styles.muted}>Loading…</p>
+              <LoadingBlock variant="panel" />
             ) : awaitingPaged.total === 0 ? (
               <p style={styles.empty}>No unpaid delivered orders in this period.</p>
             ) : (
@@ -2483,7 +2483,7 @@ export function PayoutsPage() {
             </div>
             )
           ) : loading && settlements.length === 0 ? (
-            <p style={styles.muted}>Loading…</p>
+            <LoadingBlock variant="panel" />
           ) : settlements.length === 0 ? (
             <p style={styles.empty}>
               No payout batches yet. Tap Awaiting payout to see unpaid shop sales.

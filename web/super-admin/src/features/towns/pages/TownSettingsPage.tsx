@@ -6,7 +6,7 @@ import { useAuth } from '@/shared/auth/AuthContext';
 import { usePlatformAdminAccess } from '@/shared/auth/usePlatformAdminAccess';
 import { ConfigWriteBanner } from '@/shared/auth/ConfigWriteBanner';
 import { ApiError } from '@/shared/api/http';
-import { Banner, ConfirmDialog } from '@/shared/ui';
+import { Banner, ConfirmDialog, LoadingBlock } from '@/shared/ui';
 import { getPlatformSettings } from '@/features/settings/api/settingsApi';
 import {
   getTown,
@@ -111,7 +111,7 @@ export function TownSettingsPage() {
       {notice ? <Banner tone="success">{notice}</Banner> : null}
       <ConfigWriteBanner noun="town settings" />
 
-      {loading && !town ? <p style={styles.muted}>Loading…</p> : null}
+      {loading && !town ? <LoadingBlock variant="panel" /> : null}
 
       {town && token ? (
         <TownSettingsDialog

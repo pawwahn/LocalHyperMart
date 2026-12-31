@@ -31,6 +31,7 @@ import {
   hireOvernightNights,
   type DriverHireFareEstimateOpts,
 } from '@/features/driver-hire/lib/driverHireFareEstimate';
+import { LoadingBlock } from '@/shared/ui';
 import {
   type DriverHireTripType,
   normalizeTripType,
@@ -1260,31 +1261,6 @@ const PAGE_CSS = `
     line-height: 1.4;
     color: var(--text-muted);
     padding: 0 0.25rem;
-  }
-
-  .hlm-dh-loading-pulse {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    padding: 0.85rem;
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--text-muted);
-  }
-
-  .hlm-dh-loading-pulse::before {
-    content: '';
-    width: 1.1rem;
-    height: 1.1rem;
-    border-radius: 999px;
-    border: 2px solid var(--border);
-    border-top-color: var(--accent);
-    animation: hlm-dh-spin 0.7s linear infinite;
-  }
-
-  @keyframes hlm-dh-spin {
-    to { transform: rotate(360deg); }
   }
 
   .hlm-dh-book-stage {
@@ -2747,7 +2723,7 @@ export function HireDriverPage() {
                   aria-live="polite"
                 >
                   {loadingDrivers ? (
-                    <div className="hlm-dh-loading-pulse">Checking who&apos;s online for your slot…</div>
+                    <LoadingBlock variant="compact-list" label="Checking who's online for your slot…" />
                   ) : !canSearchDrivers ? (
                     <DriverPickEmptyState
                       hasRoute={Boolean(pickup.trim() && drop.trim())}
@@ -3240,7 +3216,7 @@ function DriverHireTripsPanel({
   onOpen: (orderId: string) => void;
 }) {
   if (loading && orders.length === 0) {
-    return <div className="hlm-dh-empty">Loading your trips…</div>;
+    return <LoadingBlock variant="list" label="Loading your trips…" />;
   }
   if (error) {
     return <div className="hlm-dh-empty" role="alert">{error}</div>;

@@ -322,7 +322,7 @@ export function OrderDetailPage() {
       </Link>
 
       {loading && !order ? (
-        <LoadingBlock label="Loading order details…" />
+        <LoadingBlock variant="buyer-order" label="Loading order details…" />
       ) : error && !order ? (
         <EmptyState
           icon="⚠️"
@@ -535,7 +535,7 @@ export function OrderDetailPage() {
               ) : null}
             </div>
             {(order.items?.length ?? 0) === 0 ? (
-              <LoadingBlock label="Loading items…" />
+              <LoadingBlock variant="detail" label="Loading items…" />
             ) : (
               <div style={styles.itemList}>
                 {order.items.map((item, index) => {

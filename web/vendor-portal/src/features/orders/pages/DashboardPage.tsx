@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useLocation } from 'react-router-dom';
 import { usePortalChrome } from '@/shared/layout/PortalChromeContext';
 import { useAuth } from '@/shared/auth/AuthContext';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import {
   isDiagnosticsVendor,
   isFoodVendor,
@@ -270,7 +270,7 @@ export function DashboardPage({ active = true }: { active?: boolean }) {
         </div>
 
         {loading && orders.length === 0 ? (
-          <p style={styles.muted}>Loading orders…</p>
+          <LoadingBlock variant="panel" />
         ) : (
           <SubOrderList
             orders={orders}

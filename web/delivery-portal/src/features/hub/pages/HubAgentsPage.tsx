@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card, TextField } from '@/shared/ui';
+import { Banner, Button, Card, TextField, LoadingBlock } from '@/shared/ui';
 import { HubShell } from '../layout/HubShell';
 import {
   createHubAgent,
@@ -389,7 +389,7 @@ export function HubAgentsPage() {
           </form>
         ) : null}
         {loading ? (
-          <p style={styles.muted}>Loading…</p>
+          <LoadingBlock variant="panel" />
         ) : agents.length === 0 ? (
           <div style={styles.empty}>
             <p style={styles.muted}>No delivery agents yet.</p>

@@ -1,3 +1,4 @@
+import { LoadingBlock } from '@/shared/ui';
 import { PickerDateField } from '@hlm-dates';
 import { Component, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -380,7 +381,7 @@ function LaundryBooking() {
         </div>
       ) : null}
     >
-      {!laundryReady ? <p style={styles.muted}>Loading laundry…</p> : null}
+      {!laundryReady ? <LoadingBlock variant="panel" /> : null}
       {laundryReady && !laundryEnabled ? <p style={styles.muted}>Laundry is not available in this town.</p> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
       {notice ? <p style={styles.notice}>{notice}</p> : null}

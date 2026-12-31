@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/features/shop/components/ConfirmDialog';
 import { OrderStatusTimeline, type TimelineStep } from '@/features/shop/components/OrderStatusTimeline';
 import { buildBeautyBuyerTimeline } from '../lib/beautyOrderProgress';
 import { StarRating } from '@/features/shop/components/StarRating';
+import { LoadingBlock } from '@/shared/ui';
 import { useBuyerAlerts } from '@/features/shop/hooks/useBuyerAlerts';
 import { beautyPaymentPlanView } from '@hlm-beauty';
 import { BUYER_ORDER_LAYOUT_CSS } from '@/shared/layout/buyerOrderLayout';
@@ -212,7 +213,7 @@ export function BeautyOrderPage() {
 
         {notice ? <p className="hlm-booking-notice">{notice}</p> : null}
         {error ? <p className="hlm-booking-error">{error}</p> : null}
-        {!order ? <p className="hlm-booking-muted">Loading…</p> : null}
+        {!order ? <LoadingBlock variant="buyer-order" label="Loading your glam booking…" /> : null}
 
         {order ? (
           <div className="hlm-booking-stack">

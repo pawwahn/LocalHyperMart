@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties, type Rea
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
-import { Banner, Button, Card } from '@/shared/ui';
+import { Banner, Button, Card, LoadingBlock } from '@/shared/ui';
 import { listTowns, type TownVm } from '@/features/towns/api/townsApi';
 import { listHubs } from '@/features/hubs/api/hubsApi';
 import { listAllAgents } from '@/features/agents/api/agentsApi';
@@ -300,7 +300,7 @@ export function PartyAuditReportPage() {
         </p>
       </Card>
 
-      {loading && !report ? <p style={styles.muted}>Loading report…</p> : null}
+      {loading && !report ? <LoadingBlock variant="panel" /> : null}
 
       {view && category === 'HUB' ? (
         <PartySection

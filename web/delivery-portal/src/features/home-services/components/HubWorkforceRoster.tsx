@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Banner, Button } from '@/shared/ui';
+import { Banner, Button, LoadingBlock } from '@/shared/ui';
 import {
   DEFAULT_REPORT_DATE_PRESET,
   applyReportDatePreset,
@@ -118,7 +118,7 @@ export function HubWorkforceRoster({ token, townId }: Props) {
           Refresh
         </Button>
       </div>
-      {loading ? <p style={styles.hint}>Loading…</p> : null}
+      {loading ? <LoadingBlock variant="panel" /> : null}
       {!loading && visible.length === 0 ? <p style={styles.hint}>No approved helpers in this town.</p> : null}
       <div style={styles.list}>
         {visible.map((row) => {
