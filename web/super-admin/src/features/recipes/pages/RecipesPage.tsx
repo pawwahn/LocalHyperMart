@@ -264,9 +264,26 @@ export function RecipesPage() {
         ),
       };
     });
+    setItemOptions((prev) => ({ ...prev, [rowKey]: [] }));
     if (searchQ.length >= 2) {
       void searchItemsForRow(rowKey, searchQ);
     }
+  }
+
+  function finishCatalogEdit(rowKey: string) {
+    setForm((f) => ({
+      ...f,
+      ingredients: f.ingredients.map((x) =>
+        x.key === rowKey
+          ? {
+              ...x,
+              catalogEditing: false,
+              itemQuery: x.masterItemLabel || x.itemQuery,
+            }
+          : x,
+      ),
+    }));
+    setItemOptions((prev) => ({ ...prev, [rowKey]: [] }));
   }
 
   return (
@@ -357,7 +374,9 @@ export function RecipesPage() {
               </div>
 
               <p style={styles.sectionLabel}>Ingredients</p>
-              <p style={styles.sectionHint}>Type a product name, pick a match, then enter quantity.</p>
+              <p style={styles.sectionHint}>
+                Search master catalog (2+ letters), pick one row, then set quantity. Edit remaps to another product.
+              </p>
               <div style={styles.ingTable}>
                 <div style={styles.ingHeader} className="recipe-ing-row">
                   <span>#</span>
@@ -369,6 +388,10 @@ export function RecipesPage() {
                   const options = itemOptions[row.key] ?? [];
                   const picked = Boolean(row.masterItemId && row.masterItemLabel);
                   const showPickedReadonly = picked && !row.catalogEditing;
+                  const query = row.itemQuery.trim();
+                  const sameAsCurrent =
+                    picked &&
+                    query.toLowerCase() === row.masterItemLabel.trim().toLowerCase();
                   return (
                     <div key={row.key} style={styles.ingRow} className="recipe-ing-row">
                       <span style={styles.rowNum}>{idx + 1}</span>
@@ -381,25 +404,25 @@ export function RecipesPage() {
                             </button>
                           </div>
                         ) : (
-                          <>
-                            <div
-                              style={
-                                picked && row.catalogEditing
-                                  ? { ...styles.pickedBox, ...styles.pickedBoxEditing }
-                                  : undefined
-                              }
-                            >
-                              <input
-                                style={{
-                                  ...styles.compactInput,
-                                  ...styles.blockInput,
-                                  ...(picked && row.catalogEditing ? styles.pickedInlineInput : null),
-                                }}
-                                value={row.itemQuery}
-                                placeholder="Type 2+ letters to search…"
-                                aria-label={`Search catalog product ${idx + 1}`}
-                                autoFocus={Boolean(row.catalogEditing)}
-                                onChange={(e) => {
+                          <div style={styles.catalogSearchBlock}>
+                            {picked && row.catalogEditing ? (
+                              <div style={styles.catalogEditBar}>
+                                <span style={styles.catalogEditLabel}>
+                                  Mapped: <strong>{row.masterItemLabel}</strong>
+                                </span>
+                                <button type="button" style={styles.linkBtn} onClick={() => finishCatalogEdit(row.key)}>
+                                  Keep & close
+                                </button>
+                              </div>
+                            ) : null}
+                            <input
+                              className="recipe-catalog-input"
+                              style={styles.catalogInput}
+                              value={row.itemQuery}
+                              placeholder="Search catalog… (e.g. basmati, egg)"
+                              aria-label={`Search catalog product ${idx + 1}`}
+                              autoFocus={Boolean(row.catalogEditing)}
+                              onChange={(e) => {
                                 const v = e.target.value;
                                 setForm((f) => ({
                                   ...f,
@@ -409,8 +432,7 @@ export function RecipesPage() {
                                 }));
                                 void searchItemsForRow(row.key, v);
                               }}
-                              />
-                            </div>
+                            />
                             {options.length > 0 ? (
                               <ul style={styles.resultList}>
                                 {options.map((m) => (
@@ -424,10 +446,18 @@ export function RecipesPage() {
                                   </li>
                                 ))}
                               </ul>
-                            ) : row.itemQuery.trim().length >= 2 ? (
-                              <p style={styles.resultEmpty}>No catalog match — try another word.</p>
+                            ) : query.length >= 2 && sameAsCurrent ? (
+                              <p style={styles.resultHint}>
+                                Current product kept. Change the text to search for a different catalog item.
+                              </p>
+                            ) : query.length >= 2 ? (
+                              <p style={styles.resultEmpty}>
+                                No catalog products for “{query}”. Try another name or add the item under Catalog.
+                              </p>
+                            ) : query.length > 0 ? (
+                              <p style={styles.resultHint}>Type at least 2 letters to search master catalog.</p>
                             ) : null}
-                          </>
+                          </div>
                         )}
                       </div>
                       <label style={styles.qtyField}>
@@ -544,6 +574,16 @@ const FORM_CSS = `
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
+  .recipe-catalog-input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .recipe-catalog-input:focus {
+    outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    outline-offset: 0;
+    border-color: var(--accent);
+  }
   @media (max-width: 720px) {
     .recipe-layout { grid-template-columns: 1fr !important; }
     .recipe-meta-grid { grid-template-columns: 1fr; }
@@ -639,21 +679,28 @@ const styles: Record<string, CSSProperties> = {
     border: '1px solid color-mix(in srgb, var(--accent) 35%, var(--border))',
     background: 'var(--accent-soft)',
   },
-  pickedBoxEditing: {
-    padding: '0.28rem 0.45rem',
-    flex: 1,
-    width: '100%',
-  },
-  pickedInlineInput: {
-    border: 'none',
-    background: 'transparent',
-    padding: '0.15rem 0',
-    fontWeight: 800,
-    fontSize: '0.82rem',
-    width: '100%',
-    minWidth: 0,
-  },
   pickedName: { fontSize: '0.82rem', fontWeight: 800, minWidth: 0 },
+  catalogSearchBlock: { display: 'grid', gap: '0.3rem', minWidth: 0 },
+  catalogEditBar: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '0.35rem',
+    fontSize: '0.72rem',
+    color: 'var(--text-muted)',
+  },
+  catalogEditLabel: { minWidth: 0, lineHeight: 1.35 },
+  catalogInput: {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '0.45rem 0.55rem',
+    fontSize: '0.82rem',
+    fontWeight: 600,
+    borderRadius: 'var(--radius-md)',
+    border: '1px solid var(--border)',
+    background: 'var(--bg-elevated)',
+    color: 'var(--text)',
+  },
   linkBtn: {
     border: 'none',
     background: 'none',
@@ -689,7 +736,8 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '0.78rem',
   },
   resultMeta: { fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 },
-  resultEmpty: { margin: '0.25rem 0 0', fontSize: '0.72rem', color: 'var(--text-muted)' },
+  resultEmpty: { margin: 0, fontSize: '0.72rem', color: 'var(--danger, #b42318)', lineHeight: 1.35 },
+  resultHint: { margin: 0, fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.35 },
   qtyField: { display: 'block', minWidth: 0 },
   srOnly: {
     position: 'absolute',
