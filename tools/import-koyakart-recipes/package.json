@@ -1,0 +1,14 @@
+{
+  "name": "import-koyakart-recipes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "parse": "node parse-recipes-xlsx.mjs",
+    "build-sql": "node build-recipes-sql.mjs",
+    "import-api": "node import-recipes-api.mjs"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "fast-xml-parser": "^4.5.1"
+  }
+}
