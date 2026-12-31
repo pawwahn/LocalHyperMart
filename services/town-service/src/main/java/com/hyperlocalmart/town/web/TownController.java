@@ -303,7 +303,8 @@ public class TownController {
     @GetMapping("/api/v1/internal/platform/settings-flags")
     public ResponseEntity<ApiResponse<Map<String, Object>>> settingsFlags(HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
-                "hubAdminCanSeeAgentRatings", platformSettingsService.hubAdminCanSeeAgentRatings()
+                "hubAdminCanSeeAgentRatings", platformSettingsService.hubAdminCanSeeAgentRatings(),
+                "buyerWalletTopUpEnabled", platformSettingsService.buyerWalletTopUpEnabled()
         )));
     }
 

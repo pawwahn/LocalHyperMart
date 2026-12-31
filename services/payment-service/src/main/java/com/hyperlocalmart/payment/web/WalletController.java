@@ -4,6 +4,7 @@ import com.hyperlocalmart.common.api.ApiResponse;
 import com.hyperlocalmart.payment.dto.request.WalletLoadRequest;
 import com.hyperlocalmart.payment.dto.response.PaymentResponse;
 import com.hyperlocalmart.payment.dto.response.WalletBalanceResponse;
+import com.hyperlocalmart.payment.dto.response.WalletLoadListResponse;
 import com.hyperlocalmart.payment.dto.response.WalletTransactionListResponse;
 import com.hyperlocalmart.payment.security.AuthUserPrincipal;
 import com.hyperlocalmart.payment.service.BuyerWalletLoadService;
@@ -15,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/payments/wallet")
@@ -44,6 +47,16 @@ public class WalletController {
                 request.getGateway(),
                 idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest, payment));
+    }
+
+    @GetMapping("/me/loads")
+    public ResponseEntity<ApiResponse<WalletLoadListResponse>> myLoads(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam UUID townId,
+            @RequestParam(defaultValue = "40") int limit,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                buyerWalletLoadService.listForBuyer(principal.getUserId(), townId, limit)));
     }
 
     @GetMapping("/me/transactions")

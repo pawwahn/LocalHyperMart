@@ -11,6 +11,7 @@ export type PublicPlatformSettingsVm = {
   referralsEnabled: boolean;
   mealPlannerEnabled: boolean;
   mealPlannerIconUrl: string;
+  buyerWalletTopUpEnabled: boolean;
 };
 
 type SettingsDto = Record<string, unknown>;
@@ -52,6 +53,7 @@ export async function getPublicPlatformSettings(): Promise<PublicPlatformSetting
     referralsEnabled: data?.referralsEnabled === true,
     mealPlannerEnabled: data?.mealPlannerEnabled === true,
     mealPlannerIconUrl: asString(data?.mealPlannerIconUrl),
+    buyerWalletTopUpEnabled: data?.buyerWalletTopUpEnabled !== false,
   };
   settingsCache = { expiresAt: now + SETTINGS_TTL_MS, value };
   return value;

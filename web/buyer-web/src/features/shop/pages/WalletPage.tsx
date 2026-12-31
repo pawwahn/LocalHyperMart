@@ -6,6 +6,7 @@ import { useTown } from '@/shared/town/TownContext';
 import { useShop } from '../hooks/useShop';
 import { useWallet } from '../hooks/useWallet';
 import { confirmOnlinePaymentResilient, initiateWalletLoad, type WalletTransactionDto } from '../api/shopApi';
+import { getPublicPlatformSettings } from '@/features/auth/api/platformSettingsApi';
 import { CheckoutDismissedError, openRazorpayCheckout } from '../lib/razorpayCheckout';
 
 function money(n: number): string {
@@ -57,11 +58,26 @@ export function WalletPage() {
     useWallet();
   const [topUpBusy, setTopUpBusy] = useState(false);
   const [topUpError, setTopUpError] = useState<string | null>(null);
+  const [walletTopUpEnabled, setWalletTopUpEnabled] = useState(true);
 
   // Always refresh when opening Wallet so balance matches recent cancel credits.
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getPublicPlatformSettings()
+      .then((s) => {
+        if (!cancelled) setWalletTopUpEnabled(s.buyerWalletTopUpEnabled);
+      })
+      .catch(() => {
+        if (!cancelled) setWalletTopUpEnabled(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <PortalShell
@@ -85,7 +101,7 @@ export function WalletPage() {
         )}
       </div>
 
-      {session?.accessToken && townId ? (
+      {session?.accessToken && townId && walletTopUpEnabled ? (
         <div style={styles.topUp}>
           <p style={styles.topUpTitle}>Add money</p>
           <p style={styles.topUpHint}>Use wallet credit at checkout on grocery, InstaAssist, driver hire, and more.</p>
@@ -141,9 +157,9 @@ export function WalletPage() {
             ))}
           </div>
         </div>
-      ) : (
+      ) : session?.accessToken && walletTopUpEnabled && !townId ? (
         <Banner tone="warning">Choose your town to add money to the wallet.</Banner>
-      )}
+      ) : null}
 
       {loading && transactions.length === 0 ? (
         <LoadingBlock variant="wallet" label="Loading wallet…" />

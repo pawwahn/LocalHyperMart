@@ -74,6 +74,7 @@ public class PlatformSettingsService {
         pub.put("mealPlannerEnabled", asBool(all.get("mealPlannerEnabled"), false));
         pub.put("mealPlannerIconUrl", all.getOrDefault("mealPlannerIconUrl", ""));
         pub.put("mealPlannerIconMediaId", all.getOrDefault("mealPlannerIconMediaId", ""));
+        pub.put("buyerWalletTopUpEnabled", asBool(all.get("buyerWalletTopUpEnabled"), true));
         pub.put("brandLogoUrl", all.getOrDefault("brandLogoUrl", ""));
         pub.put("brandLogoMediaId", all.getOrDefault("brandLogoMediaId", ""));
         pub.put("mapProvider", normalizeMapProvider(all.get("mapProvider")));
@@ -312,6 +313,7 @@ public class PlatformSettingsService {
         auditBool(parts, "Hub admin agent ratings", left.get("hubAdminCanSeeAgentRatings"), right.get("hubAdminCanSeeAgentRatings"));
         auditBool(parts, "Buyer cancel order", left.get("buyerCancelOrderEnabled"), right.get("buyerCancelOrderEnabled"));
         auditBool(parts, "Buyer cancel items", left.get("buyerCancelItemsEnabled"), right.get("buyerCancelItemsEnabled"));
+        auditBool(parts, "Wallet top-up", left.get("buyerWalletTopUpEnabled"), right.get("buyerWalletTopUpEnabled"));
         auditPlain(parts, "Support phone", left.get("supportPhone"), right.get("supportPhone"));
         auditPlain(parts, "Brand logo", left.get("brandLogoUrl"), right.get("brandLogoUrl"));
         auditPlain(parts, "Bill legal name", left.get("supplierLegalName"), right.get("supplierLegalName"));
@@ -567,9 +569,15 @@ public class PlatformSettingsService {
         map.put("hubAdminCanSeeAgentRatings", true);
         map.put("buyerCancelOrderEnabled", true);
         map.put("buyerCancelItemsEnabled", true);
+        map.put("buyerWalletTopUpEnabled", true);
         map.put("vendorTdsRatePercent", new BigDecimal("0.10"));
         map.put("vendorTdsExemptUpto", new BigDecimal("500000.00"));
         return map;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean buyerWalletTopUpEnabled() {
+        return asBool(getSettings().get("buyerWalletTopUpEnabled"), true);
     }
 
     @Transactional(readOnly = true)

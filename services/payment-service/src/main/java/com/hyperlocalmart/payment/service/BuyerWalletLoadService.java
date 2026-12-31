@@ -2,20 +2,25 @@ package com.hyperlocalmart.payment.service;
 
 import com.hyperlocalmart.common.exception.BusinessException;
 import com.hyperlocalmart.common.exception.ErrorCode;
+import com.hyperlocalmart.payment.client.TownClient;
 import com.hyperlocalmart.payment.dto.request.InitiatePaymentRequest;
 import com.hyperlocalmart.payment.dto.request.WalletCreditRequest;
 import com.hyperlocalmart.payment.dto.response.PaymentResponse;
+import com.hyperlocalmart.payment.dto.response.WalletLoadListResponse;
+import com.hyperlocalmart.payment.dto.response.WalletLoadSummaryResponse;
 import com.hyperlocalmart.payment.entity.BuyerWalletLoadRequest;
 import com.hyperlocalmart.payment.entity.Payment;
 import com.hyperlocalmart.payment.entity.PaymentGateway;
 import com.hyperlocalmart.payment.repository.BuyerWalletLoadRequestRepository;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -27,19 +32,34 @@ public class BuyerWalletLoadService {
     private final BuyerWalletLoadRequestRepository loadRepository;
     private final PaymentService paymentService;
     private final WalletService walletService;
+    private final TownClient townClient;
 
     public BuyerWalletLoadService(
             BuyerWalletLoadRequestRepository loadRepository,
             @Lazy PaymentService paymentService,
-            WalletService walletService) {
+            WalletService walletService,
+            TownClient townClient) {
         this.loadRepository = loadRepository;
         this.paymentService = paymentService;
         this.walletService = walletService;
+        this.townClient = townClient;
+    }
+
+    public static String orderNumberFor(UUID loadId) {
+        if (loadId == null) {
+            return "";
+        }
+        String raw = loadId.toString().replace("-", "");
+        int end = Math.min(8, raw.length());
+        return "WL" + raw.substring(0, end).toUpperCase();
     }
 
     @Transactional
     public PaymentResponse initiate(
             UUID userId, UUID townId, BigDecimal amount, PaymentGateway gateway, String idempotencyKey) {
+        if (!townClient.buyerWalletTopUpEnabled()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Adding money to wallet is turned off");
+        }
         if (townId == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Choose your town first");
         }
@@ -61,7 +81,7 @@ public class BuyerWalletLoadService {
         request.setTownId(townId);
         request.setGateway(gateway == null ? PaymentGateway.RAZORPAY : gateway);
         request.setAmount(loadAmount);
-        request.setOrderNumber("WL" + load.getId().toString().substring(0, 8).toUpperCase());
+        request.setOrderNumber(orderNumberFor(load.getId()));
         request.setOrderStatus("WALLET_LOAD");
         request.setPaymentMethod("ONLINE");
         PaymentResponse payment = paymentService.initiate(userId, request, key);
@@ -119,5 +139,26 @@ public class BuyerWalletLoadService {
 
     public boolean isWalletLoadOrder(UUID orderId) {
         return orderId != null && loadRepository.findById(orderId).isPresent();
+    }
+
+    @Transactional(readOnly = true)
+    public WalletLoadListResponse listForBuyer(UUID userId, UUID townId, int limit) {
+        if (userId == null || townId == null) {
+            return WalletLoadListResponse.builder().items(List.of()).build();
+        }
+        int capped = Math.min(Math.max(limit, 1), 80);
+        List<BuyerWalletLoadRequest> rows = loadRepository.findByUserIdAndTownIdOrderByCreatedAtDesc(
+                userId, townId, PageRequest.of(0, capped));
+        List<WalletLoadSummaryResponse> items = rows.stream()
+                .map(load -> WalletLoadSummaryResponse.builder()
+                        .id(load.getId())
+                        .orderNumber(orderNumberFor(load.getId()))
+                        .amount(load.getAmount())
+                        .status(load.getStatus())
+                        .createdAt(load.getCreatedAt())
+                        .creditedAt(load.getCreditedAt())
+                        .build())
+                .toList();
+        return WalletLoadListResponse.builder().items(items).build();
     }
 }

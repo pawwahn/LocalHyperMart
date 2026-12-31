@@ -7,7 +7,7 @@ import { useTown } from '@/shared/town/TownContext';
 import { formatBuyerPaymentLabel } from '../lib/formatBuyerPaymentLabel';
 import { useShop } from '../hooks/useShop';
 import { prefetchOrderDetail, summaryToPreview } from '../hooks/useOrderDetail';
-import type { OrderSummaryDto } from '../api/shopApi';
+import { fetchWalletLoads, type OrderSummaryDto, type WalletLoadSummaryDto } from '../api/shopApi';
 import { fetchMyLaundryOrders, type LaundryOrder } from '@/features/laundry/api/laundryApi';
 import { beautyBookingTotal, beautyPaymentPlanView } from '@hlm-beauty';
 import { fetchMyBeautyOrders, type BeautyOrder } from '@/features/beauty/api/beautyApi';
@@ -49,7 +49,8 @@ type HistoryItem =
   | { kind: 'beauty'; at: number; order: BeautyOrder }
   | { kind: 'diagnostics'; at: number; order: DiagnosticsOrder }
   | { kind: 'driver-hire'; at: number; order: DriverHireOrder }
-  | { kind: 'home-services'; at: number; order: HomeServiceOrder };
+  | { kind: 'home-services'; at: number; order: HomeServiceOrder }
+  | { kind: 'wallet-top-up'; at: number; order: WalletLoadSummaryDto };
 
 function placedMs(value?: string | null): number {
   if (!value) return 0;
@@ -90,6 +91,18 @@ function diagnosticsTotal(order: DiagnosticsOrder): number {
 
 function diagnosticsHistoryAt(order: DiagnosticsOrder): number {
   return placedMs(order.placedAt) || placedMs(order.slotStart) || placedMs(order.slotEnd);
+}
+
+function walletLoadHistoryAt(order: WalletLoadSummaryDto): number {
+  return placedMs(order.creditedAt) || placedMs(order.createdAt);
+}
+
+function walletLoadStatusLabel(status: string): string {
+  const s = (status ?? '').toUpperCase();
+  if (s === 'CREDITED') return 'Completed';
+  if (s === 'FAILED') return 'Failed';
+  if (s === 'PENDING') return 'Payment pending';
+  return status || 'Pending';
 }
 
 function homeServicePayHint(order: HomeServiceOrder): string {
@@ -168,6 +181,7 @@ export function OrdersPage() {
   const [diagOrders, setDiagOrders] = useState<DiagnosticsOrder[]>([]);
   const [driverHireOrders, setDriverHireOrders] = useState<DriverHireOrder[]>([]);
   const [homeServiceOrders, setHomeServiceOrders] = useState<HomeServiceOrder[]>([]);
+  const [walletLoads, setWalletLoads] = useState<WalletLoadSummaryDto[]>([]);
   const [auxiliaryError, setAuxiliaryError] = useState<string | null>(null);
   const authExpired = Boolean(error && /sign-in expired|invalid jwt|unauthorized/i.test(error));
   const [query, setQuery] = useState('');
@@ -181,6 +195,7 @@ export function OrdersPage() {
       setDiagOrders([]);
       setDriverHireOrders([]);
       setHomeServiceOrders([]);
+      setWalletLoads([]);
       setAuxiliaryError(null);
       return;
     }
@@ -196,18 +211,20 @@ export function OrdersPage() {
       }
     };
     const token = session.accessToken;
-    const [laundry, beauty, diag, driverHire, homeServices] = await Promise.all([
+    const [laundry, beauty, diag, driverHire, homeServices, loads] = await Promise.all([
       guarded('laundry', () => fetchMyLaundryOrders(token, townId), [] as LaundryOrder[]),
       guarded('glam', () => fetchMyBeautyOrders(token, townId), [] as BeautyOrder[]),
       guarded('lab bookings', () => fetchMyDiagnosticsOrders(token, townId), [] as DiagnosticsOrder[]),
       guarded('driver hire', () => fetchMyDriverHireOrders(token, townId), [] as DriverHireOrder[]),
       guarded('home services', () => fetchHomeServiceOrders(token, townId), [] as HomeServiceOrder[]),
+      guarded('wallet top-ups', () => fetchWalletLoads(token, townId), [] as WalletLoadSummaryDto[]),
     ]);
     setLaundryOrders(laundry);
     setBeautyOrders(beauty);
     setDiagOrders(diag);
     setDriverHireOrders(driverHire);
     setHomeServiceOrders(homeServices);
+    setWalletLoads(loads);
     if (failures.length > 0) {
       setAuxiliaryError(`Couldn't load ${failures.join(', ')}. Tap refresh to try again.`);
     }
@@ -247,10 +264,15 @@ export function OrdersPage() {
         at: placedMs(order.placedAt),
         order,
       })),
+      ...walletLoads.map((order) => ({
+        kind: 'wallet-top-up' as const,
+        at: walletLoadHistoryAt(order),
+        order,
+      })),
     ];
     rows.sort((a, b) => b.at - a.at);
     return rows;
-  }, [laundryOrders, beautyOrders, diagOrders, driverHireOrders, homeServiceOrders, orders]);
+  }, [laundryOrders, beautyOrders, diagOrders, driverHireOrders, homeServiceOrders, walletLoads, orders]);
 
   const periodOptions = useMemo(() => buildPeriodOptions(history.map((row) => row.at)), [history]);
 
@@ -283,6 +305,12 @@ export function OrdersPage() {
       if (row.kind === 'home-services') {
         const order = row.order;
         const hay = `${order.orderNumber} ${order.statusLabel} ${order.subJobName} home services instaassist ${homeServicePayHint(order)}`.toLowerCase();
+        return hay.includes(q);
+      }
+      if (row.kind === 'wallet-top-up') {
+        const order = row.order;
+        const label = walletLoadStatusLabel(order.status);
+        const hay = `${order.orderNumber} ${label} wallet top-up add money`.toLowerCase();
         return hay.includes(q);
       }
       const o = row.order;
@@ -329,7 +357,7 @@ export function OrdersPage() {
         <EmptyState
           icon="📦"
           title="No orders yet"
-          description="Grocery, glam, laundry, lab, and home-service bookings show up here."
+          description="Grocery, wallet top-ups, glam, laundry, lab, and home-service bookings show up here."
           actionLabel="Shop now"
           onAction={() => navigate('/shop')}
         />
@@ -396,6 +424,44 @@ export function OrdersPage() {
             <>
               <div className="hlm-buyer-orders-list" style={styles.list}>
                 {shown.map((row, index) => {
+                  if (row.kind === 'wallet-top-up') {
+                    const order = row.order;
+                    const label = walletLoadStatusLabel(order.status);
+                    const when = order.creditedAt ?? order.createdAt;
+                    const total = Number(order.amount ?? 0);
+                    return (
+                      <button
+                        key={order.id}
+                        type="button"
+                        className="hlm-buyer-orders-row"
+                        style={{
+                          ...styles.row,
+                          borderTop: index === 0 ? 'none' : '1px solid var(--border)',
+                        }}
+                        onClick={() => navigate('/wallet')}
+                      >
+                        <div style={styles.rowMain}>
+                          <div style={styles.metaRow}>
+                            <span className="hlm-buyer-orders-order-no" style={styles.orderNo}>
+                              {order.orderNumber}
+                            </span>
+                            <p className="hlm-buyer-orders-meta" style={styles.meta}>
+                              {formatWhen(when)}
+                              {' · '}
+                              Wallet top-up · Online
+                            </p>
+                            <Badge tone={statusTone(label)}>{label}</Badge>
+                          </div>
+                        </div>
+                        <div style={styles.rowSide}>
+                          <p className="hlm-buyer-orders-amount" style={styles.amount}>
+                            ₹{total.toFixed(2).replace(/\.00$/, '')}
+                          </p>
+                          <p style={styles.chevron}>›</p>
+                        </div>
+                      </button>
+                    );
+                  }
                   if (row.kind === 'home-services') {
                     const order = row.order;
                     const total = Number(order.buyerPayable ?? 0);

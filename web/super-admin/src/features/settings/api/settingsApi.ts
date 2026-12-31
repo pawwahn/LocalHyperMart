@@ -49,6 +49,8 @@ export type PlatformSettingsVm = {
   buyerCancelOrderEnabled?: boolean;
   /** Platform-wide: buyers can cancel individual items (town must also allow). */
   buyerCancelItemsEnabled?: boolean;
+  /** Platform-wide: buyers can add money to wallet from the Wallet tab. */
+  buyerWalletTopUpEnabled?: boolean;
   referralReferrerRewardAmount?: number;
   referralRefereeRewardAmount?: number;
   referralShareBaseUrl?: string;
@@ -115,6 +117,7 @@ function mapSettings(data: SettingsDto): PlatformSettingsVm {
     hubAdminCanSeeAgentRatings: asBool(data.hubAdminCanSeeAgentRatings, true),
     buyerCancelOrderEnabled: asBool(data.buyerCancelOrderEnabled, true),
     buyerCancelItemsEnabled: asBool(data.buyerCancelItemsEnabled, true),
+    buyerWalletTopUpEnabled: asBool(data.buyerWalletTopUpEnabled, true),
     referralReferrerRewardAmount: asNumber(data.referralReferrerRewardAmount, 0),
     referralRefereeRewardAmount: asNumber(data.referralRefereeRewardAmount, 0),
     referralShareBaseUrl: asString(data.referralShareBaseUrl),

@@ -54,6 +54,7 @@ const EMPTY: PlatformSettingsVm = {
   mealPlannerIconMediaId: '',
   buyerCancelOrderEnabled: true,
   buyerCancelItemsEnabled: true,
+  buyerWalletTopUpEnabled: true,
 };
 
 export function SettingsPage() {
@@ -598,6 +599,21 @@ export function SettingsPage() {
                 onChange={(e) => setSettings((s) => ({ ...s, buyerCancelItemsEnabled: e.target.checked }))}
               />
               Allow cancel individual items
+            </label>
+          </div>
+        </Card>
+
+        <Card padding="sm" style={styles.card}>
+          <h2 style={styles.sectionTitle}>Buyer wallet</h2>
+          <p style={styles.mapHint}>When off, buyers cannot add money from the Wallet tab (checkout wallet spend is unchanged).</p>
+          <div style={styles.footerRow}>
+            <label style={styles.check}>
+              <input
+                type="checkbox"
+                checked={settings.buyerWalletTopUpEnabled ?? true}
+                onChange={(e) => setSettings((s) => ({ ...s, buyerWalletTopUpEnabled: e.target.checked }))}
+              />
+              Allow adding money to wallet
             </label>
           </div>
         </Card>

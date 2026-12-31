@@ -212,6 +212,15 @@ export type WalletTransactionListDto = {
   limit?: number;
 };
 
+export type WalletLoadSummaryDto = {
+  id: string;
+  orderNumber: string;
+  amount: number;
+  status: string;
+  createdAt?: string;
+  creditedAt?: string | null;
+};
+
 export type CreateOrderDto = {
   orderId: string;
   orderNumber: string;
@@ -1011,6 +1020,18 @@ export async function initiateWalletLoad(
     token,
     body,
   });
+}
+
+export async function fetchWalletLoads(
+  token: string,
+  townId: string,
+  limit = 40,
+): Promise<WalletLoadSummaryDto[]> {
+  const data = await apiRequest<{ items?: WalletLoadSummaryDto[] }>(
+    `/api/v1/payments/wallet/me/loads?townId=${encodeURIComponent(townId)}&limit=${limit}`,
+    { token },
+  );
+  return data?.items ?? [];
 }
 
 export async function fetchWalletTransactions(

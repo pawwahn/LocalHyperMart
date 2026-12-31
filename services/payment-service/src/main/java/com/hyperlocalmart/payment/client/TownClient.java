@@ -66,6 +66,25 @@ public class TownClient {
         }
     }
 
+    public boolean buyerWalletTopUpEnabled() {
+        try {
+            RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
+            ApiResponse<Map<String, Object>> response = client.get()
+                    .uri("/api/v1/internal/platform/settings-flags")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<Map<String, Object>>>() {});
+            if (response != null && response.getData() != null) {
+                Object flag = response.getData().get("buyerWalletTopUpEnabled");
+                if (flag instanceof Boolean enabled) {
+                    return enabled;
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Wallet top-up flag unavailable, defaulting to enabled: {}", ex.getMessage());
+        }
+        return true;
+    }
+
     public TdsConfig tdsConfig() {
         try {
             RestClient client = restClientBuilder.baseUrl(townServiceProperties.getBaseUrl()).build();
