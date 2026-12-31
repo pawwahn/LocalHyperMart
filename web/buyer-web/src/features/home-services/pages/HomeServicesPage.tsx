@@ -268,6 +268,7 @@ export function HomeServicesPage() {
   const [showRateCard, setShowRateCard] = useState(false);
   const [showBreakup, setShowBreakup] = useState(false);
   const [instaAssistSafeTaskAck, setInstaAssistSafeTaskAck] = useState(false);
+  const [noTechnicianWalletRefundAck, setNoTechnicianWalletRefundAck] = useState(false);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -321,6 +322,7 @@ export function HomeServicesPage() {
     setShowRateCard(false);
     setShowBreakup(false);
     setInstaAssistSafeTaskAck(false);
+    setNoTechnicianWalletRefundAck(false);
     setVisitDayKey('');
     setSlotId('');
   }, [selectedJob?.code]);
@@ -436,6 +438,10 @@ export function HomeServicesPage() {
     }
     if (instaAssist && !instaAssistSafeTaskAck) {
       setError('Please confirm the safety note below to continue');
+      return;
+    }
+    if (payMethod === 'UPI' && !noTechnicianWalletRefundAck) {
+      setError('Please agree to the wallet refund terms below to continue');
       return;
     }
     setBusy(true);
@@ -911,6 +917,16 @@ export function HomeServicesPage() {
           </div>
         </div>
         <div className="hlm-hs-dock-actions">
+          {payMethod === 'UPI' ? (
+            <label className="hlm-hs-dock-safety">
+              <input
+                type="checkbox"
+                checked={noTechnicianWalletRefundAck}
+                onChange={(e) => setNoTechnicianWalletRefundAck(e.target.checked)}
+              />
+              <span>I agree if no technician accepts, the refund goes back to wallet</span>
+            </label>
+          ) : null}
           {instaAssist ? (
             <label className="hlm-hs-dock-safety">
               <input
@@ -930,6 +946,7 @@ export function HomeServicesPage() {
               !addressId ||
               !chosenSlot ||
               Boolean(missingGroup) ||
+              (payMethod === 'UPI' && !noTechnicianWalletRefundAck) ||
               (instaAssist && !instaAssistSafeTaskAck)
             }
             onClick={() => void book()}
