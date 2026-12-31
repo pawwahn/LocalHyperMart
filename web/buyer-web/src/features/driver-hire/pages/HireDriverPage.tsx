@@ -84,8 +84,7 @@ const PAGE_CSS = `
     width: calc(100% + 2 * var(--shell-pad));
     max-width: 100vw;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
+    display: block;
     min-height: calc(100dvh - var(--shell-header-height, 3.25rem));
     padding-bottom: calc(
       var(--tabbar-h, 3.65rem) + var(--hlm-dh-book-bar-h) + env(safe-area-inset-bottom, 0px) + 0.4rem
@@ -171,21 +170,11 @@ const PAGE_CSS = `
 
   .hlm-dh-sheet {
     position: relative;
-    flex: 1;
-    min-height: 0;
     margin-top: -0.55rem;
     padding: 0.55rem var(--shell-pad) 0.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
     border-radius: 18px 18px 0 0;
     background: var(--bg);
     box-shadow: 0 -4px 24px rgba(15, 20, 18, 0.06);
-  }
-
-  .hlm-dh-sheet > .hlm-dh-flow--pick {
-    flex: 1 1 auto;
-    min-height: 0;
   }
 
   .hlm-dh-flow {
@@ -200,13 +189,6 @@ const PAGE_CSS = `
 
   .hlm-dh-flow--wide {
     max-width: min(54rem, 100%);
-  }
-
-  .hlm-dh-flow--pick {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
   }
 
   .hlm-dh-plan-card {
@@ -811,60 +793,16 @@ const PAGE_CSS = `
   }
 
   .hlm-dh-rates-block--fill {
-    flex: 1 1 auto;
-    min-height: 9rem;
     min-width: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    max-height: calc(
-      100dvh - var(--shell-header-height, 3.25rem) - var(--hlm-dh-book-bar-h) - var(--tabbar-h, 3.65rem) -
-        env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12rem
-    );
-  }
-
-  .hlm-dh-rates-block--searched {
-    min-height: 9rem;
-  }
-
-  @media (min-width: 900px) {
-    .hlm-dh-rates-block--fill,
-    .hlm-dh-rates-block--searched {
-      min-height: 12rem;
-    }
-
-    .hlm-dh-rates-block--fill {
-      max-height: calc(
-        100dvh - var(--shell-header-height, 3.25rem) - var(--hlm-dh-book-bar-h) - var(--tabbar-h, 3.65rem) -
-          env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 7rem
-      );
-    }
-
-    .hlm-dh-book-stage--pick .hlm-dh-rates-block--fill {
-      max-height: calc(
-        100dvh - var(--shell-header-height, 3.25rem) - var(--hlm-dh-book-bar-h) - var(--tabbar-h, 3.65rem) -
-          env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 5.5rem
-      );
-    }
   }
 
   .hlm-dh-table-wrap {
-    flex: 1 1 auto;
-    min-height: 6rem;
     min-width: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
+    overflow: visible;
     border: 1.5px solid color-mix(in srgb, var(--text) 22%, var(--border));
     border-radius: 12px;
     background: var(--bg-muted);
-    padding: 0.35rem 0.32rem 0.38rem;
-    scroll-padding-bottom: 0.5rem;
-  }
-
-  .hlm-dh-rates-block--fill .hlm-dh-table-wrap,
-  .hlm-dh-rates-block--fill .hlm-dh-mobile-drivers {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.1rem), transparent 100%);
+    padding: 0.3rem 0.28rem 0.32rem;
   }
 
   .hlm-dh-table-wrap--wide {
@@ -875,17 +813,10 @@ const PAGE_CSS = `
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    flex: 1 1 auto;
-    min-height: 6rem;
     min-width: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-bottom: 0.5rem;
-    padding-bottom: 0.25rem;
   }
 
-  @media (min-width: 560px) {
+  @media (min-width: 900px) {
     .hlm-dh-table-wrap--wide {
       display: block;
     }
@@ -897,17 +828,19 @@ const PAGE_CSS = `
 
   .hlm-dh-table {
     width: 100%;
-    min-width: 34.5rem;
+    min-width: 0;
     border-collapse: separate;
-    border-spacing: 0 0.4rem;
-    table-layout: auto;
+    border-spacing: 0 0.32rem;
+    table-layout: fixed;
     --hlm-dh-row-outline: color-mix(in srgb, var(--text) 38%, #94a3b8);
   }
 
   .hlm-dh-table th,
   .hlm-dh-table td {
-    padding: 0.42rem 0.28rem;
+    padding: 0.38rem 0.14rem;
     vertical-align: middle;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hlm-dh-table thead th {
@@ -933,11 +866,8 @@ const PAGE_CSS = `
   }
 
   .hlm-dh-table thead th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: 0.48rem 0.28rem;
-    font-size: 0.62rem;
+    padding: 0.42rem 0.14rem;
+    font-size: 0.58rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -949,27 +879,15 @@ const PAGE_CSS = `
   }
 
   .hlm-dh-col-driver {
-    width: 8.25rem;
-    min-width: 7.5rem;
+    width: 21%;
   }
 
   .hlm-dh-col-rate {
-    width: 3.35rem;
-    min-width: 3.15rem;
+    width: 9%;
   }
 
-  .hlm-dh-table th.hlm-dh-th-driver,
   .hlm-dh-table .hlm-dh-td-driver {
-    position: sticky;
-    left: 0;
-    z-index: 2;
     background: var(--bg-elevated);
-    box-shadow: 4px 0 8px -4px rgba(15, 23, 42, 0.12);
-  }
-
-  .hlm-dh-table thead th.hlm-dh-th-driver {
-    z-index: 3;
-    background: linear-gradient(180deg, var(--bg-elevated), var(--bg-muted));
   }
 
   .hlm-dh-table tbody tr.hlm-dh-tr--on td {
@@ -988,8 +906,7 @@ const PAGE_CSS = `
   }
 
   .hlm-dh-col-pick {
-    width: 2rem;
-    min-width: 2rem;
+    width: 2.25rem;
   }
 
   .hlm-dh-table .hlm-dh-td-rate {
@@ -1060,6 +977,27 @@ const PAGE_CSS = `
     text-align: center;
     padding-left: 0.12rem;
     padding-right: 0.12rem;
+  }
+
+  .hlm-dh-table .hlm-dh-rate-value {
+    font-size: 0.66rem;
+    font-weight: 800;
+  }
+
+  .hlm-dh-table .hlm-dh-driver-name {
+    font-size: 0.74rem;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hlm-dh-table .hlm-dh-driver-meta {
+    font-size: 0.58rem;
+    margin: 0.12rem 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .hlm-dh-rate-value {
@@ -1311,25 +1249,6 @@ const PAGE_CSS = `
     flex-direction: column;
     gap: 0.45rem;
     min-width: 0;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-
-  @media (min-width: 900px) {
-    .hlm-dh-book-stage--pick {
-      display: grid;
-      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-      gap: 0.55rem;
-      align-items: stretch;
-    }
-
-    .hlm-dh-book-stage--pick .hlm-dh-plan-card {
-      max-height: calc(
-        100dvh - var(--shell-header-height, 3.25rem) - var(--hlm-dh-book-bar-h) - var(--tabbar-h, 3.65rem) - 5.5rem
-      );
-      overflow: auto;
-      overscroll-behavior: contain;
-    }
   }
 
   .hlm-dh-book-results {
@@ -1337,20 +1256,6 @@ const PAGE_CSS = `
     flex-direction: column;
     gap: 0.38rem;
     min-width: 0;
-  }
-
-  .hlm-dh-book-results--pick {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-
-  .hlm-dh-scroll-hint {
-    margin: 0;
-    font-size: 0.62rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: var(--text-muted);
-    line-height: 1.25;
   }
 
   .hlm-dh-segment {
@@ -2321,8 +2226,6 @@ export function HireDriverPage() {
     (tripType !== 'ROUND_TRIP' || returnEndIso.length > 0) &&
     !tripStartInPast;
 
-  const driverPickLayout = section === 'book' && canSearchDrivers && !loadingDrivers && drivers.length > 0;
-
   const bookBlocker = useMemo(() => {
     if (selected.size === 0) return 'Select at least one driver';
     if (!tripStartIso) return 'Set trip date & start time';
@@ -2587,9 +2490,7 @@ export function HireDriverPage() {
 
         <section className="hlm-dh-sheet" aria-label="Trip details">
           <div
-            className={`hlm-dh-flow${section === 'book' && canSearchDrivers ? ' hlm-dh-flow--wide' : ''}${
-              driverPickLayout ? ' hlm-dh-flow--pick' : ''
-            }`}
+            className={`hlm-dh-flow${section === 'book' && canSearchDrivers ? ' hlm-dh-flow--wide' : ''}`}
           >
             <DriverHireSectionTabs
               section={section}
@@ -2619,7 +2520,7 @@ export function HireDriverPage() {
               onOpen={(id) => navigate(`/driver-hire/orders/${id}`)}
             />
           ) : (
-            <div className={`hlm-dh-book-stage${driverPickLayout ? ' hlm-dh-book-stage--pick' : ''}`}>
+            <div className="hlm-dh-book-stage">
               <article className="hlm-dh-plan-card" aria-label="Trip plan">
                 <div className="hlm-dh-trip-type-row" role="group" aria-labelledby="dh-trip-type-label">
                   <span id="dh-trip-type-label" className="hlm-dh-trip-type-label">
@@ -2758,7 +2659,7 @@ export function HireDriverPage() {
                 />
               </article>
 
-              <div className={`hlm-dh-book-results${driverPickLayout ? ' hlm-dh-book-results--pick' : ''}`}>
+              <div className="hlm-dh-book-results">
                 <header className="hlm-dh-section-head">
                   <div>
                     <p className="hlm-dh-section-kicker">Step 3</p>
@@ -2770,21 +2671,16 @@ export function HireDriverPage() {
                         : "Who's available?"}
                     </h2>
                     {canSearchDrivers && !loadingDrivers ? (
-                      <>
-                        <p className="hlm-dh-map-kicker" style={{ color: 'var(--text-muted)', marginTop: 4 }}>
-                          Within {searchRadiusKm} km
-                          {pickupPinned
-                            ? ' · pickup location'
-                            : locating
-                              ? ' · locating…'
-                              : searchAnchor
-                                ? ' · using your area'
-                                : ''}
-                        </p>
-                        {drivers.length > 2 ? (
-                          <p className="hlm-dh-scroll-hint">Scroll the list to see every driver and rate.</p>
-                        ) : null}
-                      </>
+                      <p className="hlm-dh-map-kicker" style={{ color: 'var(--text-muted)', marginTop: 4 }}>
+                        Within {searchRadiusKm} km
+                        {pickupPinned
+                          ? ' · pickup location'
+                          : locating
+                            ? ' · locating…'
+                            : searchAnchor
+                              ? ' · using your area'
+                              : ''}
+                      </p>
                     ) : null}
                   </div>
                   {drivers.length > 1 ? (
