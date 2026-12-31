@@ -112,7 +112,7 @@ const FOOTER_CSS = `
   }
   .hlm-shop-home-footer-col a:hover,
   .hlm-shop-home-footer-change:hover {
-    text-decoration: underline;
+    color: var(--accent);
   }
   .hlm-shop-home-footer-towns {
     display: flex;

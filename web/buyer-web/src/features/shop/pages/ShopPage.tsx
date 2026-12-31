@@ -787,7 +787,7 @@ export function ShopPage({ browseOnly = false }: Props) {
         <>
           {!browseOnly && !searching ? (
             <div className="hlm-shop-home-feed">
-              <div className="hlm-shop-home-spotlight">
+              <div className="hlm-shop-home-spotlight hlm-stagger-block">
                 <DeliveryHero
                   showPlans={membershipOnSale}
                   onOpenPlans={() => {
@@ -809,7 +809,7 @@ export function ShopPage({ browseOnly = false }: Props) {
                   />
                 ) : null}
               </div>
-              <div className="hlm-shop-home-rail-stack">
+              <div className="hlm-shop-home-rail-stack hlm-stagger-block">
                 {railSource === 'pending' ? <ShopHomeSkeleton /> : null}
                 {buyAgainItems.length > 0 ? (
                   <div className="hlm-shop-home-rail-card">

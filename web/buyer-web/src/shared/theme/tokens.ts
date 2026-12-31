@@ -27,6 +27,7 @@ export const tokens = {
   font: {
     display: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
     body: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+    editorial: '"Fraunces", "Georgia", serif',
   },
   space: {
     xs: '0.25rem',

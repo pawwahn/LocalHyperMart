@@ -44,20 +44,22 @@ export function MorePage() {
       cartCount={cart?.itemCount ?? 0}
       cartTotalLabel={cart?.payableLabel}
     >
-      <div style={styles.list}>
+      <div className="hlm-more-list">
         {rows.map((row) => (
-          <Link key={row.key} to={row.to} style={styles.row}>
+          <Link key={row.key} to={row.to} className="hlm-more-row">
             <span>
-              <strong style={styles.rowTitle}>{row.label}</strong>
-              <span style={styles.rowHint}>{row.hint}</span>
+              <strong className="hlm-more-row__title">{row.label}</strong>
+              <span className="hlm-more-row__hint">{row.hint}</span>
             </span>
-            <span aria-hidden>›</span>
+            <span className="hlm-more-row__chev" aria-hidden>
+              ›
+            </span>
           </Link>
         ))}
-        <div style={styles.row}>
+        <div className="hlm-more-row" style={styles.themeRow}>
           <span>
-            <strong style={styles.rowTitle}>Theme</strong>
-            <span style={styles.rowHint}>Dark / light & color</span>
+            <strong className="hlm-more-row__title">Theme</strong>
+            <span className="hlm-more-row__hint">Dark / light & color</span>
           </span>
           <ThemePicker compact />
         </div>
@@ -85,22 +87,7 @@ export function MorePage() {
 }
 
 const styles: Record<string, CSSProperties> = {
-  list: { display: 'grid', gap: '0.4rem' },
-  row: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '0.6rem',
-    padding: '0.7rem 0.8rem',
-    background: 'var(--bg-elevated)',
-    borderRadius: 14,
-    textDecoration: 'none',
-    color: 'var(--text)',
-    border: 'none',
-    minHeight: 48,
-  },
-  rowTitle: { display: 'block', fontSize: '0.92rem', fontWeight: 800 },
-  rowHint: { display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 },
+  themeRow: { cursor: 'default' },
   signOut: {
     marginTop: '0.35rem',
     minHeight: 44,

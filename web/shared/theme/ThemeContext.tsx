@@ -64,13 +64,31 @@ export function ThemeProvider({
 
   const commit = useCallback(
     (next: ThemePreference) => {
-      setPreferenceState(next);
-      applyTheme(next);
-      if (personalized) {
-        saveThemePreference(storageKey, next);
+      const run = () => {
+        setPreferenceState(next);
+        applyTheme(next);
+        if (personalized) {
+          saveThemePreference(storageKey, next);
+        }
+      };
+      const modeChanged = next.mode !== preference.mode;
+      const canAnimate =
+        modeChanged &&
+        typeof document !== 'undefined' &&
+        typeof document.startViewTransition === 'function';
+      if (canAnimate) {
+        document.documentElement.dataset.themeTransition = '1';
+        const transition = document.startViewTransition(() => {
+          run();
+        });
+        void transition.finished.finally(() => {
+          delete document.documentElement.dataset.themeTransition;
+        });
+        return;
       }
+      run();
     },
-    [storageKey, personalized],
+    [storageKey, personalized, preference.mode],
   );
 
   const value = useMemo<ThemeContextValue>(

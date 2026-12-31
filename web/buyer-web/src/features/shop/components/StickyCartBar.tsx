@@ -11,6 +11,7 @@ import { MembershipPlansSheet } from './MembershipPlansSheet';
 import { useDeliveryQuote } from '../hooks/useDeliveryQuote';
 import { useShop } from '../hooks/useShop';
 import { cheapestPurchasable, fetchMembershipCatalog, type MembershipCatalog } from '../api/membershipApi';
+import { OdometerDigits } from '@/shared/ui/OdometerDigits';
 
 type Props = {
   itemCount?: number;
@@ -95,12 +96,12 @@ export function StickyCartBar({
   if (itemCount <= 0) return null;
 
   return (
-    <div style={styles.wrap} role="region" aria-label="Cart summary">
+    <div className="hlm-cart-bar-enter" style={styles.wrap} role="region" aria-label="Cart summary">
       <style>{BAR_CSS}</style>
       <div className="hlm-cart-bar" style={styles.bar}>
         <Link to={to} style={styles.leftLink}>
           <span style={styles.count}>
-            {itemCount} item{itemCount === 1 ? '' : 's'}
+            <OdometerDigits value={itemCount} /> item{itemCount === 1 ? '' : 's'}
           </span>
           {totalLabel ? <span style={styles.total}>{totalLabel}</span> : null}
         </Link>
@@ -289,8 +290,7 @@ const styles: Record<string, CSSProperties> = {
     color: '#F7CE46',
     fontWeight: 800,
     fontSize: '0.62rem',
-    textDecoration: 'underline',
-    textUnderlineOffset: 2,
+    textDecoration: 'none',
     cursor: 'pointer',
     whiteSpace: 'nowrap',
     flexShrink: 0,
