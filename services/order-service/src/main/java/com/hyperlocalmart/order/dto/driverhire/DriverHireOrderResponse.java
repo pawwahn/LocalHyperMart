@@ -66,4 +66,7 @@ public class DriverHireOrderResponse {
     private boolean scheduleRiskWarning;
     private String scheduleRiskMessage;
     private BigDecimal suggestedMinHireHours;
+    private Integer myRatingStars;
+    private String myRatingComment;
+    private Boolean canRateDriver;
 }

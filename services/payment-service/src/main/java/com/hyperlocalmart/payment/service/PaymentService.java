@@ -743,6 +743,9 @@ public class PaymentService {
         if (!"ONLINE".equals(order.paymentMethod())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Order is not an online payment order");
         }
+        if ("WALLET_LOAD".equals(order.status())) {
+            return;
+        }
         if (!"PAYMENT_PENDING".equals(order.status()) && !"PAYMENT_FAILED".equals(order.status())) {
             throw new BusinessException(ErrorCode.CONFLICT, "Order is not awaiting payment");
         }

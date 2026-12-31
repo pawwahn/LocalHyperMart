@@ -107,6 +107,17 @@ public class DriverHireOrderController {
                 httpRequest, driverHireOrderService.syncBookingPayment(principal.getUserId(), orderId)));
     }
 
+    @PostMapping("/{orderId}/rate")
+    public ResponseEntity<ApiResponse<DriverHireOrderResponse>> rate(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID orderId,
+            @Valid @RequestBody RateDriverHireOrderRequest request,
+            HttpServletRequest httpRequest) {
+        DriverHireAccess.requireBuyer(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, driverHireOrderService.rateDriver(principal.getUserId(), orderId, request)));
+    }
+
     @PostMapping("/{orderId}/refund")
     public ResponseEntity<ApiResponse<DriverHireOrderResponse>> refund(
             @AuthenticationPrincipal AuthUserPrincipal principal,

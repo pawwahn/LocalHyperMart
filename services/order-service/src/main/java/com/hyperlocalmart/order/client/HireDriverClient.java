@@ -182,6 +182,21 @@ public class HireDriverClient {
                 money(data.get("securityDepositBalance")));
     }
 
+    public void applyRatingAggregate(UUID userId, BigDecimal ratingScore, int ratingCount) {
+        if (userId == null || ratingScore == null) {
+            return;
+        }
+        Map<String, Object> body = new HashMap<>();
+        body.put("ratingScore", ratingScore);
+        body.put("ratingCount", ratingCount);
+        RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+        client.post()
+                .uri("/api/v1/internal/hire-drivers/{userId}/rating-aggregate", userId)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity();
+    }
+
     private static BigDecimal money(Object raw) {
         if (raw instanceof Number n) {
             return BigDecimal.valueOf(n.doubleValue());

@@ -1,6 +1,7 @@
 package com.hyperlocalmart.user.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
+import com.hyperlocalmart.user.dto.request.ApplyHireDriverRatingAggregateRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverNoShowPenaltyRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverAcceptRechargePaidRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPaidRequest;
@@ -47,6 +48,15 @@ public class HireDriverInternalController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tripDate,
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, hireDriverService.bookableDrivers(townId, tripDate)));
+    }
+
+    @PostMapping("/{userId}/rating-aggregate")
+    public ResponseEntity<ApiResponse<Void>> ratingAggregate(
+            @PathVariable UUID userId,
+            @Valid @RequestBody ApplyHireDriverRatingAggregateRequest request,
+            HttpServletRequest httpRequest) {
+        hireDriverService.applyRatingAggregate(userId, request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
     }
 
     @PostMapping("/cards")

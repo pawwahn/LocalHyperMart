@@ -76,6 +76,9 @@ export type DriverHireOrder = {
   scheduleRiskWarning?: boolean;
   scheduleRiskMessage?: string | null;
   suggestedMinHireHours?: number | null;
+  myRatingStars?: number | null;
+  myRatingComment?: string | null;
+  canRateDriver?: boolean;
   payment?: {
     checkout?: {
       gatewayOrderId?: string | null;
@@ -215,5 +218,17 @@ export async function syncDriverHirePayment(token: string, orderId: string) {
   return apiRequest<DriverHireOrder>(`/api/v1/orders/driver-hire/${orderId}/payments/sync`, {
     method: 'POST',
     token,
+  });
+}
+
+export async function rateDriverHireBooking(
+  token: string,
+  orderId: string,
+  body: { stars: number; comment?: string },
+) {
+  return apiRequest<DriverHireOrder>(`/api/v1/orders/driver-hire/${orderId}/rate`, {
+    method: 'POST',
+    token,
+    body,
   });
 }

@@ -1,6 +1,7 @@
 package com.hyperlocalmart.order.homeservice;
 
 import com.hyperlocalmart.order.entity.HomeServiceOrder;
+import com.hyperlocalmart.order.money.RupeeCommissionRounding;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -37,9 +38,7 @@ public final class HomeServiceSettlementMoney {
         BigDecimal percent = order.getLabourCommissionPercent() == null
                 ? new BigDecimal("15")
                 : order.getLabourCommissionPercent();
-        return labourGross(order)
-                .multiply(percent)
-                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        return RupeeCommissionRounding.percentOf(labourGross(order), percent);
     }
 
     public static BigDecimal technicianLabourNet(HomeServiceOrder order) {
