@@ -1,10 +1,19 @@
 /** Shadow Lift — soft elevated buttons (Reports ss1: Run, CSV, active tab). */
 export const SHADOW_LIFT_CSS = `
   :root {
-    --shadow-lift-primary: 0 4px 14px color-mix(in srgb, var(--hlm-primary-btn-bg, var(--highlight, var(--accent))) 40%, transparent);
-    --shadow-lift-primary-hover: 0 6px 18px color-mix(in srgb, var(--hlm-primary-btn-bg, var(--highlight, var(--accent))) 48%, transparent);
-    --shadow-lift-surface: 0 2px 8px color-mix(in srgb, #0f172a 7%, transparent);
-    --shadow-lift-surface-hover: 0 4px 12px color-mix(in srgb, #0f172a 10%, transparent);
+    /* ss1 — visible lift on ivory QA/admin backgrounds */
+    --shadow-lift-primary:
+      0 1px 0 color-mix(in srgb, var(--hlm-primary-btn-bg, var(--highlight, var(--accent))) 25%, transparent),
+      0 6px 16px color-mix(in srgb, var(--hlm-primary-btn-bg, var(--highlight, var(--accent))) 52%, transparent);
+    --shadow-lift-primary-hover:
+      0 1px 0 color-mix(in srgb, var(--hlm-primary-btn-bg, var(--highlight, var(--accent))) 28%, transparent),
+      0 10px 22px color-mix(in srgb, var(--hlm-primary-btn-bg, var(--highlight, var(--accent))) 58%, transparent);
+    --shadow-lift-surface:
+      0 1px 0 rgba(15, 23, 42, 0.04),
+      0 3px 10px rgba(15, 23, 42, 0.1);
+    --shadow-lift-surface-hover:
+      0 1px 0 rgba(15, 23, 42, 0.05),
+      0 6px 14px rgba(15, 23, 42, 0.14);
     --shadow-lift-ghost-hover: 0 2px 8px color-mix(in srgb, #0f172a 6%, transparent);
     --shadow-lift-danger: 0 3px 10px color-mix(in srgb, var(--danger) 22%, transparent);
   }
@@ -87,12 +96,16 @@ export const SHADOW_LIFT_CSS = `
     background: var(--accent-soft);
     color: var(--accent-hover, var(--accent));
     font-weight: 800;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 20%, transparent);
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--accent) 12%, transparent),
+      0 3px 10px color-mix(in srgb, var(--accent) 28%, transparent);
   }
 
   .hlm-shadow-lift-chip[aria-pressed='true']:hover:not(:disabled),
   .hlm-shadow-lift-chip--on:hover:not(:disabled) {
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--accent) 14%, transparent),
+      0 6px 14px color-mix(in srgb, var(--accent) 32%, transparent);
   }
 
   .hlm-shadow-lift-tab {
