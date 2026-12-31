@@ -252,6 +252,7 @@ export function HomeServicesPage() {
   const [loading, setLoading] = useState(true);
   const [showRateCard, setShowRateCard] = useState(false);
   const [showBreakup, setShowBreakup] = useState(false);
+  const [instaAssistSafeTaskAck, setInstaAssistSafeTaskAck] = useState(false);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -304,6 +305,7 @@ export function HomeServicesPage() {
     setSelection(defaultSelection(selectedJob));
     setShowRateCard(false);
     setShowBreakup(false);
+    setInstaAssistSafeTaskAck(false);
     setVisitDayKey('');
     setSlotId('');
   }, [selectedJob?.code]);
@@ -415,6 +417,10 @@ export function HomeServicesPage() {
     }
     if (missingGroup) {
       setError(`Choose ${missingGroup.label}`);
+      return;
+    }
+    if (instaAssist && !instaAssistSafeTaskAck) {
+      setError('Please confirm the safety note below to continue');
       return;
     }
     setBusy(true);
@@ -873,22 +879,41 @@ export function HomeServicesPage() {
             ) : null}
           </div>
         </div>
-        <button
-          type="button"
-          className="hlm-hs-dock-pay"
-          disabled={busy || !selectedJob || !addressId || !chosenSlot || Boolean(missingGroup)}
-          onClick={() => void book()}
-        >
-          {busy
-            ? 'Booking…'
-            : payMethod === 'COD'
-              ? 'Book with COD'
-              : payNow <= 0
-                ? 'Book with wallet'
-                : instaAssistSplitPay
-                  ? `Pay ${money(payNow)} online & book`
-                  : 'Pay & book'}
-        </button>
+        <div className="hlm-hs-dock-actions">
+          {instaAssist ? (
+            <label className="hlm-hs-dock-safety">
+              <input
+                type="checkbox"
+                checked={instaAssistSafeTaskAck}
+                onChange={(e) => setInstaAssistSafeTaskAck(e.target.checked)}
+              />
+              <span>I confirm this is everyday home help — no hazardous or unsafe work.</span>
+            </label>
+          ) : null}
+          <button
+            type="button"
+            className="hlm-hs-dock-pay"
+            disabled={
+              busy ||
+              !selectedJob ||
+              !addressId ||
+              !chosenSlot ||
+              Boolean(missingGroup) ||
+              (instaAssist && !instaAssistSafeTaskAck)
+            }
+            onClick={() => void book()}
+          >
+            {busy
+              ? 'Booking…'
+              : payMethod === 'COD'
+                ? 'Book with COD'
+                : payNow <= 0
+                  ? 'Book with wallet'
+                  : instaAssistSplitPay
+                    ? `Pay ${money(payNow)} online & book`
+                    : 'Pay & book'}
+          </button>
+        </div>
       </div>
     ) : null,
   );

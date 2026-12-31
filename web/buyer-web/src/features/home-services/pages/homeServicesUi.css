@@ -783,6 +783,29 @@
   gap: 0.4rem;
 }
 
+.hlm-hs-dock-actions {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: stretch;
+}
+
+.hlm-hs-dock-safety {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--hs-ink-soft);
+}
+
+.hlm-hs-dock-safety input {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.12rem;
+}
+
 .hlm-hs-dock-pay {
   min-height: 44px;
   min-width: 132px;
@@ -852,9 +875,12 @@
   padding-bottom: 0.35rem;
 }
 
+.hlm-hs-dock--split-pay .hlm-hs-dock-actions {
+  grid-column: 1 / -1;
+}
+
 .hlm-hs-dock--split-pay .hlm-hs-dock-pay {
   width: 100%;
-  grid-column: 1 / -1;
 }
 
 .hlm-hs-dock--split-pay .hlm-hs-dock-total {
