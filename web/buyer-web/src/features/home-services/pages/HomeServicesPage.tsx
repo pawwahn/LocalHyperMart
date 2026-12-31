@@ -247,6 +247,7 @@ export function HomeServicesPage() {
     homeServicesPlatformFeeFlat,
     homeServicesBookingFeeFlat,
     homeServicesCodSurchargeAmount,
+    instaAssistBuyerCommissionPercent,
     instaAssistLabourCommissionPercent,
   } = useTown();
   const gateways = usePaymentGateways(token);
@@ -342,8 +343,8 @@ export function HomeServicesPage() {
   const codFee = payMethod === 'COD' ? homeServicesCodSurchargeAmount || 0 : 0;
   const visit = visitPrice(selectedJob, codes);
   const instaAssist = selectedCategory?.code === 'INSTA_ASSIST';
-  const bookingFee = homeServicesBookingFeeFlat || 0;
-  const buyerCommission = 0;
+  const bookingFee = instaAssist ? 0 : homeServicesBookingFeeFlat || 0;
+  const buyerCommission = instaAssist ? rupeeCommission(visit, instaAssistBuyerCommissionPercent) : 0;
   const helperLabourCommission = instaAssist ? rupeeCommission(visit, instaAssistLabourCommissionPercent) : 0;
   const helperCashAtVisit = Math.max(0, visit - helperLabourCommission);
   const serviceAmount = visit + platformFee + bookingFee;
@@ -351,7 +352,7 @@ export function HomeServicesPage() {
   const instaAssistSplitPay =
     instaAssist && payMethod === 'UPI' && (selectedJob?.pricingKind || '').toUpperCase() === 'FIXED';
   const onlineBookingDue = instaAssistSplitPay
-    ? platformFee + bookingFee + helperLabourCommission
+    ? platformFee + buyerCommission + helperLabourCommission
     : total;
   const walletCredit =
     payMethod === 'UPI' && useWalletForBooking && walletBalance > 0
@@ -884,7 +885,7 @@ export function HomeServicesPage() {
             platformFee={platformFee}
             bookingFee={bookingFee}
             commission={buyerCommission}
-            commissionPercent={0}
+            commissionPercent={instaAssist ? instaAssistBuyerCommissionPercent : 0}
             codFee={codFee}
             total={total}
             helperLabourCommission={instaAssistSplitPay ? helperLabourCommission : 0}

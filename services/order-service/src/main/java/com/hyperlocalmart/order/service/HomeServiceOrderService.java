@@ -163,9 +163,14 @@ public class HomeServiceOrderService {
         BigDecimal platformFee = money(settings.platformFeeFlat());
         boolean instaAssist = "INSTA_ASSIST".equalsIgnoreCase(job.categoryCode())
                 || "INSTA_ASSIST".equalsIgnoreCase(job.skillCode());
-        BigDecimal bookingFee = money(settings.bookingFeeFlat());
-        BigDecimal buyerCommissionPercent = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal buyerCommissionAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal bookingFee = instaAssist
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : money(settings.bookingFeeFlat());
+        BigDecimal buyerCommissionPercent = instaAssist
+                ? money(settings.instaAssistBuyerCommissionPercent())
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal buyerCommissionAmount = com.hyperlocalmart.order.money.RupeeCommissionRounding.percentOf(
+                visitOrFixed, buyerCommissionPercent);
         BigDecimal labourCommissionPercent = instaAssist
                 ? money(settings.instaAssistLabourCommissionPercent())
                 : money(settings.labourCommissionPercent());

@@ -90,10 +90,12 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
   const autoTownPicked = useRef(false);
   const [appBookingFee, setAppBookingFee] = useState('0');
   const [townBookingFee, setTownBookingFee] = useState('0');
-  const [bookingFeeBusy, setBookingFeeBusy] = useState(false);
+  const [instaBuyerPct, setInstaBuyerPct] = useState('0');
   const [instaHelperPct, setInstaHelperPct] = useState('15');
+  const [appInstaBuyerPct, setAppInstaBuyerPct] = useState('0');
   const [appInstaHelperPct, setAppInstaHelperPct] = useState('15');
-  const [commBusy, setCommBusy] = useState(false);
+  const [appLabourPct, setAppLabourPct] = useState('15');
+  const [feesBusy, setFeesBusy] = useState(false);
 
   function applyCatalog(data: HomeServiceCatalogResponse) {
     const cats = data.categories ?? [];
@@ -172,8 +174,11 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
       .then((s) => {
         if (cancelled || !s) return;
         setAppBookingFee(String(s.servicesBookingFeeFlat ?? 0));
+        setAppInstaBuyerPct(String(s.instaAssistBuyerCommissionPercent ?? 0));
         setAppInstaHelperPct(String(s.instaAssistLabourCommissionPercent ?? 15));
+        setAppLabourPct(String(s.labourCommissionPercent ?? 15));
         if (!townId) {
+          setInstaBuyerPct(String(s.instaAssistBuyerCommissionPercent ?? 0));
           setInstaHelperPct(String(s.instaAssistLabourCommissionPercent ?? 15));
         }
       })
@@ -190,15 +195,14 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
       .then((cfg) => {
         if (cancelled) return;
         setTownBookingFee(String(cfg.homeServicesBookingFeeFlat ?? appBookingFee));
-        setInstaHelperPct(
-          String(cfg.instaAssistLabourCommissionPercent ?? appInstaHelperPct),
-        );
+        setInstaBuyerPct(String(cfg.instaAssistBuyerCommissionPercent ?? appInstaBuyerPct));
+        setInstaHelperPct(String(cfg.instaAssistLabourCommissionPercent ?? appInstaHelperPct));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [token, townId, appBookingFee, appInstaHelperPct]);
+  }, [token, townId, appBookingFee, appInstaBuyerPct, appInstaHelperPct]);
 
   const dirty = snapshot(draft) !== savedSnap;
 
@@ -309,43 +313,37 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
     }
   }
 
-  async function saveTownBookingFee() {
+  async function saveTownFees() {
     if (!token || !townId) return;
     const fee = Number(townBookingFee);
+    const booker = Number(instaBuyerPct);
+    const helper = Number(instaHelperPct);
     if (!Number.isFinite(fee) || fee < 0) {
       setError('Booking fee must be ₹0 or more');
       return;
     }
-    setBookingFeeBusy(true);
+    if (
+      !Number.isFinite(booker) ||
+      booker < 0 ||
+      booker > 100 ||
+      !Number.isFinite(helper) ||
+      helper < 0 ||
+      helper > 100
+    ) {
+      setError('InstaAssist booker and helper % must be 0 to 100');
+      return;
+    }
+    setFeesBusy(true);
     setError(null);
     setNotice(null);
     try {
       await saveTownHomeServicesBookingFee(token, townId, fee);
-      setNotice('Town booking fee saved.');
+      await saveTownInstaAssistCommissions(token, townId, { booker, helper });
+      setNotice('Town fees and commission saved.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save booking fee');
+      setError(e instanceof Error ? e.message : 'Could not save fees');
     } finally {
-      setBookingFeeBusy(false);
-    }
-  }
-
-  async function saveInstaCommissions() {
-    if (!token || !townId) return;
-    const helper = Number(instaHelperPct);
-    if (!Number.isFinite(helper) || helper < 0 || helper > 100) {
-      setError('InstaAssist helper % must be 0 to 100');
-      return;
-    }
-    setCommBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await saveTownInstaAssistCommissions(token, townId, helper);
-      setNotice('InstaAssist helper commission saved for this town.');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save commissions');
-    } finally {
-      setCommBusy(false);
+      setFeesBusy(false);
     }
   }
 
@@ -642,47 +640,60 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
           </div>
 
           {townId ? (
-            <div className="hs-cat-comm">
-              <span>
-                <strong>Booking fee</strong>
-                <small>
-                  Fixed ₹ on repair and InstaAssist bookings (with platform fee at checkout). App default ₹{appBookingFee}.
-                </small>
-              </span>
-              <label>
-                Booking fee ₹
-                <input
-                  inputMode="decimal"
-                  value={townBookingFee}
-                  onChange={(e) => setTownBookingFee(e.target.value)}
-                  aria-label="Town home services booking fee"
-                />
-              </label>
-              <Button variant="secondary" disabled={bookingFeeBusy || loading} onClick={() => void saveTownBookingFee()}>
-                {bookingFeeBusy ? 'Saving…' : 'Save booking fee'}
-              </Button>
-            </div>
-          ) : null}
-
-          {townId ? (
-            <div className="hs-cat-comm">
-              <span>
-                <strong>InstaAssist helper commission</strong>
-                <small>Helper % comes off their payout. App default {appInstaHelperPct}%.</small>
-              </span>
-              <label>
-                Helper %
-                <input
-                  inputMode="decimal"
-                  value={instaHelperPct}
-                  onChange={(e) => setInstaHelperPct(e.target.value)}
-                  aria-label="InstaAssist helper commission percent"
-                />
-              </label>
-              <Button variant="secondary" disabled={commBusy || loading} onClick={() => void saveInstaCommissions()}>
-                {commBusy ? 'Saving…' : 'Save commission'}
-              </Button>
-            </div>
+            <section className="hs-cat-fees">
+              <div className="hs-cat-fees-head">
+                <strong>Fees and commission</strong>
+                <small>Town overrides · app booking ₹{appBookingFee} · labour {appLabourPct}%</small>
+              </div>
+              <p className="hs-cat-fees-sub">Technician work (repair)</p>
+              <div className="hs-cat-fees-row">
+                <label>
+                  Booking fee ₹
+                  <input
+                    inputMode="decimal"
+                    value={townBookingFee}
+                    onChange={(e) => setTownBookingFee(e.target.value)}
+                    aria-label="Town booking fee for repair"
+                  />
+                </label>
+                <label>
+                  Labour commission %
+                  <input
+                    inputMode="decimal"
+                    value={appLabourPct}
+                    readOnly
+                    title="App default — change under Home Services → Settings"
+                    aria-label="Labour commission app default"
+                  />
+                </label>
+              </div>
+              <p className="hs-cat-fees-sub">InstaAssist</p>
+              <div className="hs-cat-fees-row">
+                <label>
+                  Booker %
+                  <input
+                    inputMode="decimal"
+                    value={instaBuyerPct}
+                    onChange={(e) => setInstaBuyerPct(e.target.value)}
+                    aria-label="InstaAssist booker percent"
+                  />
+                </label>
+                <label>
+                  Helper %
+                  <input
+                    inputMode="decimal"
+                    value={instaHelperPct}
+                    onChange={(e) => setInstaHelperPct(e.target.value)}
+                    aria-label="InstaAssist helper percent"
+                  />
+                </label>
+              </div>
+              <div className="hs-cat-fees-foot">
+                <Button variant="secondary" disabled={feesBusy || loading} onClick={() => void saveTownFees()}>
+                  {feesBusy ? 'Saving…' : 'Save fees'}
+                </Button>
+              </div>
+            </section>
           ) : null}
 
           <div className="hs-cat-tools">

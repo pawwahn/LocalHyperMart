@@ -63,6 +63,7 @@ export function HomeServicesAdminPage() {
   const [femaleHelper, setFemaleHelper] = useState(false);
   const [warrantyDays, setWarrantyDays] = useState('30');
   const [commission, setCommission] = useState('15');
+  const [instaBuyerCommission, setInstaBuyerCommission] = useState('0');
   const [instaHelperCommission, setInstaHelperCommission] = useState('15');
   const [hubApprove, setHubApprove] = useState(false);
   const [inviteRingMinutes, setInviteRingMinutes] = useState('2');
@@ -88,6 +89,7 @@ export function HomeServicesAdminPage() {
         setFemaleHelper(s.femaleHelperEnabled === true);
         setWarrantyDays(String(s.warrantyDays ?? 30));
         setCommission(String(s.labourCommissionPercent ?? 15));
+        setInstaBuyerCommission(String(s.instaAssistBuyerCommissionPercent ?? 0));
         setInstaHelperCommission(String(s.instaAssistLabourCommissionPercent ?? 15));
         setHubApprove(s.hubTechnicianApprovalEnabled === true);
         setInviteRingMinutes(String(s.inviteRingMinutes ?? 2));
@@ -114,7 +116,7 @@ export function HomeServicesAdminPage() {
         femaleHelperEnabled: femaleHelper,
         warrantyDays: Number(warrantyDays),
         labourCommissionPercent: Number(commission),
-        instaAssistBuyerCommissionPercent: 0,
+        instaAssistBuyerCommissionPercent: Number(instaBuyerCommission),
         instaAssistLabourCommissionPercent: Number(instaHelperCommission),
         hubTechnicianApprovalEnabled: hubApprove,
         inviteRingMinutes: Number(inviteRingMinutes),
@@ -281,10 +283,10 @@ export function HomeServicesAdminPage() {
             <div className="hs-set-head">
               <div>
                 <h2>Fees and commission</h2>
-                <p>App defaults. Towns can override booking fee and InstaAssist helper %.</p>
+                <p>App defaults. Towns can override per-town on the Catalog tab.</p>
               </div>
             </div>
-            <div className="hs-set-rates">
+            <div className="hs-set-rates hs-set-rates--common">
               <label>
                 Platform fee ₹
                 <input
@@ -292,15 +294,6 @@ export function HomeServicesAdminPage() {
                   value={platformFee}
                   onChange={(e) => setPlatformFee(e.target.value)}
                   aria-label="Platform fee"
-                />
-              </label>
-              <label>
-                Booking fee ₹
-                <input
-                  inputMode="decimal"
-                  value={bookingFee}
-                  onChange={(e) => setBookingFee(e.target.value)}
-                  aria-label="Booking fee for home service bookings"
                 />
               </label>
               <label>
@@ -322,24 +315,6 @@ export function HomeServicesAdminPage() {
                 />
               </label>
               <label>
-                Labour commission %
-                <input
-                  inputMode="decimal"
-                  value={commission}
-                  onChange={(e) => setCommission(e.target.value)}
-                  aria-label="Labour commission percent"
-                />
-              </label>
-              <label>
-                InstaAssist helper %
-                <input
-                  inputMode="decimal"
-                  value={instaHelperCommission}
-                  onChange={(e) => setInstaHelperCommission(e.target.value)}
-                  aria-label="InstaAssist helper commission percent"
-                />
-              </label>
-              <label>
                 Invite ring minutes
                 <input
                   inputMode="numeric"
@@ -348,6 +323,52 @@ export function HomeServicesAdminPage() {
                   aria-label="Invite ring minutes"
                 />
               </label>
+            </div>
+            <div className="hs-set-fee-block">
+              <p className="hs-set-fee-block-title">Technician work (repair)</p>
+              <div className="hs-set-rates hs-set-rates--pair">
+                <label>
+                  Booking fee ₹
+                  <input
+                    inputMode="decimal"
+                    value={bookingFee}
+                    onChange={(e) => setBookingFee(e.target.value)}
+                    aria-label="Booking fee for technician repair bookings"
+                  />
+                </label>
+                <label>
+                  Labour commission %
+                  <input
+                    inputMode="decimal"
+                    value={commission}
+                    onChange={(e) => setCommission(e.target.value)}
+                    aria-label="Labour commission percent"
+                  />
+                </label>
+              </div>
+            </div>
+            <div className="hs-set-fee-block">
+              <p className="hs-set-fee-block-title">InstaAssist</p>
+              <div className="hs-set-rates hs-set-rates--pair">
+                <label>
+                  Booker %
+                  <input
+                    inputMode="decimal"
+                    value={instaBuyerCommission}
+                    onChange={(e) => setInstaBuyerCommission(e.target.value)}
+                    aria-label="InstaAssist booker commission percent"
+                  />
+                </label>
+                <label>
+                  Helper %
+                  <input
+                    inputMode="decimal"
+                    value={instaHelperCommission}
+                    onChange={(e) => setInstaHelperCommission(e.target.value)}
+                    aria-label="InstaAssist helper commission percent"
+                  />
+                </label>
+              </div>
             </div>
             <p className="hs-set-hint" style={{ padding: '0 0.65rem 0.35rem' }}>
               If an HSP ignores or rejects, remaining town technicians are rung again after this many minutes.

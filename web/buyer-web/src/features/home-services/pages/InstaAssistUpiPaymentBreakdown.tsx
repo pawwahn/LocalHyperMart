@@ -6,6 +6,8 @@ export type InstaAssistUpiBreakdownProps = {
   serviceAmount: number;
   platformFee: number;
   bookingFee: number;
+  buyerCommission: number;
+  buyerCommissionPercent: number;
   helperLabourCommission: number;
   helperLabourCommissionPercent: number;
   cashToHelper: number;
@@ -22,12 +24,16 @@ export function InstaAssistUpiPaymentBreakdown({
   serviceAmount,
   platformFee,
   bookingFee,
+  buyerCommission,
+  buyerCommissionPercent,
   helperLabourCommission,
   cashToHelper,
   payOnlineNow,
   total,
   compact = false,
 }: InstaAssistUpiBreakdownProps) {
+  const buyerLabel =
+    buyerCommissionPercent > 0 ? `InstaAssist booker (${buyerCommissionPercent}%)` : 'InstaAssist booker';
   const helperLabel = 'Helper Advance';
 
   return (
@@ -62,6 +68,12 @@ export function InstaAssistUpiPaymentBreakdown({
             <li>
               <span>Booking fee</span>
               <span>{money(bookingFee)}</span>
+            </li>
+          ) : null}
+          {buyerCommission > 0 ? (
+            <li>
+              <span>{buyerLabel}</span>
+              <span>{money(buyerCommission)}</span>
             </li>
           ) : null}
           {helperLabourCommission > 0 ? (

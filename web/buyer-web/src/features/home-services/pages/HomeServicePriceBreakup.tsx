@@ -43,6 +43,8 @@ export function HomeServicePriceBreakup({
         serviceAmount={visit}
         platformFee={platformFee}
         bookingFee={bookingFee ?? 0}
+        buyerCommission={commission}
+        buyerCommissionPercent={commissionPercent ?? 0}
         helperLabourCommission={helperLabourCommission ?? 0}
         helperLabourCommissionPercent={helperLabourCommissionPercent ?? 0}
         cashToHelper={cashAtVisit ?? 0}

@@ -216,6 +216,82 @@
   color: #991b1b;
 }
 
+.hs-cat-fees {
+  margin: 0;
+  padding: 0.45rem 0.65rem 0.5rem;
+  border-bottom: 1.5px solid var(--hs-line);
+  background: var(--hs-band);
+}
+
+.hs-cat-fees-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.65rem;
+  margin-bottom: 0.15rem;
+}
+
+.hs-cat-fees-head strong {
+  font-size: 0.78rem;
+}
+
+.hs-cat-fees-head small {
+  font-size: 0.66rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.hs-cat-fees-sub {
+  margin: 0.28rem 0 0.08rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.hs-cat-fees-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.5rem;
+  align-items: end;
+}
+
+.hs-cat-fees-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.4rem;
+}
+
+.hs-cat-fees label {
+  display: grid;
+  gap: 0.12rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.hs-cat-fees input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0.28rem 0.45rem;
+  border: 1px solid var(--hs-line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.hs-cat-fees input[readonly] {
+  opacity: 0.75;
+  cursor: default;
+}
+
 .hs-cat-comm {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(88px, 110px) minmax(88px, 110px) auto;

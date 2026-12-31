@@ -146,7 +146,31 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
-  padding: 0.5rem 0.65rem 0.6rem;
+  padding: 0.35rem 0.65rem 0.45rem;
+}
+
+.hs-set-rates--common {
+  padding-top: 0.5rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 18%, var(--border));
+}
+
+.hs-set-rates--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 0.28rem;
+  padding-bottom: 0.35rem;
+}
+
+.hs-set-fee-block {
+  padding: 0.15rem 0.65rem 0;
+}
+
+.hs-set-fee-block-title {
+  margin: 0.35rem 0 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  text-transform: uppercase;
 }
 
 .hs-set-rates label {
