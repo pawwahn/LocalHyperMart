@@ -85,8 +85,17 @@ export function RecipesPage() {
     if (!token) return;
     setListLoading(true);
     try {
-      const page = await fetchAdminRecipes(token, { q: listQ, size: 100 });
-      setList(page.items ?? []);
+      const size = 100;
+      const all: AdminRecipeSummary[] = [];
+      let pageIndex = 0;
+      let totalPages = 1;
+      do {
+        const page = await fetchAdminRecipes(token, { q: listQ, page: pageIndex, size });
+        all.push(...(page.items ?? []));
+        totalPages = page.totalPages ?? 1;
+        pageIndex++;
+      } while (pageIndex < totalPages);
+      setList(all);
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not load recipes');
     } finally {
@@ -265,6 +274,12 @@ export function RecipesPage() {
             />
             <Button onClick={startCreate}>New recipe</Button>
           </div>
+          {!listLoading && list.length > 0 ? (
+            <p style={styles.listCount}>
+              {list.length} recipe{list.length === 1 ? '' : 's'}
+              {listQ.trim() ? ' matching search' : ''}
+            </p>
+          ) : null}
           {listLoading ? <LoadingBlock variant="panel" /> : null}
           <ul style={styles.list}>
             {list.map((r) => (
@@ -505,6 +520,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: 'start',
   },
   listCard: { padding: '0.55rem', display: 'grid', gap: '0.45rem', maxHeight: 'calc(100dvh - 9rem)', overflow: 'hidden' },
+  listCount: { margin: 0, fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' },
   listHead: { display: 'grid', gap: '0.35rem' },
   list: { listStyle: 'none', margin: 0, padding: 0, overflowY: 'auto', display: 'grid', gap: '0.25rem' },
   listBtn: {
