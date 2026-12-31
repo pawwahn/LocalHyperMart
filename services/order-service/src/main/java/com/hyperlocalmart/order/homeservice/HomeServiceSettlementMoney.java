@@ -9,7 +9,7 @@ import java.math.RoundingMode;
 /**
  * Money mapping for Accounts / payouts (PRD §14).
  * UPI → KoyaKart pays technician. COD → technician holds cash → Send bill.
- * InstaAssist fixed + UPI → buyer pays platform + buyer + helper labour commission online;
+ * InstaAssist fixed + UPI → buyer pays platform + booking fee + helper labour commission online;
  * helper labour net in cash at the visit (no send bill for labour commission).
  */
 public final class HomeServiceSettlementMoney {
@@ -60,16 +60,17 @@ public final class HomeServiceSettlementMoney {
         return isInstaAssist(order);
     }
 
-    /** Platform fee + buyer commission collected via payment gateway at booking. */
+    /** Platform fee + booking fee (+ legacy buyer commission on old orders) collected online at booking. */
     public static BigDecimal onlineBookingFees(HomeServiceOrder order) {
         return nz(order.getPlatformFeeAmount())
+                .add(nz(order.getBookingFeeAmount()))
                 .add(nz(order.getBuyerCommissionAmount()))
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
      * Amount that must succeed online before dispatch.
-     * InstaAssist split: platform + buyer commission + helper labour commission (customer pass-through).
+     * InstaAssist split: platform + booking fee + helper labour commission (customer pass-through).
      */
     public static BigDecimal onlineAmountDueBeforeWallet(HomeServiceOrder order) {
         if (instaAssistVisitCashAtDoor(order)) {

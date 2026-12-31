@@ -91,9 +91,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
   const [appBookingFee, setAppBookingFee] = useState('0');
   const [townBookingFee, setTownBookingFee] = useState('0');
   const [bookingFeeBusy, setBookingFeeBusy] = useState(false);
-  const [instaBuyerPct, setInstaBuyerPct] = useState('0');
   const [instaHelperPct, setInstaHelperPct] = useState('15');
-  const [appInstaBuyerPct, setAppInstaBuyerPct] = useState('0');
   const [appInstaHelperPct, setAppInstaHelperPct] = useState('15');
   const [commBusy, setCommBusy] = useState(false);
 
@@ -174,10 +172,8 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
       .then((s) => {
         if (cancelled || !s) return;
         setAppBookingFee(String(s.servicesBookingFeeFlat ?? 0));
-        setAppInstaBuyerPct(String(s.instaAssistBuyerCommissionPercent ?? 0));
         setAppInstaHelperPct(String(s.instaAssistLabourCommissionPercent ?? 15));
         if (!townId) {
-          setInstaBuyerPct(String(s.instaAssistBuyerCommissionPercent ?? 0));
           setInstaHelperPct(String(s.instaAssistLabourCommissionPercent ?? 15));
         }
       })
@@ -194,9 +190,6 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
       .then((cfg) => {
         if (cancelled) return;
         setTownBookingFee(String(cfg.homeServicesBookingFeeFlat ?? appBookingFee));
-        setInstaBuyerPct(
-          String(cfg.instaAssistBuyerCommissionPercent ?? appInstaBuyerPct),
-        );
         setInstaHelperPct(
           String(cfg.instaAssistLabourCommissionPercent ?? appInstaHelperPct),
         );
@@ -205,7 +198,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [token, townId, appBookingFee, appInstaBuyerPct, appInstaHelperPct]);
+  }, [token, townId, appBookingFee, appInstaHelperPct]);
 
   const dirty = snapshot(draft) !== savedSnap;
 
@@ -328,7 +321,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
     setNotice(null);
     try {
       await saveTownHomeServicesBookingFee(token, townId, fee);
-      setNotice('Town booking fee saved (repair categories — not InstaAssist booker %).');
+      setNotice('Town booking fee saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save booking fee');
     } finally {
@@ -338,18 +331,17 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
 
   async function saveInstaCommissions() {
     if (!token || !townId) return;
-    const buyer = Number(instaBuyerPct);
     const helper = Number(instaHelperPct);
-    if (!Number.isFinite(buyer) || buyer < 0 || buyer > 100 || !Number.isFinite(helper) || helper < 0 || helper > 100) {
-      setError('InstaAssist commission must be 0 to 100');
+    if (!Number.isFinite(helper) || helper < 0 || helper > 100) {
+      setError('InstaAssist helper % must be 0 to 100');
       return;
     }
     setCommBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await saveTownInstaAssistCommissions(token, townId, { buyer, helper });
-      setNotice('InstaAssist commissions saved for this town.');
+      await saveTownInstaAssistCommissions(token, townId, helper);
+      setNotice('InstaAssist helper commission saved for this town.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save commissions');
     } finally {
@@ -652,10 +644,9 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
           {townId ? (
             <div className="hs-cat-comm">
               <span>
-                <strong>Repair booking fee</strong>
+                <strong>Booking fee</strong>
                 <small>
-                  Fixed ₹ on AC / fridge / TV bookings (with platform fee at checkout). Not InstaAssist booker %.
-                  App default ₹{appBookingFee}.
+                  Fixed ₹ on repair and InstaAssist bookings (with platform fee at checkout). App default ₹{appBookingFee}.
                 </small>
               </span>
               <label>
@@ -676,18 +667,9 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
           {townId ? (
             <div className="hs-cat-comm">
               <span>
-                <strong>InstaAssist commission</strong>
-                <small>Booker % is added on the visit. Helper % comes off their payout. App defaults {appInstaBuyerPct}% / {appInstaHelperPct}%.</small>
+                <strong>InstaAssist helper commission</strong>
+                <small>Helper % comes off their payout. App default {appInstaHelperPct}%.</small>
               </span>
-              <label>
-                Booker %
-                <input
-                  inputMode="decimal"
-                  value={instaBuyerPct}
-                  onChange={(e) => setInstaBuyerPct(e.target.value)}
-                  aria-label="InstaAssist booker commission percent"
-                />
-              </label>
               <label>
                 Helper %
                 <input

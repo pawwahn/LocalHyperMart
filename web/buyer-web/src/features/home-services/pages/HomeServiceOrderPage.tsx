@@ -450,6 +450,7 @@ export function HomeServiceOrderPage() {
                 payOnlineNow={
                   order.visitCashAtDoor
                     ? Number(order.platformFeeAmount || 0) +
+                      Number(order.bookingFeeAmount || 0) +
                       Number(order.buyerCommissionAmount || 0) +
                       Number(order.labourCommissionAmount || 0)
                     : undefined

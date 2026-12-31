@@ -1093,8 +1093,8 @@ public class OpenAccountsService {
             BigDecimal fee = labourCommission.add(platform).add(cod);
             if (fee.signum() > 0) {
                 String extra = labourCommission.signum() > 0
-                        ? "commission " + inr(labourCommission) + " · platform + booker fees · " + cashNote(collect)
-                        : "platform + booker fees · " + cashNote(collect);
+                        ? "commission " + inr(labourCommission) + " · platform + booking fee · " + cashNote(collect)
+                        : "platform + booking fee · " + cashNote(collect);
                 out.add(line(townId, "VENDOR", technicianUserId, helper, "SEND_BILL",
                         "InstaAssist / home service — helper held COD",
                         bagsDetail(collect, extra),

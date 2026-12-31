@@ -63,7 +63,6 @@ export function HomeServicesAdminPage() {
   const [femaleHelper, setFemaleHelper] = useState(false);
   const [warrantyDays, setWarrantyDays] = useState('30');
   const [commission, setCommission] = useState('15');
-  const [instaBuyerCommission, setInstaBuyerCommission] = useState('0');
   const [instaHelperCommission, setInstaHelperCommission] = useState('15');
   const [hubApprove, setHubApprove] = useState(false);
   const [inviteRingMinutes, setInviteRingMinutes] = useState('2');
@@ -89,7 +88,6 @@ export function HomeServicesAdminPage() {
         setFemaleHelper(s.femaleHelperEnabled === true);
         setWarrantyDays(String(s.warrantyDays ?? 30));
         setCommission(String(s.labourCommissionPercent ?? 15));
-        setInstaBuyerCommission(String(s.instaAssistBuyerCommissionPercent ?? 0));
         setInstaHelperCommission(String(s.instaAssistLabourCommissionPercent ?? 15));
         setHubApprove(s.hubTechnicianApprovalEnabled === true);
         setInviteRingMinutes(String(s.inviteRingMinutes ?? 2));
@@ -116,7 +114,7 @@ export function HomeServicesAdminPage() {
         femaleHelperEnabled: femaleHelper,
         warrantyDays: Number(warrantyDays),
         labourCommissionPercent: Number(commission),
-        instaAssistBuyerCommissionPercent: Number(instaBuyerCommission),
+        instaAssistBuyerCommissionPercent: 0,
         instaAssistLabourCommissionPercent: Number(instaHelperCommission),
         hubTechnicianApprovalEnabled: hubApprove,
         inviteRingMinutes: Number(inviteRingMinutes),
@@ -283,7 +281,7 @@ export function HomeServicesAdminPage() {
             <div className="hs-set-head">
               <div>
                 <h2>Fees and commission</h2>
-                <p>App defaults. Towns can override booking fee (repair categories) and InstaAssist booker/helper %.</p>
+                <p>App defaults. Towns can override booking fee and InstaAssist helper %.</p>
               </div>
             </div>
             <div className="hs-set-rates">
@@ -302,7 +300,7 @@ export function HomeServicesAdminPage() {
                   inputMode="decimal"
                   value={bookingFee}
                   onChange={(e) => setBookingFee(e.target.value)}
-                  aria-label="Booking fee for repair categories"
+                  aria-label="Booking fee for home service bookings"
                 />
               </label>
               <label>
@@ -330,15 +328,6 @@ export function HomeServicesAdminPage() {
                   value={commission}
                   onChange={(e) => setCommission(e.target.value)}
                   aria-label="Labour commission percent"
-                />
-              </label>
-              <label>
-                InstaAssist booker %
-                <input
-                  inputMode="decimal"
-                  value={instaBuyerCommission}
-                  onChange={(e) => setInstaBuyerCommission(e.target.value)}
-                  aria-label="InstaAssist booker commission percent"
                 />
               </label>
               <label>

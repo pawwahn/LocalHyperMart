@@ -808,13 +808,13 @@ export async function saveTownHomeServicesBookingFee(
 export async function saveTownInstaAssistCommissions(
   token: string,
   townId: string,
-  percents: { buyer: number; helper: number },
+  helperPercent: number,
 ): Promise<TownConfigVm> {
   const current = await getTownConfig(token, townId);
   return updateTownConfig(token, townId, {
     ...townConfigToUpdateInput(current),
-    instaAssistBuyerCommissionPercent: Math.max(0, Math.min(100, percents.buyer)),
-    instaAssistLabourCommissionPercent: Math.max(0, Math.min(100, percents.helper)),
+    instaAssistBuyerCommissionPercent: 0,
+    instaAssistLabourCommissionPercent: Math.max(0, Math.min(100, helperPercent)),
   });
 }
 

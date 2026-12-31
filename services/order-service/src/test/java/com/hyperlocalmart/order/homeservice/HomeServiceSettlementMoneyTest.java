@@ -23,8 +23,8 @@ class HomeServiceSettlementMoneyTest {
                 .build();
 
         assertThat(HomeServiceSettlementMoney.settlementEligible(order)).isTrue();
-        assertThat(HomeServiceSettlementMoney.commissionAmount(order)).isEqualByComparingTo("67.35");
-        assertThat(HomeServiceSettlementMoney.technicianLabourNet(order)).isEqualByComparingTo("381.65");
+        assertThat(HomeServiceSettlementMoney.commissionAmount(order)).isEqualByComparingTo("67");
+        assertThat(HomeServiceSettlementMoney.technicianLabourNet(order)).isEqualByComparingTo("382");
         assertThat(HomeServiceSettlementMoney.technicianHeldCash(order)).isFalse();
     }
 
@@ -52,14 +52,14 @@ class HomeServiceSettlementMoneyTest {
                 .pricingKind(HomeServicePricingKind.FIXED)
                 .visitOrFixedAmount(new BigDecimal("599.00"))
                 .platformFeeAmount(new BigDecimal("5.00"))
-                .buyerCommissionAmount(new BigDecimal("12.00"))
+                .bookingFeeAmount(new BigDecimal("25.00"))
                 .labourCommissionPercent(new BigDecimal("15.00"))
                 .paymentMethod(HomeServicePaymentMethod.ONLINE)
                 .build();
 
         assertThat(HomeServiceSettlementMoney.instaAssistVisitCashAtDoor(order)).isTrue();
-        assertThat(HomeServiceSettlementMoney.onlineAmountDueBeforeWallet(order)).isEqualByComparingTo("106.85");
-        assertThat(HomeServiceSettlementMoney.cashDueAtVisit(order)).isEqualByComparingTo("509.15");
+        assertThat(HomeServiceSettlementMoney.onlineAmountDueBeforeWallet(order)).isEqualByComparingTo("120.00");
+        assertThat(HomeServiceSettlementMoney.cashDueAtVisit(order)).isEqualByComparingTo("509.00");
     }
 
     @Test
@@ -79,7 +79,7 @@ class HomeServiceSettlementMoneyTest {
 
         assertThat(HomeServiceSettlementMoney.technicianHeldCash(order)).isTrue();
         assertThat(HomeServiceSettlementMoney.technicianSendBillFees(order)).isEqualByComparingTo("0.00");
-        assertThat(HomeServiceSettlementMoney.technicianLabourNet(order)).isEqualByComparingTo("509.15");
+        assertThat(HomeServiceSettlementMoney.technicianLabourNet(order)).isEqualByComparingTo("509.00");
     }
 
     @Test
@@ -103,7 +103,7 @@ class HomeServiceSettlementMoneyTest {
     }
 
     @Test
-    void buyerCommissionAddsToPlatformAndCodFees() {
+    void legacyBuyerCommissionStillCountsOnOldOrders() {
         HomeServiceOrder order = HomeServiceOrder.builder()
                 .status(HomeServiceOrderStatus.COMPLETED)
                 .technicianUserId(UUID.randomUUID())
@@ -118,6 +118,6 @@ class HomeServiceSettlementMoneyTest {
                 .build();
 
         assertThat(HomeServiceSettlementMoney.platformAndCodFees(order)).isEqualByComparingTo("70.00");
-        assertThat(HomeServiceSettlementMoney.commissionAmount(order)).isEqualByComparingTo("97.50");
+        assertThat(HomeServiceSettlementMoney.commissionAmount(order)).isEqualByComparingTo("98");
     }
 }

@@ -1891,7 +1891,7 @@ public class TownConfigService {
                 right.get("homeServicesCodSurchargeAmount"));
         addPlainChange(
                 parts,
-                "InstaAssist booker commission %",
+                "InstaAssist booker commission % (legacy)",
                 left.get("instaAssistBuyerCommissionPercent"),
                 right.get("instaAssistBuyerCommissionPercent"));
         addPlainChange(

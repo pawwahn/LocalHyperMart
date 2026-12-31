@@ -42,8 +42,7 @@ export function HomeServicePriceBreakup({
       <InstaAssistUpiPaymentBreakdown
         serviceAmount={visit}
         platformFee={platformFee}
-        buyerCommission={commission}
-        buyerCommissionPercent={commissionPercent ?? 0}
+        bookingFee={bookingFee ?? 0}
         helperLabourCommission={helperLabourCommission ?? 0}
         helperLabourCommissionPercent={helperLabourCommissionPercent ?? 0}
         cashToHelper={cashAtVisit ?? 0}
