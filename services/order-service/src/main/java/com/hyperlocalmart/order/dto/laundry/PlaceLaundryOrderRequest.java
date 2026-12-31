@@ -32,6 +32,8 @@ public class PlaceLaundryOrderRequest {
     /** RAZORPAY, CASHFREE, or PHONEPE. Used when paymentMethod is UPI. */
     private String paymentGateway;
 
+    private Boolean useWallet;
+
     /** Fallback UPI phone when address contact is missing (10-digit mobile). */
     @Size(max = 20)
     private String contactPhone;

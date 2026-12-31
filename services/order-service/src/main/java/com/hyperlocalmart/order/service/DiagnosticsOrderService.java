@@ -36,6 +36,7 @@ import com.hyperlocalmart.order.repository.DiagnosticsOrderEventRepository;
 import com.hyperlocalmart.order.repository.DiagnosticsOrderLineRepository;
 import com.hyperlocalmart.order.repository.DiagnosticsOrderRepository;
 import com.hyperlocalmart.order.service.invoice.DiagnosticsReportPdfService;
+import com.hyperlocalmart.order.wallet.BookingWalletSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,6 +73,8 @@ public class DiagnosticsOrderService {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyMMdd");
     private static final int MAX_SAMPLE_PHOTOS = 5;
     private static final int MAX_REPORT_ATTACHMENTS = 5;
+    private static final String WALLET_DEBIT_REF = "DIAGNOSTICS_BOOKING";
+    private static final String WALLET_REFUND_REF = "DIAGNOSTICS_BOOKING_REFUND";
 
     private final DiagnosticsOrderRepository orderRepository;
     private final DiagnosticsOrderLineRepository lineRepository;
@@ -86,6 +89,7 @@ public class DiagnosticsOrderService {
     private final NotificationClient notificationClient;
     private final DiagnosticsReportPdfService reportPdfService;
     private final TransactionTemplate transactionTemplate;
+    private final BookingWalletSupport bookingWalletSupport;
 
     @Transactional(readOnly = true)
     public List<DiagnosticsLabCard> shops(UUID townId) {
@@ -304,7 +308,24 @@ public class DiagnosticsOrderService {
             abandonUnpaid(order.getId(), buyerId);
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A 10-digit mobile number is required for UPI");
         }
+        boolean useWallet = request.getUseWallet() == null || request.getUseWallet();
+        BigDecimal walletApplied = bookingWalletSupport.applyTowardDue(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                total,
+                order.getWalletAppliedAmount(),
+                useWallet,
+                WALLET_DEBIT_REF,
+                "Diagnostics booking " + order.getOrderNumber());
+        order.setWalletAppliedAmount(walletApplied);
+        orderRepository.save(order);
+        BigDecimal dueOnline = BookingWalletSupport.onlineDueAfterWallet(total, walletApplied);
         try {
+            if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+                markOnlinePaid(order.getId(), buyerId, BigDecimal.ZERO);
+                return toResponse(orderRepository.findById(order.getId()).orElseThrow(), true, null);
+            }
             PaymentInfoResponse payment = paymentClient.initiatePayment(
                     buyerId,
                     order.getId(),
@@ -314,12 +335,14 @@ public class DiagnosticsOrderService {
                             : request.getPaymentGateway(),
                     order.getId() + "-pay",
                     payPhone,
-                    total,
+                    dueOnline,
                     order.getOrderNumber(),
                     "PAYMENT_PENDING",
                     "ONLINE");
             response.setPayment(payment);
             response.setAmountCollected(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            response.setWalletAppliedAmount(walletApplied);
+            response.setOnlineAmountDue(dueOnline);
             return response;
         } catch (RuntimeException ex) {
             abandonUnpaid(order.getId(), buyerId);
@@ -428,6 +451,7 @@ public class DiagnosticsOrderService {
             if (order == null || order.getStatus() != DiagnosticsOrderStatus.AWAITING_PAYMENT) {
                 return;
             }
+            refundDiagnosticsWallet(order, buyerId, "Online payment did not start");
             String from = order.getStatus().name();
             order.setStatus(DiagnosticsOrderStatus.CANCELLED);
             order.setUpdatedBy(buyerId);
@@ -478,9 +502,26 @@ public class DiagnosticsOrderService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "This booking is not waiting for online payment");
         }
         BigDecimal total = orderTotal(order);
+        BigDecimal walletApplied = bookingWalletSupport.applyTowardDue(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                total,
+                order.getWalletAppliedAmount(),
+                true,
+                WALLET_DEBIT_REF,
+                "Diagnostics booking " + order.getOrderNumber());
+        order.setWalletAppliedAmount(walletApplied);
+        order.setUpdatedBy(buyerId);
+        orderRepository.save(order);
+        BigDecimal dueOnline = BookingWalletSupport.onlineDueAfterWallet(total, walletApplied);
         String payPhone = IndianMobilePhones.firstTenDigit(order.getContactPhone(), buyerPhone);
         if (payPhone == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A 10-digit mobile number is required for UPI");
+        }
+        if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(order.getId(), buyerId, BigDecimal.ZERO);
+            throw new BusinessException(ErrorCode.CONFLICT, "Booking is already covered by wallet");
         }
         String key = idempotencyKey == null || idempotencyKey.isBlank()
                 ? order.getId() + "-pay-" + System.currentTimeMillis()
@@ -492,7 +533,7 @@ public class DiagnosticsOrderService {
                 gateway == null || gateway.isBlank() ? "RAZORPAY" : gateway,
                 key,
                 payPhone,
-                total,
+                dueOnline,
                 order.getOrderNumber(),
                 "PAYMENT_PENDING",
                 "ONLINE");
@@ -825,15 +866,21 @@ public class DiagnosticsOrderService {
         if (order.getStatus() != DiagnosticsOrderStatus.AWAITING_PAYMENT) {
             return;
         }
+        BigDecimal total = orderTotal(order);
+        BigDecimal wallet = BookingWalletSupport.applied(order.getWalletAppliedAmount());
         BigDecimal increment = money(capturedAmount);
-        if (increment.signum() <= 0) {
-            increment = orderTotal(order);
+        if (increment.signum() <= 0 && wallet.signum() <= 0) {
+            increment = total;
         }
         BigDecimal verified = paymentClient.sumSuccessfulPaymentsForOrder(order.getId());
         if (verified != null && verified.signum() > 0) {
-            increment = verified.min(orderTotal(order));
+            increment = verified;
         }
-        order.setAmountCollected(increment.setScale(2, RoundingMode.HALF_UP));
+        increment = increment.add(wallet).min(total).setScale(2, RoundingMode.HALF_UP);
+        if (increment.compareTo(total) < 0) {
+            return;
+        }
+        order.setAmountCollected(increment);
         order.setPaymentStatus(DiagnosticsPaymentStatus.PAID);
         order.setStatus(DiagnosticsOrderStatus.BOOKED);
         order.setUpdatedBy(buyerId);
@@ -852,6 +899,7 @@ public class DiagnosticsOrderService {
         if (order.getStatus() != DiagnosticsOrderStatus.AWAITING_PAYMENT) {
             return;
         }
+        refundDiagnosticsWallet(order, buyerId, "Online payment failed");
         order.setPaymentStatus(DiagnosticsPaymentStatus.FAILED);
         order.setUpdatedBy(buyerId);
         orderRepository.save(order);
@@ -875,7 +923,7 @@ public class DiagnosticsOrderService {
                 .status(status)
                 .paymentStatus(paymentStatus)
                 .paymentMethod(method)
-                .totalAmount(orderTotal(order))
+                .totalAmount(diagnosticsOnlineDue(order))
                 .buyerPhone(order.getContactPhone())
                 .build();
     }
@@ -1480,6 +1528,8 @@ public class DiagnosticsOrderService {
                 .codFee(money(order.getCodFee()))
                 .totalAmount(orderTotal(order))
                 .amountCollected(money(order.getAmountCollected()))
+                .walletAppliedAmount(BookingWalletSupport.applied(order.getWalletAppliedAmount()))
+                .onlineAmountDue(diagnosticsOnlineDue(order))
                 .addressId(order.getAddressId())
                 .addressText(order.getAddressText())
                 .contactName(order.getContactName())
@@ -1837,6 +1887,21 @@ public class DiagnosticsOrderService {
         seq.setNextVal(no + 1);
         daySeqRepository.save(seq);
         return "DX" + DAY.format(day) + "-" + String.format("%04d", no);
+    }
+
+    private BigDecimal diagnosticsOnlineDue(DiagnosticsOrder order) {
+        return BookingWalletSupport.onlineDueAfterWallet(orderTotal(order), order.getWalletAppliedAmount());
+    }
+
+    private void refundDiagnosticsWallet(DiagnosticsOrder order, UUID buyerId, String reason) {
+        bookingWalletSupport.refundApplied(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                order.getWalletAppliedAmount(),
+                WALLET_REFUND_REF,
+                reason);
+        order.setWalletAppliedAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
     }
 
     private static BigDecimal orderTotal(DiagnosticsOrder order) {

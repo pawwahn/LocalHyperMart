@@ -35,6 +35,7 @@ import com.hyperlocalmart.order.repository.LaundryDaySeqRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderEventRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderLineRepository;
 import com.hyperlocalmart.order.repository.LaundryOrderRepository;
+import com.hyperlocalmart.order.wallet.BookingWalletSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,8 @@ public class LaundryOrderService {
     public static final String SLA_MESSAGE = "This usually takes 1–3 days.";
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyMMdd");
+    private static final String WALLET_DEBIT_REF = "LAUNDRY_BOOKING";
+    private static final String WALLET_REFUND_REF = "LAUNDRY_BOOKING_REFUND";
 
     private final LaundryOrderRepository orderRepository;
     private final LaundryOrderLineRepository lineRepository;
@@ -76,6 +79,7 @@ public class LaundryOrderService {
     private final NotificationClient notificationClient;
     private final DeliveryClient deliveryClient;
     private final ScratchCardService scratchCardService;
+    private final BookingWalletSupport bookingWalletSupport;
 
     @Transactional(readOnly = true)
     public List<LaundryShopCard> shops(UUID townId) {
@@ -220,18 +224,36 @@ public class LaundryOrderService {
         event(order, buyerId, "PLACE", null, order.getStatus().name(), SLA_MESSAGE);
         PaymentInfoResponse payment = null;
         if (paymentMethod == LaundryPaymentMethod.UPI) {
-            payment = paymentClient.initiatePayment(
+            boolean useWallet = request.getUseWallet() == null || request.getUseWallet();
+            BigDecimal payable = buyerPayable(order);
+            BigDecimal walletApplied = bookingWalletSupport.applyTowardDue(
                     buyerId,
                     order.getId(),
-                    order.getTownId(),
-                    request.getPaymentGateway() == null || request.getPaymentGateway().isBlank()
-                            ? "RAZORPAY" : request.getPaymentGateway(),
-                    order.getId() + "-pay",
-                    order.getContactPhone(),
-                    buyerPayable(order),
                     order.getOrderNumber(),
-                    "PAYMENT_PENDING",
-                    "ONLINE");
+                    payable,
+                    order.getWalletAppliedAmount(),
+                    useWallet,
+                    WALLET_DEBIT_REF,
+                    "Laundry request " + order.getOrderNumber());
+            order.setWalletAppliedAmount(walletApplied);
+            orderRepository.save(order);
+            BigDecimal dueOnline = BookingWalletSupport.onlineDueAfterWallet(payable, walletApplied);
+            if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+                markOnlinePaid(order.getId(), buyerId);
+            } else {
+                payment = paymentClient.initiatePayment(
+                        buyerId,
+                        order.getId(),
+                        order.getTownId(),
+                        request.getPaymentGateway() == null || request.getPaymentGateway().isBlank()
+                                ? "RAZORPAY" : request.getPaymentGateway(),
+                        order.getId() + "-pay",
+                        order.getContactPhone(),
+                        dueOnline,
+                        order.getOrderNumber(),
+                        "PAYMENT_PENDING",
+                        "ONLINE");
+            }
         }
         LaundryOrderResponse response = toResponse(order, false);
         response.setPayment(payment);
@@ -275,7 +297,7 @@ public class LaundryOrderService {
                 .status(status)
                 .paymentStatus(paymentStatus)
                 .paymentMethod(method)
-                .totalAmount(buyerPayable(order))
+                .totalAmount(laundryOnlineDue(order))
                 .buyerPhone(order.getContactPhone())
                 .build();
     }
@@ -294,7 +316,7 @@ public class LaundryOrderService {
                                 : OrderStatus.PLACED)
                         .paymentStatus(PaymentStatus.PENDING)
                         .paymentMethod(PaymentMethod.ONLINE)
-                        .totalAmount(buyerPayable(order))
+                        .totalAmount(laundryOnlineDue(order))
                         .buyerPhone(order.getContactPhone())
                         .build());
     }
@@ -317,6 +339,15 @@ public class LaundryOrderService {
         if (order.getStatus() != LaundryOrderStatus.AWAITING_PAYMENT) {
             return;
         }
+        BigDecimal payable = buyerPayable(order);
+        BigDecimal wallet = BookingWalletSupport.applied(order.getWalletAppliedAmount());
+        BigDecimal captured = paymentClient.sumSuccessfulPaymentsForOrder(orderId);
+        if (captured == null) {
+            captured = BigDecimal.ZERO;
+        }
+        if (captured.add(wallet).compareTo(payable) < 0) {
+            return;
+        }
         boolean pickup = order.getLogistics() != LaundryLogistics.DROP_ONLY;
         LaundryOrderStatus next = pickup ? LaundryOrderStatus.PICKUP_SCHEDULED : LaundryOrderStatus.ACCEPTED;
         order.setStatus(next);
@@ -333,6 +364,12 @@ public class LaundryOrderService {
         if (!order.getBuyerId().equals(buyerId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "This order is not yours");
         }
+        if (order.getStatus() != LaundryOrderStatus.AWAITING_PAYMENT) {
+            return;
+        }
+        refundLaundryWallet(order, buyerId, "Online payment failed");
+        order.setUpdatedBy(buyerId);
+        orderRepository.save(order);
     }
 
     @Transactional
@@ -356,6 +393,24 @@ public class LaundryOrderService {
             order.setUpdatedBy(buyerId);
             orderRepository.save(order);
         }
+        BigDecimal payable = buyerPayable(order);
+        BigDecimal walletApplied = bookingWalletSupport.applyTowardDue(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                payable,
+                order.getWalletAppliedAmount(),
+                true,
+                WALLET_DEBIT_REF,
+                "Laundry request " + order.getOrderNumber());
+        order.setWalletAppliedAmount(walletApplied);
+        order.setUpdatedBy(buyerId);
+        orderRepository.save(order);
+        BigDecimal dueOnline = BookingWalletSupport.onlineDueAfterWallet(payable, walletApplied);
+        if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(order.getId(), buyerId);
+            throw new BusinessException(ErrorCode.CONFLICT, "Request is already covered by wallet");
+        }
         String key = idempotencyKey == null || idempotencyKey.isBlank() ? order.getId() + "-pay" : idempotencyKey;
         return paymentClient.initiatePayment(
                 buyerId,
@@ -364,7 +419,7 @@ public class LaundryOrderService {
                 gateway == null || gateway.isBlank() ? "RAZORPAY" : gateway,
                 key,
                 payPhone,
-                buyerPayable(order),
+                dueOnline,
                 order.getOrderNumber(),
                 "PAYMENT_PENDING",
                 "ONLINE");
@@ -975,6 +1030,8 @@ public class LaundryOrderService {
                 .buyerComment(order.getBuyerComment())
                 .vendorComment(order.getVendorComment())
                 .walletCredited(moneyOrZero(order.getWalletCredited()))
+                .walletAppliedAmount(BookingWalletSupport.applied(order.getWalletAppliedAmount()))
+                .onlineAmountDue(laundryOnlineDue(order))
                 .pickupRescheduleCount(order.getPickupRescheduleCount())
                 .rewashUsed(order.isRewashUsed())
                 .complaintOpen(order.isComplaintOpen())
@@ -1053,6 +1110,21 @@ public class LaundryOrderService {
             total = total.add(line.getUnitPrice().multiply(BigDecimal.valueOf(line.getConfirmedQuantity())));
         }
         return total.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal laundryOnlineDue(LaundryOrder order) {
+        return BookingWalletSupport.onlineDueAfterWallet(buyerPayable(order), order.getWalletAppliedAmount());
+    }
+
+    private void refundLaundryWallet(LaundryOrder order, UUID buyerId, String reason) {
+        bookingWalletSupport.refundApplied(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                order.getWalletAppliedAmount(),
+                WALLET_REFUND_REF,
+                reason);
+        order.setWalletAppliedAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
     }
 
     private static BigDecimal buyerPayable(LaundryOrder order) {

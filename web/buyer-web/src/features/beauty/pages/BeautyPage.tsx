@@ -9,6 +9,8 @@ import { listAddresses, type AddressDto } from '@/features/shop/api/shopApi';
 import { CheckoutDismissedError, openGatewayCheckout } from '@/features/shop/lib/gatewayCheckout';
 import { PaymentGatewayChoices, usePaymentGateways } from '@/features/shop/components/PaymentGatewayChoices';
 import { confirmOnlinePaymentResilient } from '@/features/shop/api/shopApi';
+import { useWallet } from '@/features/shop/hooks/useWallet';
+import { WalletUseCheckbox } from '@/shared/wallet/WalletUseCheckbox';
 import { resolveOnlineCheckout, tenDigitIndianPhone } from '@/features/shop/lib/loadOnlineCheckout';
 import { GlamWorkGallerySheet } from '../components/GlamWorkGallerySheet';
 import { GlamCustomerReviewsPanel } from '../components/GlamCustomerReviewsPanel';
@@ -2027,6 +2029,8 @@ export function BeautyPage() {
   const referencePreviewObjectUrlRef = useRef<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [prepayMode, setPrepayMode] = useState<'FULL' | 'PARTIAL'>('FULL');
+  const [useWalletForBooking, setUseWalletForBooking] = useState(true);
+  const { balance: walletBalance } = useWallet();
   const [confirming, setConfirming] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'idle' | 'booking' | 'checkout' | 'paying'>('idle');
   const [workGalleryArtistId, setWorkGalleryArtistId] = useState<string | null>(null);
@@ -2239,6 +2243,9 @@ export function BeautyPage() {
   const partialAllowed = minPrepay > 0 && minPrepay < total;
   const payNow = prepayMode === 'PARTIAL' && partialAllowed ? minPrepay : total;
   const balanceAfterPrepay = Math.max(0, total - payNow);
+  const walletCredit =
+    useWalletForBooking && walletBalance > 0 ? Math.min(walletBalance, payNow) : 0;
+  const payOnline = Math.max(0, payNow - walletCredit);
 
   const scratchPromoEligible =
     beautyScratchEnabled &&
@@ -2399,8 +2406,14 @@ export function BeautyPage() {
         addressId: needsAddress ? addressId : undefined,
         slotStart: slotInstant(slotDate, slot.start),
         slotEnd: slotEndFromDuration(slotDate, slotId, totalMinutes, visibleSlots),
+        useWallet: useWalletForBooking,
       });
       let payError: string | null = null;
+      if (!placed.payment?.checkout && !placed.payment?.paymentId) {
+        window.dispatchEvent(new Event('hlm:wallet-invalidate'));
+        navigate(`/beauty/orders/${placed.id}`);
+        return;
+      }
       try {
         setCheckoutStep('checkout');
         const checkout = await resolveOnlineCheckout({
@@ -2416,6 +2429,7 @@ export function BeautyPage() {
         });
         const paid = await openGatewayCheckout(checkout, { contact: session?.phone ?? contactPhone ?? undefined });
         await confirmOnlinePaymentResilient(token, paid);
+        window.dispatchEvent(new Event('hlm:wallet-invalidate'));
       } catch (err) {
         setConfirming(false);
         setCheckoutStep('idle');
@@ -3107,12 +3121,21 @@ export function BeautyPage() {
               {!upiEnabled ? (
                 <p style={{ ...styles.sheetMuted, color: '#b91c1c', fontWeight: 700 }}>UPI is not enabled in this town.</p>
               ) : (
-                <PaymentGatewayChoices
-                  options={paymentGateways}
-                  value={paymentGateway}
-                  onChange={setPaymentGateway}
-                  disabled={busy}
-                />
+                <>
+                  <WalletUseCheckbox
+                    balance={walletBalance}
+                    checked={useWalletForBooking}
+                    onChange={setUseWalletForBooking}
+                    creditTowardDue={walletCredit}
+                    money={money}
+                  />
+                  <PaymentGatewayChoices
+                    options={paymentGateways}
+                    value={paymentGateway}
+                    onChange={setPaymentGateway}
+                    disabled={busy}
+                  />
+                </>
               )}
               {error ? <p style={styles.sheetError}>{error}</p> : null}
             </div>
@@ -3122,7 +3145,7 @@ export function BeautyPage() {
                   Edit services
                 </button>
                 <button type="button" style={styles.confirmBtn} disabled={busy || !upiEnabled} onClick={() => void submit()}>
-                  {busy ? payButtonLabel : `Pay ${money(payNow)} & book`}
+                  {busy ? payButtonLabel : payOnline <= 0 ? 'Book with wallet' : `Pay ${money(payOnline)} & book`}
                 </button>
               </div>
             </div>

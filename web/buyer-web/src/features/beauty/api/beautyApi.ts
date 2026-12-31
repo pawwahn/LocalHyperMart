@@ -291,6 +291,7 @@ export function placeBeautyOrder(
     addressId?: string;
     slotStart: string;
     slotEnd: string;
+    useWallet?: boolean;
   },
 ): Promise<BeautyOrder> {
   return apiRequest<BeautyOrder>('/api/v1/orders/beauty', { method: 'POST', token, body });

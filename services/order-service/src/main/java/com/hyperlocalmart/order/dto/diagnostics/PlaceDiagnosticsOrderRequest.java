@@ -39,6 +39,8 @@ public class PlaceDiagnosticsOrderRequest {
 
     private String paymentGateway;
 
+    private Boolean useWallet;
+
     @Size(max = 20)
     private String contactPhone;
 

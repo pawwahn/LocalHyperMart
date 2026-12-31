@@ -27,6 +27,8 @@ import {
   type LaundryShop,
 } from '../api/laundryApi';
 import { LaundryBookingNote } from '@hlm-laundry';
+import { useWallet } from '@/features/shop/hooks/useWallet';
+import { WalletUseCheckbox } from '@/shared/wallet/WalletUseCheckbox';
 
 type Piece = { quantity: number; otherLabel: string; photoMediaId?: string };
 
@@ -148,6 +150,8 @@ function LaundryBooking() {
   const [note, setNote] = useState('');
   const [pieces, setPieces] = useState<Record<string, Piece>>({});
   const [confirming, setConfirming] = useState(false);
+  const [useWalletForBooking, setUseWalletForBooking] = useState(true);
+  const { balance: walletBalance } = useWallet();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -249,6 +253,11 @@ function LaundryBooking() {
   const codFee = pieceCount > 0 && cashOn ? Math.max(0, Number(codCharge) || 0) : 0;
   const dockTotal = pieceTotal + travel;
   const total = pieceTotal + travel + fee + (tripChosen ? codFee : 0);
+  const walletCredit =
+    paymentMethod === 'UPI' && useWalletForBooking && walletBalance > 0
+      ? Math.min(walletBalance, total)
+      : 0;
+  const payOnline = Math.max(0, total - walletCredit);
   const payAllowed = (paymentMethod === 'CASH' && codEnabled) || (paymentMethod === 'UPI' && upiEnabled);
   const otherMissing = basket.some((row) => row.item === 'OTHER' && !row.otherLabel.trim());
   const needsPickup = logistics === 'PICKUP_AND_DROP' || logistics === 'PICKUP_ONLY';
@@ -281,6 +290,7 @@ function LaundryBooking() {
         logistics,
         paymentMethod,
         paymentGateway: paymentMethod === 'UPI' ? paymentGateway : undefined,
+        useWallet: paymentMethod === 'UPI' ? useWalletForBooking : undefined,
         contactPhone: contactPhone ?? undefined,
         specialInstructions: note.trim() || undefined,
         slaAcknowledged: true,
@@ -298,7 +308,7 @@ function LaundryBooking() {
       setNote('');
       setConfirming(false);
       let payError: string | null = null;
-      if (paymentMethod === 'UPI') {
+      if (paymentMethod === 'UPI' && placed.payment?.checkout) {
         try {
           const checkout = await resolveOnlineCheckout({
             token,
@@ -308,6 +318,7 @@ function LaundryBooking() {
           });
           const paid = await openGatewayCheckout(checkout, { contact: session?.phone ?? contactPhone ?? undefined });
           await confirmOnlinePaymentResilient(token, paid);
+          window.dispatchEvent(new Event('hlm:wallet-invalidate'));
         } catch (err) {
           if (!(err instanceof CheckoutDismissedError)) {
             payError = err instanceof ApiError || err instanceof Error ? err.message : 'Payment failed';
@@ -640,12 +651,21 @@ function LaundryBooking() {
                   ) : null}
                 </div>
                 {paymentMethod === 'UPI' ? (
-                  <PaymentGatewayChoices
-                    value={paymentGateway}
-                    options={paymentGateways}
-                    onChange={setPaymentGateway}
-                    disabled={busy}
-                  />
+                  <>
+                    <WalletUseCheckbox
+                      balance={walletBalance}
+                      checked={useWalletForBooking}
+                      onChange={setUseWalletForBooking}
+                      creditTowardDue={walletCredit}
+                      money={money}
+                    />
+                    <PaymentGatewayChoices
+                      value={paymentGateway}
+                      options={paymentGateways}
+                      onChange={setPaymentGateway}
+                      disabled={busy}
+                    />
+                  </>
                 ) : null}
               </>
             ) : (
@@ -659,7 +679,7 @@ function LaundryBooking() {
             <div style={styles.dialogActions}>
               <button type="button" style={styles.dialogGhost} disabled={busy} onClick={() => setConfirming(false)}>Go back</button>
               <button type="button" style={styles.dialogConfirm} disabled={busy || !canPlace} onClick={() => void submit()}>
-                {busy ? 'Sending…' : paymentMethod === 'UPI' ? 'Pay now' : 'Confirm'}
+                {busy ? 'Sending…' : paymentMethod === 'UPI' ? (payOnline <= 0 ? 'Book with wallet' : 'Pay now') : 'Confirm'}
               </button>
             </div>
           </div>
