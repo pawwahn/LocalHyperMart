@@ -8,6 +8,7 @@ import com.hyperlocalmart.payment.client.VendorClient;
 import com.hyperlocalmart.payment.dto.response.DeliverySettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SettlementCandidateView;
 import com.hyperlocalmart.payment.dto.response.SubscriptionBillView;
+import com.hyperlocalmart.payment.dto.response.TownDuesLineBreakdownResponse;
 import com.hyperlocalmart.payment.entity.SettlementPayeeType;
 import com.hyperlocalmart.payment.entity.VendorShopRiderPayment;
 import com.hyperlocalmart.payment.repository.CodCloseDayLineItemRepository;
@@ -1699,5 +1700,131 @@ public class OpenAccountsService {
                 tripCount,
                 reference,
                 null);
+    }
+
+    public TownDuesLineBreakdownResponse vendorLineBreakdown(
+            UUID townId,
+            UUID vendorId,
+            String action,
+            String reference,
+            LocalDate start,
+            LocalDate end) {
+        SettlementCandidateView view = settlementService.listCandidates(townId, vendorId, start, end);
+        List<SettlementCandidateView.Item> items = view.getItems() == null ? List.of() : view.getItems();
+        List<SettlementCandidateView.Item> goodsOpen =
+                items.stream().filter(item -> !item.isAlreadySettled()).toList();
+        List<SettlementCandidateView.Item> riderPassOpen = items.stream()
+                .filter(OpenAccountsService::eligibleRiderPassThroughPay)
+                .filter(item -> !item.isRiderPassThroughSettled())
+                .toList();
+        List<SettlementCandidateView.Item> riderCodLedger = riderCodLedgerPending(vendorId, items);
+        List<SettlementCandidateView.Item> hsOpen =
+                goodsOpen.stream().filter(OpenAccountsService::homeServiceBooking).toList();
+        if (!hsOpen.isEmpty()) {
+            List<SettlementCandidateView.Item> collect = hsOpen.stream()
+                    .filter(item -> SettlementService.vendorHoldsBuyerCash(
+                            item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
+                    .toList();
+            List<SettlementCandidateView.Item> pay = hsOpen.stream()
+                    .filter(item -> !SettlementService.vendorHoldsBuyerCash(
+                            item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
+                    .toList();
+            if ("SEND_BILL".equalsIgnoreCase(action)) {
+                return breakdownFromBags(collect);
+            }
+            if ("PAY".equalsIgnoreCase(action)) {
+                return breakdownFromBags(pay);
+            }
+        }
+        goodsOpen = goodsOpen.stream().filter(item -> !homeServiceBooking(item)).toList();
+        if ("VENDOR_DELIVERY_PARTNER".equals(reference)) {
+            return breakdownFromBags(riderPassOpen);
+        }
+        if ("VENDOR_DELIVERY_PARTNER_COD".equals(reference)) {
+            return breakdownFromBags(riderCodLedger);
+        }
+        List<SettlementCandidateView.Item> collect = goodsOpen.stream()
+                .filter(item -> SettlementService.vendorHoldsBuyerCash(
+                        item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
+                .toList();
+        List<SettlementCandidateView.Item> pay = goodsOpen.stream()
+                .filter(item -> !SettlementService.vendorHoldsBuyerCash(
+                        item.isVendorAgentDelivery(), item.getPaymentMethod(), item.getCodCashLocation()))
+                .toList();
+        if ("SEND_BILL".equalsIgnoreCase(action)) {
+            return breakdownFromBags(collect);
+        }
+        if ("PAY".equalsIgnoreCase(action) || "INFO".equalsIgnoreCase(action)) {
+            return breakdownFromBags(pay);
+        }
+        return TownDuesLineBreakdownResponse.builder()
+                .summary("No open bags match this row.")
+                .build();
+    }
+
+    public TownDuesLineBreakdownResponse deliveryLineBreakdown(
+            UUID townId, SettlementPayeeType payeeType, UUID payeeId, LocalDate start, LocalDate end) {
+        DeliverySettlementCandidateView view =
+                deliverySettlementService.listCandidates(townId, payeeType, payeeId, start, end);
+        List<DeliverySettlementCandidateView.Item> open = view.getItems() == null
+                ? List.of()
+                : view.getItems().stream()
+                        .filter(item -> !item.isAlreadySettled())
+                        .filter(item -> item.getSkipReason() == null || item.getSkipReason().isBlank())
+                        .filter(item -> item.getAmount() != null && item.getAmount().signum() > 0)
+                        .toList();
+        if (open.isEmpty()) {
+            return TownDuesLineBreakdownResponse.builder()
+                    .summary("No delivery fee orders on this row.")
+                    .build();
+        }
+        List<TownDuesLineBreakdownResponse.Item> mapped = open.stream()
+                .map(OpenAccountsService::toDeliveryBreakdown)
+                .toList();
+        return TownDuesLineBreakdownResponse.builder()
+                .summary(open.size() == 1 ? "1 delivery order" : open.size() + " delivery orders")
+                .items(mapped)
+                .build();
+    }
+
+    private static TownDuesLineBreakdownResponse breakdownFromBags(List<SettlementCandidateView.Item> bags) {
+        if (bags == null || bags.isEmpty()) {
+            return TownDuesLineBreakdownResponse.builder()
+                    .summary("No bags on this row.")
+                    .build();
+        }
+        List<TownDuesLineBreakdownResponse.Item> mapped =
+                bags.stream().map(OpenAccountsService::toBagBreakdown).toList();
+        return TownDuesLineBreakdownResponse.builder()
+                .summary(bags.size() == 1 ? "1 bag / order" : bags.size() + " bags / orders")
+                .items(mapped)
+                .build();
+    }
+
+    private static TownDuesLineBreakdownResponse.Item toBagBreakdown(SettlementCandidateView.Item item) {
+        return TownDuesLineBreakdownResponse.Item.builder()
+                .orderNumber(item.getOrderNumber())
+                .subOrderNumber(item.getSubOrderNumber())
+                .paymentMethod(item.getPaymentMethod())
+                .deliveredAt(item.getDeliveredAt())
+                .goodsAmount(rowGoodsOrRemittance(item))
+                .platformFee(feePart(item.getPlatformFee()))
+                .codFee(feePart(item.getCodFee()))
+                .membershipFee(feePart(item.getMembershipFee()))
+                .parlourPaymentFee(feePart(item.getParlourPaymentFee()))
+                .onlineRemittanceAmount(feePart(item.getOnlineRemittanceAmount()))
+                .labourCommissionAmount(feePart(item.getLabourCommissionAmount()))
+                .shopRiderPayAmount(feePart(item.getShopRiderPayAmount()))
+                .buyerDeliveryFee(feePart(item.getBuyerDeliveryFee()))
+                .build();
+    }
+
+    private static TownDuesLineBreakdownResponse.Item toDeliveryBreakdown(
+            DeliverySettlementCandidateView.Item item) {
+        return TownDuesLineBreakdownResponse.Item.builder()
+                .orderNumber(item.getOrderNumber())
+                .deliveredAt(item.getDeliveredAt())
+                .deliveryPayoutAmount(money(item.getAmount()))
+                .build();
     }
 }

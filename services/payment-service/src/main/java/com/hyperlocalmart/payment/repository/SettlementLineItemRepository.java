@@ -12,6 +12,8 @@ import java.util.UUID;
 
 public interface SettlementLineItemRepository extends JpaRepository<SettlementLineItem, UUID> {
 
+    List<SettlementLineItem> findBySettlement_IdOrderByOrderNumberAsc(UUID settlementId);
+
     List<SettlementLineItem> findBySubOrderIdIn(Collection<UUID> subOrderIds);
 
     @Query("""

@@ -8,6 +8,7 @@ import com.hyperlocalmart.payment.repository.CodHubPlatformRemittanceRepository;
 import com.hyperlocalmart.payment.repository.HubFranchiseWaiverRepository;
 import com.hyperlocalmart.payment.repository.HubPaymentRequestRepository;
 import com.hyperlocalmart.payment.repository.HubPlatformPaymentSubmissionLineRepository;
+import com.hyperlocalmart.payment.repository.SettlementLineItemRepository;
 import com.hyperlocalmart.payment.repository.SettlementRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,7 @@ class TownDuesServiceTest {
     @Mock private HubFranchiseWaiverRepository franchiseWaiverRepository;
     @Mock private HubPlatformPaymentSubmissionLineRepository submissionLineRepository;
     @Mock private SettlementRepository settlementRepository;
+    @Mock private SettlementLineItemRepository settlementLineItemRepository;
     @Mock private TownClient townClient;
     @Mock private OpenAccountsService openAccountsService;
 

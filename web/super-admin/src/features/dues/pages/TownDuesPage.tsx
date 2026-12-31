@@ -34,9 +34,11 @@ import { rangeForReportPreset, type ReportDatePreset } from '@/shared/dates/istR
 import { PillSegmentBar } from '@hlm-dates/PillSegmentBar';
 import {
   fetchTownDues,
+  fetchTownDuesLineBreakdown,
   type DueAction,
   type DueParty,
   type TownDueLine,
+  type TownDuesLineBreakdown,
   type TownDuesReport,
 } from '../api/townDuesApi';
 import { mergeTownDuesReports } from '../api/mergeTownDues';
@@ -118,6 +120,38 @@ function ledgerNumTd(display: string, kind: LedgerAmtKind, moneyStart?: boolean)
     .filter(Boolean)
     .join(' ');
   return <td className={classes}>{display}</td>;
+}
+
+function orderCountTd(
+  line: TownDueLine,
+  townId: string,
+  onOpen: (line: TownDueLine, townId: string) => void,
+) {
+  const display = orderCountCell(line);
+  const empty = !line.itemCount || display === '—';
+  const classes = ['dues-td-num', 'dues-amt-count', empty ? 'is-empty' : ''].filter(Boolean).join(' ');
+  if (empty) {
+    return <td className={classes}>{display}</td>;
+  }
+  return (
+    <td className={classes}>
+      <button
+        type="button"
+        className="dues-order-count-btn"
+        title="View orders on this row"
+        onClick={() => onOpen(line, townId)}
+      >
+        {display}
+      </button>
+    </td>
+  );
+}
+
+function formatDeliveredAt(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function ledgerMoneyTd(value?: number | null, kind: LedgerAmtKind = 'fee') {
@@ -413,6 +447,10 @@ export function TownDuesPage() {
     who: string;
     townId: string;
   } | null>(null);
+  const [orderDlg, setOrderDlg] = useState<{ line: TownDueLine; townId: string; who: string } | null>(null);
+  const [orderDlgLoading, setOrderDlgLoading] = useState(false);
+  const [orderDlgError, setOrderDlgError] = useState<string | null>(null);
+  const [orderDlgData, setOrderDlgData] = useState<TownDuesLineBreakdown | null>(null);
 
   const range =
     preset === 'open' || preset === 'custom'
@@ -442,6 +480,44 @@ export function TownDuesPage() {
       // Shop names come from the dues report; phones are optional.
     }
   }, [token]);
+
+  useEffect(() => {
+    if (!orderDlg || !token) {
+      setOrderDlgData(null);
+      setOrderDlgError(null);
+      setOrderDlgLoading(false);
+      return;
+    }
+    const { line, townId: tid } = orderDlg;
+    let cancelled = false;
+    setOrderDlgLoading(true);
+    setOrderDlgError(null);
+    setOrderDlgData(null);
+    void fetchTownDuesLineBreakdown(token, {
+      townId: tid,
+      party: line.party,
+      partyId: line.partyId ?? undefined,
+      action: line.action,
+      reference: line.reference ?? undefined,
+      periodStart: line.periodStart ?? undefined,
+      periodEnd: line.periodEnd ?? undefined,
+      settlementId: line.settlementId ?? undefined,
+    })
+      .then((data) => {
+        if (!cancelled) setOrderDlgData(data);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setOrderDlgError(err instanceof Error ? err.message : 'Could not load order detail');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOrderDlgLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orderDlg, token]);
 
   const loadDues = useCallback(async () => {
     if (!token) return;
@@ -1357,7 +1433,14 @@ export function TownDuesPage() {
                     </td>
                     {ledgerMoneyTd(line.upiAppReceived, 'upi')}
                     {ledgerNumTd(shopCodCell(line), 'cod')}
-                    {ledgerNumTd(orderCountCell(line), 'count')}
+                    {orderCountTd(line, town.townId, (row, tid) => {
+                      setOrderDlgError(null);
+                      setOrderDlg({
+                        line: row,
+                        townId: tid,
+                        who: partyName(row),
+                      });
+                    })}
                     {ledgerMoneyTd(line.commission, 'fee')}
                     {ledgerMoneyTd(line.platformFee, 'fee')}
                     {ledgerMoneyTd(line.penalty, 'fee')}
@@ -1626,6 +1709,96 @@ export function TownDuesPage() {
           void submitPay();
         }}
       />
+      {orderDlg ? (
+        <div
+          className="dues-order-dlg-backdrop"
+          role="presentation"
+          onClick={() => setOrderDlg(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOrderDlg(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-labelledby="dues-order-dlg-title"
+            className="dues-order-dlg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="dues-order-dlg-head">
+              <div>
+                <h2 id="dues-order-dlg-title">Orders on this row</h2>
+                <p className="dues-order-dlg-sub">
+                  {orderDlg.who} · {actionLabel(orderDlg.line)} · {period(orderDlg.line)}
+                </p>
+              </div>
+              <button type="button" className="dues-order-dlg-close" onClick={() => setOrderDlg(null)}>
+                Close
+              </button>
+            </div>
+            {orderDlgLoading ? <LoadingBlock label="Loading orders…" /> : null}
+            {orderDlgError ? <Banner tone="danger">{orderDlgError}</Banner> : null}
+            {!orderDlgLoading && !orderDlgError && orderDlgData ? (
+              <>
+                {orderDlgData.summary ? <p className="dues-order-dlg-summary">{orderDlgData.summary}</p> : null}
+                {orderDlgData.items.length === 0 ? (
+                  <p className="dues-order-dlg-empty">No order lines returned for this row.</p>
+                ) : (
+                  <div className="dues-order-dlg-table-wrap">
+                    <table className="dues-order-dlg-table">
+                      <thead>
+                        <tr>
+                          <th>Order</th>
+                          <th>Pay</th>
+                          <th>Goods / remit</th>
+                          <th>Plat</th>
+                          <th>COD</th>
+                          <th>Plan</th>
+                          <th>UPI remit</th>
+                          <th>Comm</th>
+                          <th>Rider</th>
+                          <th>Delivery</th>
+                          <th>Delivered</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orderDlgData.items.map((item, index) => {
+                          const key = `${item.orderNumber ?? 'row'}-${item.subOrderNumber ?? index}`;
+                          return (
+                            <tr key={key}>
+                              <td>
+                                <div className="dues-order-dlg-order">{item.orderNumber ?? '—'}</div>
+                                {item.subOrderNumber ? (
+                                  <div className="dues-order-dlg-subno">{item.subOrderNumber}</div>
+                                ) : null}
+                                {item.lineType ? (
+                                  <div className="dues-order-dlg-subno">{item.lineType}</div>
+                                ) : null}
+                                {item.description ? (
+                                  <div className="dues-order-dlg-subno">{item.description}</div>
+                                ) : null}
+                              </td>
+                              <td>{item.paymentMethod ?? '—'}</td>
+                              <td className="num">{feeCell(item.goodsAmount)}</td>
+                              <td className="num">{feeCell(item.platformFee)}</td>
+                              <td className="num">{feeCell(item.codFee)}</td>
+                              <td className="num">{feeCell(item.membershipFee)}</td>
+                              <td className="num">{feeCell(item.onlineRemittanceAmount)}</td>
+                              <td className="num">{feeCell(item.labourCommissionAmount)}</td>
+                              <td className="num">{feeCell(item.shopRiderPayAmount)}</td>
+                              <td className="num">{feeCell(item.deliveryPayoutAmount)}</td>
+                              <td>{formatDeliveredAt(item.deliveredAt)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </PortalShell>
   );
 }
@@ -2068,6 +2241,117 @@ button.dues-action.CONFIRM:disabled, button.dues-action.PAY:disabled, button.due
   display: inline-block;
   text-align: center;
   width: 100%;
+}
+
+.dues-order-count-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 800;
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.dues-order-count-btn:hover { color: var(--accent); }
+
+.dues-order-dlg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  border: none;
+  background: color-mix(in srgb, #0f172a 42%, transparent);
+  cursor: default;
+}
+.dues-order-dlg {
+  width: min(960px, 100%);
+  max-height: min(82vh, 720px);
+  overflow: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 18px 48px color-mix(in srgb, #0f172a 22%, transparent);
+  padding: 0.65rem 0.75rem 0.75rem;
+  cursor: auto;
+}
+.dues-order-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.dues-order-dlg-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.dues-order-dlg-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 650;
+}
+.dues-order-dlg-close {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.dues-order-dlg-summary,
+.dues-order-dlg-empty {
+  margin: 0.35rem 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.dues-order-dlg-table-wrap {
+  overflow: auto;
+  margin-top: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 10px;
+}
+.dues-order-dlg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.7rem;
+}
+.dues-order-dlg-table th,
+.dues-order-dlg-table td {
+  padding: 0.32rem 0.4rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  vertical-align: top;
+  text-align: left;
+}
+.dues-order-dlg-table th {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--border) 35%, var(--bg));
+  position: sticky;
+  top: 0;
+}
+.dues-order-dlg-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dues-order-dlg-order { font-weight: 800; }
+.dues-order-dlg-subno {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  margin-top: 0.08rem;
 }
 
 @media (max-width: 640px) {

@@ -1,6 +1,7 @@
 package com.hyperlocalmart.payment.web;
 
 import com.hyperlocalmart.common.api.ApiResponse;
+import com.hyperlocalmart.payment.dto.response.TownDuesLineBreakdownResponse;
 import com.hyperlocalmart.payment.dto.response.TownDuesResponse;
 import com.hyperlocalmart.payment.security.AuthUserPrincipal;
 import com.hyperlocalmart.payment.security.PlatformAdminPrincipalAuth;
@@ -36,5 +37,23 @@ public class TownDuesController {
         PlatformAdminPrincipalAuth.requireStaff(principal);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest,
                 townDuesService.dues(from, to, townId, includeOpenWork, openWorkOnly, openWorkActions)));
+    }
+
+    @GetMapping("/api/v1/payments/admin/town-dues/line-breakdown")
+    public ResponseEntity<ApiResponse<TownDuesLineBreakdownResponse>> lineBreakdown(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam UUID townId,
+            @RequestParam(required = false) String party,
+            @RequestParam(required = false) UUID partyId,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String reference,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd,
+            @RequestParam(required = false) UUID settlementId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireStaff(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                townDuesService.lineBreakdown(
+                        townId, party, partyId, action, reference, periodStart, periodEnd, settlementId)));
     }
 }

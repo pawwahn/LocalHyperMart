@@ -1,6 +1,7 @@
 package com.hyperlocalmart.payment.service;
 
 import com.hyperlocalmart.payment.client.TownClient;
+import com.hyperlocalmart.payment.dto.response.TownDuesLineBreakdownResponse;
 import com.hyperlocalmart.payment.dto.response.TownDuesResponse;
 import com.hyperlocalmart.payment.entity.HubPaymentRequest;
 import com.hyperlocalmart.payment.entity.HubPaymentRequestStatus;
@@ -16,6 +17,7 @@ import com.hyperlocalmart.payment.repository.CodHubPlatformRemittanceRepository;
 import com.hyperlocalmart.payment.repository.HubFranchiseWaiverRepository;
 import com.hyperlocalmart.payment.repository.HubPaymentRequestRepository;
 import com.hyperlocalmart.payment.repository.HubPlatformPaymentSubmissionLineRepository;
+import com.hyperlocalmart.payment.repository.SettlementLineItemRepository;
 import com.hyperlocalmart.payment.repository.SettlementRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -68,6 +70,7 @@ public class TownDuesService {
     private final HubFranchiseWaiverRepository franchiseWaiverRepository;
     private final HubPlatformPaymentSubmissionLineRepository submissionLineRepository;
     private final SettlementRepository settlementRepository;
+    private final SettlementLineItemRepository settlementLineItemRepository;
     private final TownClient townClient;
     private final OpenAccountsService openAccountsService;
 
@@ -168,6 +171,65 @@ public class TownDuesService {
                 openWorkOnly,
                 openWorkActions);
         return response;
+    }
+
+    /** Order / bag lines behind an Accounts row (open work or settlement bill). */
+    public TownDuesLineBreakdownResponse lineBreakdown(
+            UUID townId,
+            String party,
+            UUID partyId,
+            String action,
+            String reference,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            UUID settlementId) {
+        if (settlementId != null) {
+            return settlementLineBreakdown(settlementId);
+        }
+        if (townId == null || partyId == null || periodStart == null || periodEnd == null) {
+            return TownDuesLineBreakdownResponse.builder()
+                    .summary("Select a dated row to see order detail.")
+                    .build();
+        }
+        String normalizedParty = party == null ? "" : party.trim().toUpperCase(Locale.ROOT);
+        String normalizedAction = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
+        return switch (normalizedParty) {
+            case "VENDOR" -> openAccountsService.vendorLineBreakdown(
+                    townId, partyId, normalizedAction, reference, periodStart, periodEnd);
+            case "HUB" -> openAccountsService.deliveryLineBreakdown(
+                    townId, SettlementPayeeType.HUB, partyId, periodStart, periodEnd);
+            case "AGENT" -> openAccountsService.deliveryLineBreakdown(
+                    townId, SettlementPayeeType.AGENT, partyId, periodStart, periodEnd);
+            default -> TownDuesLineBreakdownResponse.builder()
+                    .summary("Order detail is not available for this row type.")
+                    .build();
+        };
+    }
+
+    private TownDuesLineBreakdownResponse settlementLineBreakdown(UUID settlementId) {
+        List<SettlementLineItem> lines =
+                settlementLineItemRepository.findBySettlement_IdOrderByOrderNumberAsc(settlementId);
+        if (lines.isEmpty()) {
+            return TownDuesLineBreakdownResponse.builder()
+                    .summary("This bill has no order lines in the ledger.")
+                    .build();
+        }
+        List<TownDuesLineBreakdownResponse.Item> items = lines.stream()
+                .map(line -> TownDuesLineBreakdownResponse.Item.builder()
+                        .orderNumber(line.getOrderNumber())
+                        .subOrderNumber(line.getSubOrderNumber())
+                        .lineType(line.getLineType())
+                        .description(line.getDescription())
+                        .goodsAmount(money(line.getAmount()))
+                        .build())
+                .toList();
+        long orderLines = lines.stream()
+                .filter(line -> line.getOrderNumber() != null && !line.getOrderNumber().isBlank())
+                .count();
+        String summary = orderLines > 0
+                ? orderLines + (orderLines == 1 ? " order line on bill" : " order lines on bill")
+                : lines.size() + " line" + (lines.size() == 1 ? "" : "s") + " on bill";
+        return TownDuesLineBreakdownResponse.builder().summary(summary).items(items).build();
     }
 
     static OpenAccountsService.OpenWorkScope parseOpenWorkScope(String actions) {
