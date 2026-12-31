@@ -53,32 +53,40 @@ public class HireDriverClient {
         if (userIds == null || userIds.isEmpty()) {
             return Map.of();
         }
-        RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
-        ApiResponse<Map<UUID, HireDriverCard>> response = client.post()
-                .uri("/api/v1/internal/hire-drivers/cards")
-                .body(userIds)
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        if (response == null || response.getData() == null) {
+        try {
+            RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+            ApiResponse<Map<UUID, HireDriverCard>> response = client.post()
+                    .uri("/api/v1/internal/hire-drivers/cards")
+                    .body(userIds)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            if (response == null || response.getData() == null) {
+                return Map.of();
+            }
+            return response.getData();
+        } catch (RuntimeException ex) {
             return Map.of();
         }
-        return response.getData();
     }
 
     public Map<UUID, HireDriverCard> buyerAssignedCards(List<UUID> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return Map.of();
         }
-        RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
-        ApiResponse<Map<UUID, HireDriverCard>> response = client.post()
-                .uri("/api/v1/internal/hire-drivers/buyer-assigned-cards")
-                .body(userIds)
-                .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        if (response == null || response.getData() == null) {
+        try {
+            RestClient client = restClients.forBaseUrl(userServiceProperties.getBaseUrl());
+            ApiResponse<Map<UUID, HireDriverCard>> response = client.post()
+                    .uri("/api/v1/internal/hire-drivers/buyer-assigned-cards")
+                    .body(userIds)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            if (response == null || response.getData() == null) {
+                return Map.of();
+            }
+            return response.getData();
+        } catch (RuntimeException ex) {
             return Map.of();
         }
-        return response.getData();
     }
 
     public record HireDriverCard(

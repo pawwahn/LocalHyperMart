@@ -127,44 +127,49 @@ export function DriverHomePage() {
 
   const reload = useCallback(async () => {
     if (!token) return;
+    let profile: DriverProfile;
     try {
-      const [profile, inv, tr, stats] = await Promise.all([
-        fetchDriverMe(token),
-        fetchInvites(token),
-        fetchTrips(token),
-        fetchDriverHireActivityStats(token).catch(() => emptyDriverHireActivityStats()),
-      ]);
-      let monthly = profile.subscriptionMonthlyAmount ?? 0;
-      let yearly = profile.subscriptionYearlyAmount ?? 0;
-      if (profile.townId) {
-        try {
-          const townPricing = await fetchTownDriverHireRegisterSettings(profile.townId);
-          if (monthly <= 0) monthly = townPricing.monthly;
-          if (yearly <= 0) yearly = townPricing.yearly;
-          setPerTripFee(townPricing.perTripFee);
-          setSecurityDepositRequired(townPricing.securityDepositRequired);
-          setNoShowPenalty(townPricing.noShowPenalty);
-          setAcceptPlans(townPricing.acceptRechargePlans);
-        } catch {
-          // keep profile values
-        }
-      }
-      setMe({ ...profile, subscriptionMonthlyAmount: monthly, subscriptionYearlyAmount: yearly });
-      setInvites(inv);
-      setTrips(tr);
-      setActivityStats(stats);
-      const shouldTrackDepositLedger =
-        profile.subscriptionStatus === 'ACTIVE' ||
-        (profile.securityDepositBalance ?? 0) > 0 ||
-        (profile.acceptCreditsBalance ?? 0) > 0;
-      if (!shouldTrackDepositLedger) {
-        setDepositLedger(null);
-        depositLedgerWantedRef.current = false;
-      } else if (depositLedgerWantedRef.current) {
-        void loadDepositLedger({ silent: true });
-      }
+      profile = await fetchDriverMe(token);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Load failed');
+      return;
+    }
+    setError(null);
+
+    const [inv, tr, stats] = await Promise.all([
+      fetchInvites(token).catch(() => null),
+      fetchTrips(token).catch(() => null),
+      fetchDriverHireActivityStats(token).catch(() => emptyDriverHireActivityStats()),
+    ]);
+
+    let monthly = profile.subscriptionMonthlyAmount ?? 0;
+    let yearly = profile.subscriptionYearlyAmount ?? 0;
+    if (profile.townId) {
+      try {
+        const townPricing = await fetchTownDriverHireRegisterSettings(profile.townId);
+        if (monthly <= 0) monthly = townPricing.monthly;
+        if (yearly <= 0) yearly = townPricing.yearly;
+        setPerTripFee(townPricing.perTripFee);
+        setSecurityDepositRequired(townPricing.securityDepositRequired);
+        setNoShowPenalty(townPricing.noShowPenalty);
+        setAcceptPlans(townPricing.acceptRechargePlans);
+      } catch {
+        // keep profile values
+      }
+    }
+    setMe({ ...profile, subscriptionMonthlyAmount: monthly, subscriptionYearlyAmount: yearly });
+    if (inv !== null) setInvites(inv);
+    if (tr !== null) setTrips(tr);
+    setActivityStats(stats);
+    const shouldTrackDepositLedger =
+      profile.subscriptionStatus === 'ACTIVE' ||
+      (profile.securityDepositBalance ?? 0) > 0 ||
+      (profile.acceptCreditsBalance ?? 0) > 0;
+    if (!shouldTrackDepositLedger) {
+      setDepositLedger(null);
+      depositLedgerWantedRef.current = false;
+    } else if (depositLedgerWantedRef.current) {
+      void loadDepositLedger({ silent: true });
     }
   }, [token, loadDepositLedger]);
 
