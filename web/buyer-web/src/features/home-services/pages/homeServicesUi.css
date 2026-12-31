@@ -1123,6 +1123,26 @@
   font-size: 0.76rem;
 }
 
+.hlm-hs-work-note-label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+  color: var(--hs-ink-soft);
+}
+
+.hlm-hs-work-note {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--hs-line);
+  border-radius: 10px;
+  font: inherit;
+  resize: vertical;
+  color: var(--hs-ink);
+  background: var(--hs-surface, #fff);
+}
+
 .hlm-hs-rating-label {
   display: grid;
   gap: 0.2rem;

@@ -88,6 +88,7 @@ export type HomeServiceOrder = {
   completedAt?: string | null;
   cancelledAt?: string | null;
   cancelReason?: string | null;
+  buyerWorkNote?: string | null;
   startOtpRequested?: boolean;
   completeOtpRequested?: boolean;
   startOtpRequestedAt?: string | null;
@@ -126,6 +127,7 @@ export async function placeHomeServiceOrder(
     contactPhone?: string;
     optionCodes?: string[];
     useWallet?: boolean;
+    buyerWorkNote?: string;
   },
 ): Promise<HomeServiceOrder> {
   return apiRequest<HomeServiceOrder>('/api/v1/orders/home-services', {

@@ -588,6 +588,7 @@ public class HomeServiceOrderService {
                 .slotStart(request.getSlotStart())
                 .slotEnd(request.getSlotEnd())
                 .questionnaireJson(blankToNull(request.getQuestionnaireJson()))
+                .buyerWorkNote(blankToNull(request.getBuyerWorkNote()))
                 .bookedVia(HomeServiceBookedVia.BUYER_APP)
                 .freeCancelBeforeTravel(freeCancelBeforeTravel)
                 .placedAt(now)
@@ -698,6 +699,7 @@ public class HomeServiceOrderService {
                 .skillCode(order.getSkillCode())
                 .durationMinutes(durationMinutes(order))
                 .workItems(workItems(order))
+                .buyerWorkNote(order.getBuyerWorkNote())
                 .status(order.getStatus().name())
                 .statusLabel(order.getStatus().label())
                 .paymentMethod(order.getPaymentMethod().name())
@@ -984,6 +986,10 @@ public class HomeServiceOrderService {
             }
         } catch (Exception ignored) {
             /* keep the job card usable even if an old snapshot is malformed */
+        }
+        String note = order.getBuyerWorkNote();
+        if (note != null && !note.isBlank()) {
+            items.add(note.trim());
         }
         return items;
     }

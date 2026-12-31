@@ -142,6 +142,9 @@ public class HomeServiceOrder extends BaseAuditEntity {
     @Column(name = "questionnaire_json", columnDefinition = "jsonb")
     private String questionnaireJson;
 
+    @Column(name = "buyer_work_note", length = 400)
+    private String buyerWorkNote;
+
     @Column(name = "technician_user_id")
     private UUID technicianUserId;
 

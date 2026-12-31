@@ -2,7 +2,8 @@ import { LoadingBlock } from '@/shared/ui';
 import { PickerDateField } from '@hlm-dates';
 import { Component, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { addressesNavTarget } from '@/features/shop/lib/addressReturn';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useTown } from '@/shared/town/TownContext';
@@ -134,6 +135,8 @@ export function LaundryPage() {
 
 function LaundryBooking() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const addressesReturnTo = `${location.pathname}${location.search}`;
   const { session } = useAuth();
   const { townId, townLabel, hasTown, laundryEnabled, laundryReady, platformFee: townPlatformFee, codEnabled, upiEnabled, codCharge } = useTown();
   const token = session?.accessToken ?? '';
@@ -519,7 +522,9 @@ function LaundryBooking() {
                 {addressName(item, addresses)}
               </button>
             ))}
-            <Link to="/addresses" style={styles.addressAdd}>{addresses.length ? 'Edit' : 'Add address'}</Link>
+            <Link to={addressesNavTarget(addressesReturnTo)} style={styles.addressAdd}>
+              {addresses.length ? 'Edit' : 'Add address'}
+            </Link>
           </div>
 
           {shop ? (

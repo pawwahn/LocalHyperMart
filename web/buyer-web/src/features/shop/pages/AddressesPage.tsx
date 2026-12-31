@@ -1,5 +1,10 @@
 import { useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  addressReturnButtonLabel,
+  type AddressReturnState,
+  resolveAddressReturn,
+} from '../lib/addressReturn';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner, Button, EmptyState } from '@/shared/ui';
@@ -9,10 +14,12 @@ import { useShop } from '../hooks/useShop';
 
 export function AddressesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = resolveAddressReturn((location.state as AddressReturnState | null)?.returnTo);
+  const returnLabel = addressReturnButtonLabel(returnTo);
   const { session } = useAuth();
   const {
     addresses,
-    cart,
     townLabel,
     hasTown,
     openTownPicker,
@@ -36,8 +43,7 @@ export function AddressesPage() {
       title="Saved addresses"
       subtitle={hasTown ? townLabel : 'Choose a town first'}
       showDeliveryBanner={false}
-      cartCount={cart?.itemCount ?? 0}
-      cartTotalLabel={cart?.payableLabel}
+      showStickyCart={false}
     >
       <ConfirmDialog
         open={Boolean(deleteId)}
@@ -157,8 +163,8 @@ export function AddressesPage() {
           >
             Add another address
           </Button>
-          <Button variant="ghost" fullWidth onClick={() => navigate('/cart')}>
-            Back to basket
+          <Button variant="ghost" fullWidth onClick={() => navigate(returnTo)}>
+            {returnLabel}
           </Button>
         </div>
       )}

@@ -279,6 +279,9 @@ export function HomeServiceOrderPage() {
               <span>
                 <strong>{order.subJobName}</strong>
                 <em className="hlm-hs-muted">{order.addressText}</em>
+                {order.buyerWorkNote ? (
+                  <em className="hlm-hs-muted">Your note: {order.buyerWorkNote}</em>
+                ) : null}
               </span>
               <span className="hlm-hs-status">{order.statusLabel}</span>
             </div>

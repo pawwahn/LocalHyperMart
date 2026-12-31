@@ -1,7 +1,8 @@
 import { LoadingBlock } from '@/shared/ui';
 import { PickerDateField } from '@hlm-dates';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { addressesNavTarget } from '@/features/shop/lib/addressReturn';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useTown } from '@/shared/town/TownContext';
@@ -1982,6 +1983,8 @@ export function BeautyPage() {
   const { session } = useAuth();
   const token = session?.accessToken ?? '';
   const navigate = useNavigate();
+  const location = useLocation();
+  const addressesReturnTo = `${location.pathname}${location.search}`;
   const {
     townId,
     townLabel,
@@ -2816,7 +2819,7 @@ export function BeautyPage() {
                     ))}
                   </select>
                   {!townAddresses.length ? (
-                    <Link to="/addresses" style={styles.link}>
+                    <Link to={addressesNavTarget(addressesReturnTo)} style={styles.link}>
                       Add a delivery address
                     </Link>
                   ) : null}
