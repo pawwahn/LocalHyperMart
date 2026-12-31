@@ -163,6 +163,19 @@ public class HomeServiceOrder extends BaseAuditEntity {
     @Builder.Default
     private boolean freeCancelBeforeTravel = true;
 
+    /** Buyer agreed at checkout: if nobody accepts, paid amount credits to KoyaKart wallet. */
+    @Column(name = "no_technician_refund_to_wallet", nullable = false)
+    @Builder.Default
+    private boolean noTechnicianRefundToWallet = false;
+
+    @Column(name = "search_exhausted", nullable = false)
+    @Builder.Default
+    private boolean searchExhausted = false;
+
+    @Column(name = "no_technician_refund_credited", nullable = false)
+    @Builder.Default
+    private boolean noTechnicianRefundCredited = false;
+
     @Column(name = "warranty_days", nullable = false)
     @Builder.Default
     private int warrantyDays = 30;

@@ -7,6 +7,7 @@ import {
   fetchHomeServiceOrder,
   rateHomeServiceBooking,
   realertHomeServiceHelpers,
+  refundHomeServiceNoTechnicianWallet,
   requestHomeServiceCompleteOtp,
   requestHomeServiceStartOtp,
   retryHomeServicePayment,
@@ -48,14 +49,22 @@ function cancelMoneyText(order: HomeServiceOrder) {
   const quoted = Number(order.buyerPayable ?? 0);
   const method = (order.paymentMethod || '').toUpperCase();
   const pay = (order.paymentStatus || '').toUpperCase();
+  const walletNoTech =
+    order.noTechnicianRefundCredited ||
+    (order.noTechnicianRefundToWallet &&
+      (order.cancelReason || '').toLowerCase().includes('wallet'));
   if (method === 'COD') {
     return collected > 0
       ? `Cash ₹${collected.toFixed(0)} was collected. Ask the hub about that amount.`
       : 'Cash on delivery. Nothing was collected, so there is nothing to refund.';
   }
+  if (pay === 'REFUNDED' && walletNoTech) {
+    const amount = collected > 0 ? collected : quoted;
+    return `₹${amount.toFixed(0)} was credited to your KoyaKart wallet (no technician accepted).`;
+  }
   if (pay === 'REFUNDED') {
     const amount = collected > 0 ? collected : quoted;
-    return `₹${amount.toFixed(0)} is being refunded to the original payment method. Home-service refunds do not go to wallet.`;
+    return `₹${amount.toFixed(0)} is being refunded to the original payment method.`;
   }
   if (pay === 'PAID' || pay === 'PARTIALLY_PAID' || collected > 0) {
     return `₹${(collected > 0 ? collected : quoted).toFixed(0)} was collected. Refund is not recorded yet.`;
@@ -241,6 +250,21 @@ export function HomeServiceOrderPage() {
     }
   }
 
+  async function refundNoTechnicianWallet() {
+    if (!token || !orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await refundHomeServiceNoTechnicianWallet(token, orderId);
+      setOrder(o);
+      window.dispatchEvent(new Event('hlm:wallet-invalidate'));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not refund to wallet');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const status = (order?.status || '').toUpperCase();
   const showHelper =
     order?.technicianDisplayName &&
@@ -287,21 +311,45 @@ export function HomeServiceOrderPage() {
             </div>
             {status === 'SEARCHING' ? (
               <div className="hlm-hs-searching">
-                <p className="hlm-hs-muted">
-                  We ping online helpers who are free for your visit day. If nobody accepts, alert them again.
-                </p>
-                <button
-                  type="button"
-                  className="hlm-hs-rate"
-                  disabled={busy || order.canRealertHelpers === false}
-                  onClick={() => void realertHelpers()}
-                >
-                  {busy
-                    ? 'Alerting…'
-                    : order.canRealertHelpers === false
-                      ? 'Wait before alerting again'
-                      : 'Alert helpers again'}
-                </button>
+                {order.searchExhausted ? (
+                  <p className="hlm-hs-muted">
+                    No {proLabel} accepted after {5} alert rounds.
+                    {order.noTechnicianRefundToWallet
+                      ? order.noTechnicianRefundCredited
+                        ? ' Your payment was credited to your wallet.'
+                        : ' You can credit your payment to your KoyaKart wallet below.'
+                      : ' Town support may still assign someone — call your hub if the visit is soon.'}
+                  </p>
+                ) : (
+                  <p className="hlm-hs-muted">
+                    We ping online helpers who are free for your visit day. If nobody accepts, alert them again — after{' '}
+                    {5} rounds we follow your wallet refund terms from checkout.
+                  </p>
+                )}
+                {!order.searchExhausted ? (
+                  <button
+                    type="button"
+                    className="hlm-hs-rate"
+                    disabled={busy || order.canRealertHelpers === false}
+                    onClick={() => void realertHelpers()}
+                  >
+                    {busy
+                      ? 'Alerting…'
+                      : order.canRealertHelpers === false
+                        ? 'Wait before alerting again'
+                        : 'Alert helpers again'}
+                  </button>
+                ) : null}
+                {order.canRefundNoTechnicianToWallet ? (
+                  <button
+                    type="button"
+                    className="hlm-hs-rate"
+                    disabled={busy}
+                    onClick={() => void refundNoTechnicianWallet()}
+                  >
+                    {busy ? 'Crediting wallet…' : 'Credit payment to wallet'}
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {showHelper ? (

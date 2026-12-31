@@ -57,6 +57,10 @@ public class HomeServiceOrderResponse {
     /** Buyer view while status is SEARCHING. */
     private boolean canRealertHelpers;
     private Instant realertHelpersAvailableAt;
+    private boolean noTechnicianRefundToWallet;
+    private boolean searchExhausted;
+    private boolean noTechnicianRefundCredited;
+    private boolean canRefundNoTechnicianToWallet;
     private UUID technicianUserId;
     private String technicianDisplayName;
     private String technicianPhone;

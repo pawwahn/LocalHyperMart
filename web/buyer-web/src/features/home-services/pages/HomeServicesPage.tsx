@@ -456,6 +456,7 @@ export function HomeServicesPage() {
         paymentMethod: payMethod,
         paymentGateway: payMethod === 'UPI' ? gateway : undefined,
         useWallet: payMethod === 'UPI' ? useWalletForBooking : undefined,
+        noTechnicianRefundToWalletAck: payMethod === 'UPI' ? true : undefined,
         contactPhone: tenDigitIndianPhone(session?.phone) ?? undefined,
         optionCodes: codes,
         buyerWorkNote: buyerWorkNote.trim() || undefined,
@@ -924,7 +925,9 @@ export function HomeServicesPage() {
                 checked={noTechnicianWalletRefundAck}
                 onChange={(e) => setNoTechnicianWalletRefundAck(e.target.checked)}
               />
-              <span>I agree if no technician accepts, the refund goes back to wallet</span>
+              <span>
+                I agree: if no technician accepts, the full amount I pay credits to my KoyaKart wallet
+              </span>
             </label>
           ) : null}
           {instaAssist ? (

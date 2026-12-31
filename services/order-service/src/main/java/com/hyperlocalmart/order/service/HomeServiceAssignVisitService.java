@@ -188,6 +188,7 @@ public class HomeServiceAssignVisitService {
         expireOpenInvites(orderId, now);
         int round = currentRound(orderId) + 1;
         ringRound(order, round, true);
+        homeServiceOrderService.evaluateSearchExhaustion(orderId);
         return homeServiceOrderService.buyerOrder(buyerId, orderId);
     }
 
@@ -521,6 +522,7 @@ public class HomeServiceAssignVisitService {
         if (!buyerInitiated && roundNo > MAX_RING_ROUNDS) {
             log.info("HS order {} stayed SEARCHING after {} ring rounds — hub must assign",
                     order.getOrderNumber(), MAX_RING_ROUNDS);
+            homeServiceOrderService.evaluateSearchExhaustion(order.getId());
             return;
         }
         List<ServiceTechnicianClient.TechnicianCard> techs =
@@ -533,6 +535,7 @@ public class HomeServiceAssignVisitService {
                 .toList();
         if (remaining.isEmpty()) {
             log.info("No remaining technicians for HS order {} skill {}", order.getOrderNumber(), order.getSkillCode());
+            homeServiceOrderService.evaluateSearchExhaustion(order.getId());
             return;
         }
         int minutes = townClient.getHomeServicesSettings(order.getTownId()).inviteRingMinutes();
@@ -565,6 +568,7 @@ public class HomeServiceAssignVisitService {
                     commissionPct,
                     net);
         }
+        homeServiceOrderService.evaluateSearchExhaustion(order.getId());
     }
 
     private boolean hasActiveInviteForTechnician(UUID orderId, UUID technicianUserId) {

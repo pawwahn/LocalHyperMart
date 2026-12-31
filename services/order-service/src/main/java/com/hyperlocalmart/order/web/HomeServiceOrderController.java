@@ -156,6 +156,16 @@ public class HomeServiceOrderController {
                 homeServiceOrderService.rateBooking(principal.getUserId(), orderId, request)));
     }
 
+    @PostMapping("/{orderId}/refund-no-technician-wallet")
+    public ResponseEntity<ApiResponse<HomeServiceOrderResponse>> refundNoTechnicianWallet(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID orderId,
+            HttpServletRequest httpRequest) {
+        HomeServiceAccess.requireBuyer(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest,
+                homeServiceOrderService.refundNoTechnicianToWallet(principal.getUserId(), orderId)));
+    }
+
     @PostMapping("/{orderId}/realert-helpers")
     public ResponseEntity<ApiResponse<HomeServiceOrderResponse>> realertHelpers(
             @AuthenticationPrincipal AuthUserPrincipal principal,

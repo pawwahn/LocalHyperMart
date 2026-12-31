@@ -64,6 +64,8 @@ public class HomeServiceOrderService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final int BUYER_REALERT_COOLDOWN_SECONDS = 60;
+    private static final int SEARCH_INVITE_ROUND_LIMIT = 5;
+    private static final String HOME_SERVICE_NO_TECH_WALLET_REFUND = "HOME_SERVICE_BOOKING_REFUND";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern PINCODE = Pattern.compile("\\b(\\d{6})\\b");
     private static final Pattern LANDMARK = Pattern.compile("(?i)\\bNear\\s+(.+?)(?=\\s+\\d{6}\\b|$)");
@@ -130,6 +132,12 @@ public class HomeServiceOrderService {
         } else if (!settings.upiEnabled()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Online payment is not available for home services in this town");
         }
+        if (paymentMethod == HomeServicePaymentMethod.ONLINE
+                && !Boolean.TRUE.equals(request.getNoTechnicianRefundToWalletAck())) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Confirm that your payment will be credited to wallet if no technician accepts");
+        }
 
         HomeServiceCatalog.BookingPrice priced = homeServiceCatalog.priceBooking(
                 request.getTownId(), request.getSubJobCode(), request.getOptionCodes());
@@ -169,10 +177,13 @@ public class HomeServiceOrderService {
         BigDecimal total = visitOrFixed.add(platformFee).add(buyerCommissionAmount).add(codFee)
                 .setScale(2, RoundingMode.HALF_UP);
 
+        boolean walletRefundIfNoTech = paymentMethod == HomeServicePaymentMethod.ONLINE
+                && Boolean.TRUE.equals(request.getNoTechnicianRefundToWalletAck());
         HomeServiceOrder order = transactionTemplate.execute(status -> persistPlaced(
                 buyerId, request, paymentMethod, job, address, contactPhone,
                 visitOrFixed, platformFee, buyerCommissionPercent, buyerCommissionAmount,
-                labourCommissionPercent, codFee, settings.freeCancelBeforeTravel(), priced.priceSource()));
+                labourCommissionPercent, codFee, settings.freeCancelBeforeTravel(), priced.priceSource(),
+                walletRefundIfNoTech));
         if (order == null) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "Could not save booking");
         }
@@ -339,7 +350,8 @@ public class HomeServiceOrderService {
         Map<UUID, HomeServiceOrderRating> ratingsByOrder = loadRatingsForOrders(orders);
         return orders.stream()
                 .map(order -> enrichBuyerRating(
-                        enrichBuyerRealert(toResponse(order), order),
+                        enrichNoTechnicianRefund(
+                                enrichBuyerRealert(toResponse(order), order), order),
                         order,
                         ratingsByOrder.get(order.getId())))
                 .toList();
@@ -350,7 +362,10 @@ public class HomeServiceOrderService {
         HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
         HomeServiceOrderRating rating = ratingRepository.findByOrderId(orderId).orElse(null);
-        return enrichBuyerRating(enrichBuyerRealert(toResponse(order), order), order, rating);
+        return enrichBuyerRating(
+                enrichNoTechnicianRefund(enrichBuyerRealert(toResponse(order), order), order),
+                order,
+                rating);
     }
 
     @Transactional
@@ -392,6 +407,44 @@ public class HomeServiceOrderService {
     @Transactional
     public HomeServiceOrderResponse buyerRealertHelpers(UUID buyerId, UUID orderId) {
         return assignVisitService.buyerRealertHelpers(buyerId, orderId);
+    }
+
+    @Transactional
+    public HomeServiceOrderResponse refundNoTechnicianToWallet(UUID buyerId, UUID orderId) {
+        HomeServiceOrder order = orderRepository.findByIdAndBuyerId(orderId, buyerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Booking not found"));
+        creditNoTechnicianWalletRefund(order, buyerId, true);
+        return buyerOrder(buyerId, orderId);
+    }
+
+    @Transactional
+    public void evaluateSearchExhaustion(UUID orderId) {
+        HomeServiceOrder order = orderRepository.findById(orderId).orElse(null);
+        if (order == null || order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
+            return;
+        }
+        if (order.getTechnicianUserId() != null) {
+            return;
+        }
+        if (order.isSearchExhausted()) {
+            return;
+        }
+        int round = maxInviteRound(orderId);
+        if (round < SEARCH_INVITE_ROUND_LIMIT) {
+            return;
+        }
+        if (hasOpenInvite(orderId)) {
+            return;
+        }
+        order.setSearchExhausted(true);
+        order.setUpdatedBy(order.getBuyerId());
+        orderRepository.save(order);
+        if (order.isNoTechnicianRefundToWallet()
+                && order.getPaymentMethod() == HomeServicePaymentMethod.ONLINE
+                && order.getPaymentStatus() == HomeServicePaymentStatus.PAID
+                && !order.isNoTechnicianRefundCredited()) {
+            creditNoTechnicianWalletRefund(order, order.getBuyerId(), false);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -456,8 +509,24 @@ public class HomeServiceOrderService {
         technicianClient.applyRatingAggregate(technicianUserId, avg, count);
     }
 
+    private HomeServiceOrderResponse enrichNoTechnicianRefund(
+            HomeServiceOrderResponse response, HomeServiceOrder order) {
+        response.setNoTechnicianRefundToWallet(order.isNoTechnicianRefundToWallet());
+        response.setSearchExhausted(order.isSearchExhausted());
+        response.setNoTechnicianRefundCredited(order.isNoTechnicianRefundCredited());
+        boolean canRefund = order.isSearchExhausted()
+                && order.isNoTechnicianRefundToWallet()
+                && !order.isNoTechnicianRefundCredited()
+                && order.getTechnicianUserId() == null
+                && order.getStatus() == HomeServiceOrderStatus.SEARCHING
+                && order.getPaymentMethod() == HomeServicePaymentMethod.ONLINE
+                && order.getPaymentStatus() == HomeServicePaymentStatus.PAID;
+        response.setCanRefundNoTechnicianToWallet(canRefund);
+        return response;
+    }
+
     private HomeServiceOrderResponse enrichBuyerRealert(HomeServiceOrderResponse response, HomeServiceOrder order) {
-        if (order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
+        if (order.getStatus() != HomeServiceOrderStatus.SEARCHING || order.isSearchExhausted()) {
             response.setCanRealertHelpers(false);
             response.setRealertHelpersAvailableAt(null);
             return response;
@@ -550,7 +619,8 @@ public class HomeServiceOrderService {
             BigDecimal labourCommissionPercent,
             BigDecimal codFee,
             boolean freeCancelBeforeTravel,
-            String priceSource) {
+            String priceSource,
+            boolean noTechnicianRefundToWallet) {
         Instant now = Instant.now();
         HomeServiceOrderStatus status = paymentMethod == HomeServicePaymentMethod.ONLINE
                 ? HomeServiceOrderStatus.AWAITING_PAYMENT
@@ -591,6 +661,7 @@ public class HomeServiceOrderService {
                 .buyerWorkNote(blankToNull(request.getBuyerWorkNote()))
                 .bookedVia(HomeServiceBookedVia.BUYER_APP)
                 .freeCancelBeforeTravel(freeCancelBeforeTravel)
+                .noTechnicianRefundToWallet(noTechnicianRefundToWallet)
                 .placedAt(now)
                 .build();
         order.setCreatedBy(buyerId);
@@ -797,6 +868,74 @@ public class HomeServiceOrderService {
                 .label(label)
                 .at(at)
                 .build());
+    }
+
+    private void creditNoTechnicianWalletRefund(HomeServiceOrder order, UUID buyerId, boolean requireSearchExhausted) {
+        if (order.isNoTechnicianRefundCredited()) {
+            return;
+        }
+        if (!order.isNoTechnicianRefundToWallet()) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "This booking was not placed with wallet refund if no technician accepts");
+        }
+        if (order.getTechnicianUserId() != null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Cannot refund after a technician is assigned");
+        }
+        if (requireSearchExhausted && !order.isSearchExhausted()) {
+            throw new BusinessException(
+                    ErrorCode.CONFLICT,
+                    "Wait until helper search rounds finish, or alert helpers again");
+        }
+        if (order.getStatus() != HomeServiceOrderStatus.SEARCHING) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Refund is not available in this state");
+        }
+        if (order.getPaymentMethod() != HomeServicePaymentMethod.ONLINE
+                || order.getPaymentStatus() != HomeServicePaymentStatus.PAID) {
+            throw new BusinessException(ErrorCode.CONFLICT, "No paid online amount to refund");
+        }
+        BigDecimal credit = money(order.getAmountCollected());
+        if (credit.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "No paid amount to refund");
+        }
+        paymentClient.creditWallet(
+                buyerId,
+                credit,
+                HOME_SERVICE_NO_TECH_WALLET_REFUND,
+                order.getId(),
+                order.getId(),
+                null,
+                "No technician accepted — " + order.getOrderNumber());
+        order.setNoTechnicianRefundCredited(true);
+        order.setPaymentStatus(HomeServicePaymentStatus.REFUNDED);
+        order.setStatus(HomeServiceOrderStatus.CANCELLED);
+        order.setCancelledAt(Instant.now());
+        order.setCancelReason("No technician accepted — credited to wallet");
+        order.setUpdatedBy(buyerId);
+        orderRepository.save(order);
+        notificationClient.notifyRefundInitiated(
+                order.getTownId(),
+                order.getId(),
+                order.getBuyerId(),
+                order.getContactPhone(),
+                order.getOrderNumber(),
+                credit,
+                1);
+        notifyBuyer(order);
+    }
+
+    private int maxInviteRound(UUID orderId) {
+        return inviteRepository.findByOrderIdOrderByRoundNoAscInvitedAtAsc(orderId).stream()
+                .mapToInt(HomeServiceInvite::getRoundNo)
+                .max()
+                .orElse(0);
+    }
+
+    private boolean hasOpenInvite(UUID orderId) {
+        Instant now = Instant.now();
+        return inviteRepository.findByOrderIdOrderByRoundNoAscInvitedAtAsc(orderId).stream()
+                .anyMatch(i -> "PENDING".equals(i.getInviteStatus())
+                        && (i.getExpiresAt() == null || i.getExpiresAt().isAfter(now)));
     }
 
     /**

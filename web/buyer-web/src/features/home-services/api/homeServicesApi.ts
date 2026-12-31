@@ -72,6 +72,10 @@ export type HomeServiceOrder = {
   slotEnd?: string | null;
   canRealertHelpers?: boolean;
   realertHelpersAvailableAt?: string | null;
+  noTechnicianRefundToWallet?: boolean;
+  searchExhausted?: boolean;
+  noTechnicianRefundCredited?: boolean;
+  canRefundNoTechnicianToWallet?: boolean;
   technicianUserId?: string | null;
   technicianDisplayName?: string | null;
   technicianPhone?: string | null;
@@ -127,6 +131,7 @@ export async function placeHomeServiceOrder(
     contactPhone?: string;
     optionCodes?: string[];
     useWallet?: boolean;
+    noTechnicianRefundToWalletAck?: boolean;
     buyerWorkNote?: string;
   },
 ): Promise<HomeServiceOrder> {
@@ -154,6 +159,13 @@ export async function realertHomeServiceHelpers(token: string, orderId: string) 
     token,
     body: {},
   });
+}
+
+export async function refundHomeServiceNoTechnicianWallet(token: string, orderId: string) {
+  return apiRequest<HomeServiceOrder>(
+    `/api/v1/orders/home-services/${orderId}/refund-no-technician-wallet`,
+    { method: 'POST', token, body: {} },
+  );
 }
 
 export async function syncHomeServicePayment(token: string, orderId: string) {

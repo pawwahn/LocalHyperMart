@@ -42,6 +42,9 @@ public class PlaceHomeServiceOrderRequest {
     /** Apply buyer KoyaKart wallet toward booking (online pay only). Default true when omitted. */
     private Boolean useWallet;
 
+    /** Required true for online checkout — refund to wallet if no technician accepts. */
+    private Boolean noTechnicianRefundToWalletAck;
+
     /** Short description when stock photos do not match the job. */
     @Size(max = 400)
     private String buyerWorkNote;
