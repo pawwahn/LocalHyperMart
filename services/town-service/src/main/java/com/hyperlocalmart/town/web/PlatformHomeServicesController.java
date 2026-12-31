@@ -45,6 +45,7 @@ public class PlatformHomeServicesController {
                         request.getServicesCodEnabled(),
                         request.getServicesUpiEnabled(),
                         request.getServicesPlatformFeeFlat(),
+                        request.getServicesBookingFeeFlat(),
                         request.getServicesCodSurchargeAmount(),
                         request.getServicesFreeCancelBeforeTravel(),
                         request.getHubWalkInEnabled(),
@@ -67,6 +68,7 @@ public class PlatformHomeServicesController {
         private Boolean servicesCodEnabled;
         private Boolean servicesUpiEnabled;
         private BigDecimal servicesPlatformFeeFlat;
+        private BigDecimal servicesBookingFeeFlat;
         private BigDecimal servicesCodSurchargeAmount;
         private Boolean servicesFreeCancelBeforeTravel;
         private Boolean hubWalkInEnabled;

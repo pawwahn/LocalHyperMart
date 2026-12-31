@@ -344,6 +344,7 @@ public class TownClient {
             boolean upiEnabled = !Boolean.FALSE.equals(data.get("homeServicesUpiEnabled"))
                     && !"false".equalsIgnoreCase(String.valueOf(data.get("homeServicesUpiEnabled")));
             BigDecimal platformFeeFlat = money(data.get("homeServicesPlatformFeeFlat"));
+            BigDecimal bookingFeeFlat = money(data.get("homeServicesBookingFeeFlat"));
             BigDecimal codSurcharge = money(data.get("homeServicesCodSurchargeAmount"));
             BigDecimal labourCommission = money(data.get("homeServicesLabourCommissionPercent"));
             BigDecimal instaBuyerCommission = money(data.get("instaAssistBuyerCommissionPercent"));
@@ -370,6 +371,9 @@ public class TownClient {
             if (platformFeeFlat == null || platformFeeFlat.compareTo(BigDecimal.ZERO) < 0) {
                 platformFeeFlat = BigDecimal.ZERO;
             }
+            if (bookingFeeFlat == null || bookingFeeFlat.compareTo(BigDecimal.ZERO) < 0) {
+                bookingFeeFlat = BigDecimal.ZERO;
+            }
             if (codSurcharge == null || codSurcharge.compareTo(BigDecimal.ZERO) < 0) {
                 codSurcharge = BigDecimal.ZERO;
             }
@@ -387,6 +391,7 @@ public class TownClient {
                     codEnabled,
                     upiEnabled,
                     platformFeeFlat,
+                    bookingFeeFlat,
                     codSurcharge,
                     freeCancel,
                     labourCommission,
@@ -789,6 +794,7 @@ public class TownClient {
             boolean codEnabled,
             boolean upiEnabled,
             BigDecimal platformFeeFlat,
+            BigDecimal bookingFeeFlat,
             BigDecimal codSurchargeAmount,
             boolean freeCancelBeforeTravel,
             BigDecimal labourCommissionPercent,
@@ -800,6 +806,7 @@ public class TownClient {
                     false,
                     true,
                     true,
+                    BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
                     BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
                     BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP),
                     true,

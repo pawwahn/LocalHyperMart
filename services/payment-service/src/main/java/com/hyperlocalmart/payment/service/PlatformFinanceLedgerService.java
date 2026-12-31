@@ -1088,7 +1088,7 @@ public class PlatformFinanceLedgerService {
             categoryLabel = "Home service fees from technician (COD)";
             cashNature = "OPERATING";
             counterpartyRole = "SERVICE_TECHNICIAN";
-            narrative = "Technician held COD. KoyaKart collected platform fee + booker commission + helper commission.";
+            narrative = "Technician held COD. KoyaKart collected platform fee + booking fee + booker commission + helper commission.";
         } else if (collection && settlement.getPayeeType() == SettlementPayeeType.VENDOR) {
             category = "VENDOR_FEE_COLLECTION";
             categoryLabel = "Vendor fees received";

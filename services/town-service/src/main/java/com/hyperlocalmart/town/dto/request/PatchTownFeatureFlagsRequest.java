@@ -34,6 +34,8 @@ public class PatchTownFeatureFlagsRequest {
 
     private BigDecimal homeServicesPlatformFeeFlat;
 
+    private BigDecimal homeServicesBookingFeeFlat;
+
     private BigDecimal homeServicesCodSurchargeAmount;
 
     private Boolean servicesFreeCancelBeforeTravel;

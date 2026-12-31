@@ -56,6 +56,7 @@ export function HomeServicesAdminPage() {
   const [codEnabled, setCodEnabled] = useState(true);
   const [upiEnabled, setUpiEnabled] = useState(true);
   const [platformFee, setPlatformFee] = useState('0');
+  const [bookingFee, setBookingFee] = useState('0');
   const [codSurcharge, setCodSurcharge] = useState('0');
   const [freeCancel, setFreeCancel] = useState(true);
   const [hubWalkIn, setHubWalkIn] = useState(false);
@@ -81,6 +82,7 @@ export function HomeServicesAdminPage() {
         setCodEnabled(s.servicesCodEnabled !== false);
         setUpiEnabled(s.servicesUpiEnabled !== false);
         setPlatformFee(String(s.servicesPlatformFeeFlat ?? 0));
+        setBookingFee(String(s.servicesBookingFeeFlat ?? 0));
         setCodSurcharge(String(s.servicesCodSurchargeAmount ?? 0));
         setFreeCancel(s.servicesFreeCancelBeforeTravel !== false);
         setHubWalkIn(s.hubWalkInEnabled === true);
@@ -107,6 +109,7 @@ export function HomeServicesAdminPage() {
         servicesCodEnabled: codEnabled,
         servicesUpiEnabled: upiEnabled,
         servicesPlatformFeeFlat: Number(platformFee),
+        servicesBookingFeeFlat: Number(bookingFee),
         servicesCodSurchargeAmount: Number(codSurcharge),
         servicesFreeCancelBeforeTravel: freeCancel,
         hubWalkInEnabled: hubWalkIn,
@@ -280,7 +283,7 @@ export function HomeServicesAdminPage() {
             <div className="hs-set-head">
               <div>
                 <h2>Fees and commission</h2>
-                <p>App defaults. Towns can override InstaAssist booker and helper %.</p>
+                <p>App defaults. Towns can override booking fee (repair categories) and InstaAssist booker/helper %.</p>
               </div>
             </div>
             <div className="hs-set-rates">
@@ -291,6 +294,15 @@ export function HomeServicesAdminPage() {
                   value={platformFee}
                   onChange={(e) => setPlatformFee(e.target.value)}
                   aria-label="Platform fee"
+                />
+              </label>
+              <label>
+                Booking fee ₹
+                <input
+                  inputMode="decimal"
+                  value={bookingFee}
+                  onChange={(e) => setBookingFee(e.target.value)}
+                  aria-label="Booking fee for repair categories"
                 />
               </label>
               <label>

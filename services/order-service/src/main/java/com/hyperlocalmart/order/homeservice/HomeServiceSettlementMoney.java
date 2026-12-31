@@ -96,6 +96,7 @@ public final class HomeServiceSettlementMoney {
 
     public static BigDecimal platformAndCodFees(HomeServiceOrder order) {
         return nz(order.getPlatformFeeAmount())
+                .add(nz(order.getBookingFeeAmount()))
                 .add(nz(order.getBuyerCommissionAmount()))
                 .add(nz(order.getCodFee()));
     }

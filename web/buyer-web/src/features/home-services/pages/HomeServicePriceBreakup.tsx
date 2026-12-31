@@ -8,6 +8,7 @@ export function HomeServicePriceBreakup({
   visit,
   visitLabel = 'Service',
   platformFee,
+  bookingFee,
   commission,
   commissionPercent,
   codFee,
@@ -21,6 +22,7 @@ export function HomeServicePriceBreakup({
   visit: number;
   visitLabel?: string;
   platformFee: number;
+  bookingFee?: number;
   commission: number;
   commissionPercent?: number;
   codFee: number;
@@ -64,6 +66,12 @@ export function HomeServicePriceBreakup({
         <div className="hlm-hs-breakup-line">
           <span>Platform fee</span>
           <span>{money(platformFee)}</span>
+        </div>
+      ) : null}
+      {(bookingFee ?? 0) > 0 ? (
+        <div className="hlm-hs-breakup-line">
+          <span>Booking fee</span>
+          <span>{money(bookingFee ?? 0)}</span>
         </div>
       ) : null}
       {commission > 0 ? (

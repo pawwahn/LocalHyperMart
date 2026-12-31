@@ -118,6 +118,9 @@ public class UpdateTownConfigRequest {
     private BigDecimal homeServicesPlatformFeeFlat;
 
     @DecimalMin("0.0")
+    private BigDecimal homeServicesBookingFeeFlat;
+
+    @DecimalMin("0.0")
     private BigDecimal homeServicesCodSurchargeAmount;
 
     /** Free cancel before technician travels (null = inherit platform). */

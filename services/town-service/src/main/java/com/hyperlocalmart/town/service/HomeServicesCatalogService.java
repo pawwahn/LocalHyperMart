@@ -62,7 +62,7 @@ public class HomeServicesCatalogService {
         catalog = persistableCatalog(catalog);
         settingsService.update(
                 new PlatformHomeServicesSettingsService.UpdateCommand(
-                        null, null, null, null, null, null, null, null, null, null, null, null, null, null, catalog),
+                        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, catalog),
                 actorId);
         Map<String, Object> after = catalogView(null, false);
         auditRecorder.recordCatalog(actorId, null, before, after);
@@ -236,7 +236,7 @@ public class HomeServicesCatalogService {
         Map<String, Object> persisted = persistableCatalog(catalog);
         settingsService.update(
                 new PlatformHomeServicesSettingsService.UpdateCommand(
-                        null, null, null, null, null, null, null, null, null, null, null, null, null, null, persisted),
+                        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, persisted),
                 actorId);
         Map<String, Object> after = catalogView(null, false);
         auditRecorder.recordCatalog(actorId, null, before, after);

@@ -163,6 +163,9 @@ public class HomeServiceOrderService {
         BigDecimal platformFee = money(settings.platformFeeFlat());
         boolean instaAssist = "INSTA_ASSIST".equalsIgnoreCase(job.categoryCode())
                 || "INSTA_ASSIST".equalsIgnoreCase(job.skillCode());
+        BigDecimal bookingFee = instaAssist
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : money(settings.bookingFeeFlat());
         BigDecimal buyerCommissionPercent = instaAssist
                 ? money(settings.instaAssistBuyerCommissionPercent())
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -174,14 +177,14 @@ public class HomeServiceOrderService {
         BigDecimal codFee = paymentMethod == HomeServicePaymentMethod.COD
                 ? money(settings.codSurchargeAmount())
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal total = visitOrFixed.add(platformFee).add(buyerCommissionAmount).add(codFee)
+        BigDecimal total = visitOrFixed.add(platformFee).add(bookingFee).add(buyerCommissionAmount).add(codFee)
                 .setScale(2, RoundingMode.HALF_UP);
 
         boolean walletRefundIfNoTech = paymentMethod == HomeServicePaymentMethod.ONLINE
                 && Boolean.TRUE.equals(request.getNoTechnicianRefundToWalletAck());
         HomeServiceOrder order = transactionTemplate.execute(status -> persistPlaced(
                 buyerId, request, paymentMethod, job, address, contactPhone,
-                visitOrFixed, platformFee, buyerCommissionPercent, buyerCommissionAmount,
+                visitOrFixed, platformFee, bookingFee, buyerCommissionPercent, buyerCommissionAmount,
                 labourCommissionPercent, codFee, settings.freeCancelBeforeTravel(), priced.priceSource(),
                 walletRefundIfNoTech));
         if (order == null) {
@@ -614,6 +617,7 @@ public class HomeServiceOrderService {
             String contactPhone,
             BigDecimal visitOrFixed,
             BigDecimal platformFee,
+            BigDecimal bookingFee,
             BigDecimal buyerCommissionPercent,
             BigDecimal buyerCommissionAmount,
             BigDecimal labourCommissionPercent,
@@ -645,6 +649,7 @@ public class HomeServiceOrderService {
                 .labourAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .partsAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .platformFeeAmount(platformFee)
+                .bookingFeeAmount(bookingFee)
                 .buyerCommissionPercent(buyerCommissionPercent)
                 .buyerCommissionAmount(buyerCommissionAmount)
                 .labourCommissionPercent(labourCommissionPercent)
@@ -779,6 +784,7 @@ public class HomeServiceOrderService {
                 .labourAmount(money(order.getLabourAmount()))
                 .partsAmount(money(order.getPartsAmount()))
                 .platformFeeAmount(money(order.getPlatformFeeAmount()))
+                .bookingFeeAmount(money(order.getBookingFeeAmount()))
                 .buyerCommissionPercent(money(order.getBuyerCommissionPercent()))
                 .buyerCommissionAmount(money(order.getBuyerCommissionAmount()))
                 .codFee(money(order.getCodFee()))

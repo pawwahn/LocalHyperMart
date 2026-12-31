@@ -245,6 +245,7 @@ export function HomeServicesPage() {
     homeServicesCodEnabled,
     homeServicesUpiEnabled,
     homeServicesPlatformFeeFlat,
+    homeServicesBookingFeeFlat,
     homeServicesCodSurchargeAmount,
     instaAssistBuyerCommissionPercent,
     instaAssistLabourCommissionPercent,
@@ -342,10 +343,11 @@ export function HomeServicesPage() {
   const codFee = payMethod === 'COD' ? homeServicesCodSurchargeAmount || 0 : 0;
   const visit = visitPrice(selectedJob, codes);
   const instaAssist = selectedCategory?.code === 'INSTA_ASSIST';
+  const bookingFee = instaAssist ? 0 : homeServicesBookingFeeFlat || 0;
   const buyerCommission = instaAssist ? rupeeCommission(visit, instaAssistBuyerCommissionPercent) : 0;
   const helperLabourCommission = instaAssist ? rupeeCommission(visit, instaAssistLabourCommissionPercent) : 0;
   const helperCashAtVisit = Math.max(0, visit - helperLabourCommission);
-  const serviceAmount = visit + platformFee;
+  const serviceAmount = visit + platformFee + bookingFee;
   const total = serviceAmount + buyerCommission + codFee;
   const instaAssistSplitPay =
     instaAssist && payMethod === 'UPI' && (selectedJob?.pricingKind || '').toUpperCase() === 'FIXED';
@@ -881,6 +883,7 @@ export function HomeServicesPage() {
             visit={visit}
             visitLabel={selectedJob.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit fee' : 'Service'}
             platformFee={platformFee}
+            bookingFee={bookingFee}
             commission={buyerCommission}
             commissionPercent={instaAssist ? instaAssistBuyerCommissionPercent : 0}
             codFee={codFee}

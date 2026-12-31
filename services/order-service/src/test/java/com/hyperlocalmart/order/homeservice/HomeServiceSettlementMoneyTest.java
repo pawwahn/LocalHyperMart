@@ -83,6 +83,26 @@ class HomeServiceSettlementMoneyTest {
     }
 
     @Test
+    void repairBookingFeeAddsToPlatformFeesOnCod() {
+        HomeServiceOrder order = HomeServiceOrder.builder()
+                .status(HomeServiceOrderStatus.COMPLETED)
+                .technicianUserId(UUID.randomUUID())
+                .categoryCode("AC")
+                .pricingKind(HomeServicePricingKind.FIXED)
+                .visitOrFixedAmount(new BigDecimal("449.00"))
+                .platformFeeAmount(new BigDecimal("5.00"))
+                .bookingFeeAmount(new BigDecimal("25.00"))
+                .codFee(BigDecimal.ZERO)
+                .labourCommissionPercent(new BigDecimal("15.00"))
+                .paymentMethod(HomeServicePaymentMethod.COD)
+                .paymentStatus(HomeServicePaymentStatus.COD_COLLECTED)
+                .build();
+
+        assertThat(HomeServiceSettlementMoney.platformAndCodFees(order)).isEqualByComparingTo("30.00");
+        assertThat(HomeServiceSettlementMoney.technicianSendBillFees(order)).isEqualByComparingTo("30.00");
+    }
+
+    @Test
     void buyerCommissionAddsToPlatformAndCodFees() {
         HomeServiceOrder order = HomeServiceOrder.builder()
                 .status(HomeServiceOrderStatus.COMPLETED)

@@ -439,6 +439,7 @@ export function HomeServiceOrderPage() {
                 visit={Number(order.visitOrFixedAmount || 0)}
                 visitLabel={order.pricingKind === 'VISIT_THEN_QUOTE' ? 'Visit fee' : 'Service'}
                 platformFee={Number(order.platformFeeAmount || 0)}
+                bookingFee={Number(order.bookingFeeAmount || 0)}
                 commission={Number(order.buyerCommissionAmount || 0)}
                 commissionPercent={Number(order.buyerCommissionPercent || 0)}
                 codFee={Number(order.codFee || 0)}

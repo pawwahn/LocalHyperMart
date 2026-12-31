@@ -70,6 +70,7 @@ final class HomeServicesAuditFormat {
         addBool(lines, "COD by default", left.get("servicesCodEnabled"), right.get("servicesCodEnabled"));
         addBool(lines, "UPI by default", left.get("servicesUpiEnabled"), right.get("servicesUpiEnabled"));
         addMoney(lines, "Platform fee", left.get("servicesPlatformFeeFlat"), right.get("servicesPlatformFeeFlat"));
+        addMoney(lines, "Booking fee", left.get("servicesBookingFeeFlat"), right.get("servicesBookingFeeFlat"));
         addMoney(lines, "COD surcharge", left.get("servicesCodSurchargeAmount"), right.get("servicesCodSurchargeAmount"));
         addBool(lines, "Free cancel", left.get("servicesFreeCancelBeforeTravel"), right.get("servicesFreeCancelBeforeTravel"));
         addBool(lines, "Hub walk-in", left.get("hubWalkInEnabled"), right.get("hubWalkInEnabled"));
@@ -110,6 +111,7 @@ final class HomeServicesAuditFormat {
         out.put("servicesCodEnabled", row.isServicesCodEnabled());
         out.put("servicesUpiEnabled", row.isServicesUpiEnabled());
         out.put("servicesPlatformFeeFlat", row.getServicesPlatformFeeFlat());
+        out.put("servicesBookingFeeFlat", row.getServicesBookingFeeFlat());
         out.put("servicesCodSurchargeAmount", row.getServicesCodSurchargeAmount());
         out.put("servicesFreeCancelBeforeTravel", row.isServicesFreeCancelBeforeTravel());
         out.put("hubWalkInEnabled", row.isHubWalkInEnabled());

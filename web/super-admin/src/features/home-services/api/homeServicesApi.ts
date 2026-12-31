@@ -5,6 +5,7 @@ export type PlatformHomeServicesSettings = {
   servicesCodEnabled: boolean;
   servicesUpiEnabled: boolean;
   servicesPlatformFeeFlat: number;
+  servicesBookingFeeFlat: number;
   servicesCodSurchargeAmount: number;
   servicesFreeCancelBeforeTravel: boolean;
   hubWalkInEnabled: boolean;

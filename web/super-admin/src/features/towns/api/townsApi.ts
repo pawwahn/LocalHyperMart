@@ -328,6 +328,7 @@ export type TownConfigVm = {
   homeServicesCodEnabled?: boolean | null;
   homeServicesUpiEnabled?: boolean | null;
   homeServicesPlatformFeeFlat?: number | null;
+  homeServicesBookingFeeFlat?: number | null;
   homeServicesCodSurchargeAmount?: number | null;
   servicesFreeCancelBeforeTravel?: boolean | null;
   homeServicesHubWalkInEnabled?: boolean | null;
@@ -378,6 +379,7 @@ export type UpdateTownConfigInput = {
   homeServicesCodEnabled?: boolean | null;
   homeServicesUpiEnabled?: boolean | null;
   homeServicesPlatformFeeFlat?: number | null;
+  homeServicesBookingFeeFlat?: number | null;
   homeServicesCodSurchargeAmount?: number | null;
   servicesFreeCancelBeforeTravel?: boolean | null;
   homeServicesHubWalkInEnabled?: boolean | null;
@@ -507,6 +509,7 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     homeServicesCodEnabled: parseNullableBool(data?.homeServicesCodEnabled),
     homeServicesUpiEnabled: parseNullableBool(data?.homeServicesUpiEnabled),
     homeServicesPlatformFeeFlat: parseNullableMoney(data?.homeServicesPlatformFeeFlat),
+    homeServicesBookingFeeFlat: parseNullableMoney(data?.homeServicesBookingFeeFlat),
     homeServicesCodSurchargeAmount: parseNullableMoney(data?.homeServicesCodSurchargeAmount),
     servicesFreeCancelBeforeTravel: parseNullableBool(data?.servicesFreeCancelBeforeTravel),
     homeServicesHubWalkInEnabled: parseNullableBool(data?.homeServicesHubWalkInEnabled),
@@ -603,6 +606,7 @@ export function townConfigToUpdateInput(cfg: TownConfigVm): UpdateTownConfigInpu
     homeServicesCodEnabled: cfg.homeServicesCodEnabled ?? null,
     homeServicesUpiEnabled: cfg.homeServicesUpiEnabled ?? null,
     homeServicesPlatformFeeFlat: cfg.homeServicesPlatformFeeFlat ?? null,
+    homeServicesBookingFeeFlat: cfg.homeServicesBookingFeeFlat ?? null,
     homeServicesCodSurchargeAmount: cfg.homeServicesCodSurchargeAmount ?? null,
     servicesFreeCancelBeforeTravel: cfg.servicesFreeCancelBeforeTravel ?? null,
     homeServicesHubWalkInEnabled: cfg.homeServicesHubWalkInEnabled ?? null,
@@ -789,6 +793,18 @@ export async function setTownHomeServicesEnabled(
   return getTownConfig(token, townId);
 }
 
+export async function saveTownHomeServicesBookingFee(
+  token: string,
+  townId: string,
+  bookingFeeFlat: number,
+): Promise<TownConfigVm> {
+  const current = await getTownConfig(token, townId);
+  return updateTownConfig(token, townId, {
+    ...townConfigToUpdateInput(current),
+    homeServicesBookingFeeFlat: Math.max(0, bookingFeeFlat),
+  });
+}
+
 export async function saveTownInstaAssistCommissions(
   token: string,
   townId: string,
@@ -807,6 +823,7 @@ export async function saveTownHomeServicesFees(
   townId: string,
   fees: {
     homeServicesPlatformFeeFlat: number;
+    homeServicesBookingFeeFlat?: number;
     homeServicesCodEnabled: boolean;
     homeServicesCodSurchargeAmount: number;
     homeServicesUpiEnabled?: boolean;
@@ -819,6 +836,10 @@ export async function saveTownHomeServicesFees(
   return updateTownConfig(token, townId, {
     ...townConfigToUpdateInput(current),
     homeServicesPlatformFeeFlat: Math.max(0, fees.homeServicesPlatformFeeFlat),
+    homeServicesBookingFeeFlat:
+      fees.homeServicesBookingFeeFlat == null
+        ? current.homeServicesBookingFeeFlat ?? null
+        : Math.max(0, fees.homeServicesBookingFeeFlat),
     homeServicesCodEnabled: fees.homeServicesCodEnabled,
     homeServicesCodSurchargeAmount: Math.max(0, fees.homeServicesCodSurchargeAmount),
     homeServicesUpiEnabled: fees.homeServicesUpiEnabled ?? current.homeServicesUpiEnabled ?? null,

@@ -35,6 +35,7 @@ public class PlatformHomeServicesSettingsService {
         row.setServicesCodEnabled(true);
         row.setServicesUpiEnabled(true);
         row.setServicesPlatformFeeFlat(BigDecimal.ZERO.setScale(2));
+        row.setServicesBookingFeeFlat(BigDecimal.ZERO.setScale(2));
         row.setServicesCodSurchargeAmount(BigDecimal.ZERO.setScale(2));
         row.setServicesFreeCancelBeforeTravel(true);
         row.setHubWalkInEnabled(false);
@@ -69,6 +70,9 @@ public class PlatformHomeServicesSettingsService {
         }
         if (command.servicesPlatformFeeFlat() != null) {
             row.setServicesPlatformFeeFlat(command.servicesPlatformFeeFlat());
+        }
+        if (command.servicesBookingFeeFlat() != null) {
+            row.setServicesBookingFeeFlat(command.servicesBookingFeeFlat());
         }
         if (command.servicesCodSurchargeAmount() != null) {
             row.setServicesCodSurchargeAmount(command.servicesCodSurchargeAmount());
@@ -114,6 +118,7 @@ public class PlatformHomeServicesSettingsService {
             Boolean servicesCodEnabled,
             Boolean servicesUpiEnabled,
             BigDecimal servicesPlatformFeeFlat,
+            BigDecimal servicesBookingFeeFlat,
             BigDecimal servicesCodSurchargeAmount,
             Boolean servicesFreeCancelBeforeTravel,
             Boolean hubWalkInEnabled,

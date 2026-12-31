@@ -137,6 +137,9 @@ public class TownShopSettingsResponse {
     private BigDecimal homeServicesPlatformFeeFlat = BigDecimal.ZERO;
 
     @Builder.Default
+    private BigDecimal homeServicesBookingFeeFlat = BigDecimal.ZERO;
+
+    @Builder.Default
     private BigDecimal homeServicesCodSurchargeAmount = BigDecimal.ZERO;
 
     @Builder.Default

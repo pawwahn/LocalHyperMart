@@ -32,6 +32,8 @@ public class HomeServiceOrderResponse {
     private BigDecimal labourAmount;
     private BigDecimal partsAmount;
     private BigDecimal platformFeeAmount;
+    /** Fixed town booking fee (repair categories). InstaAssist uses buyer commission instead. */
+    private BigDecimal bookingFeeAmount;
     private BigDecimal buyerCommissionPercent;
     private BigDecimal buyerCommissionAmount;
     private BigDecimal codFee;

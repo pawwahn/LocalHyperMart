@@ -350,6 +350,7 @@ public class TownConfigService {
                 && request.getHomeServicesCodEnabled() == null
                 && request.getHomeServicesUpiEnabled() == null
                 && request.getHomeServicesPlatformFeeFlat() == null
+                && request.getHomeServicesBookingFeeFlat() == null
                 && request.getHomeServicesCodSurchargeAmount() == null
                 && request.getServicesFreeCancelBeforeTravel() == null
                 && request.getHomeServicesHubWalkInEnabled() == null
@@ -754,6 +755,7 @@ public class TownConfigService {
                 .homeServicesCodEnabled(readNullableBoolean(value, "homeServicesCodEnabled"))
                 .homeServicesUpiEnabled(readNullableBoolean(value, "homeServicesUpiEnabled"))
                 .homeServicesPlatformFeeFlat(readNullablePlatformFee(value, "homeServicesPlatformFeeFlat"))
+                .homeServicesBookingFeeFlat(readNullablePlatformFee(value, "homeServicesBookingFeeFlat"))
                 .homeServicesCodSurchargeAmount(readNullableCodCharge(value, "homeServicesCodSurchargeAmount"))
                 .servicesFreeCancelBeforeTravel(readNullableBoolean(value, "servicesFreeCancelBeforeTravel"))
                 .homeServicesHubWalkInEnabled(readNullableBoolean(value, "homeServicesHubWalkInEnabled"))
@@ -1102,6 +1104,7 @@ public class TownConfigService {
                 .homeServicesCodEnabled(homeServices.codEnabled())
                 .homeServicesUpiEnabled(homeServices.upiEnabled())
                 .homeServicesPlatformFeeFlat(homeServices.platformFeeFlat())
+                .homeServicesBookingFeeFlat(homeServices.bookingFeeFlat())
                 .homeServicesCodSurchargeAmount(homeServices.codSurchargeAmount())
                 .servicesFreeCancelBeforeTravel(homeServices.freeCancelBeforeTravel())
                 .homeServicesLabourCommissionPercent(homeServices.labourCommissionPercent())
@@ -1280,6 +1283,7 @@ public class TownConfigService {
         mapped.setHomeServicesCodEnabled(request.getHomeServicesCodEnabled());
         mapped.setHomeServicesUpiEnabled(request.getHomeServicesUpiEnabled());
         mapped.setHomeServicesPlatformFeeFlat(request.getHomeServicesPlatformFeeFlat());
+        mapped.setHomeServicesBookingFeeFlat(request.getHomeServicesBookingFeeFlat());
         mapped.setHomeServicesCodSurchargeAmount(request.getHomeServicesCodSurchargeAmount());
         mapped.setServicesFreeCancelBeforeTravel(request.getServicesFreeCancelBeforeTravel());
         mapped.setHomeServicesHubWalkInEnabled(request.getHomeServicesHubWalkInEnabled());
@@ -1312,6 +1316,7 @@ public class TownConfigService {
             boolean codEnabled,
             boolean upiEnabled,
             BigDecimal platformFeeFlat,
+            BigDecimal bookingFeeFlat,
             BigDecimal codSurchargeAmount,
             boolean freeCancelBeforeTravel,
             boolean hubWalkInEnabled,
@@ -1342,6 +1347,11 @@ public class TownConfigService {
                 ? cfg.getHomeServicesPlatformFeeFlat()
                 : platform != null && platform.getServicesPlatformFeeFlat() != null
                         ? platform.getServicesPlatformFeeFlat()
+                        : BigDecimal.ZERO;
+        BigDecimal bookingFee = cfg.getHomeServicesBookingFeeFlat() != null
+                ? cfg.getHomeServicesBookingFeeFlat()
+                : platform != null && platform.getServicesBookingFeeFlat() != null
+                        ? platform.getServicesBookingFeeFlat()
                         : BigDecimal.ZERO;
         BigDecimal codSurcharge = cfg.getHomeServicesCodSurchargeAmount() != null
                 ? cfg.getHomeServicesCodSurchargeAmount()
@@ -1377,6 +1387,7 @@ public class TownConfigService {
                 codEnabled,
                 upiEnabled,
                 platformFee.setScale(2, RoundingMode.HALF_UP),
+                bookingFee.setScale(2, RoundingMode.HALF_UP),
                 codSurcharge.setScale(2, RoundingMode.HALF_UP),
                 freeCancel,
                 hubWalkIn,
@@ -1438,6 +1449,11 @@ public class TownConfigService {
             value.put(
                     "homeServicesPlatformFeeFlat",
                     normalizePlatformFee(request.getHomeServicesPlatformFeeFlat()));
+        }
+        if (request.getHomeServicesBookingFeeFlat() != null) {
+            value.put(
+                    "homeServicesBookingFeeFlat",
+                    normalizePlatformFee(request.getHomeServicesBookingFeeFlat()));
         }
         if (request.getHomeServicesCodSurchargeAmount() != null) {
             value.put(
@@ -1863,6 +1879,11 @@ public class TownConfigService {
                 "Home services platform fee",
                 left.get("homeServicesPlatformFeeFlat"),
                 right.get("homeServicesPlatformFeeFlat"));
+        addMoneyChange(
+                parts,
+                "Home services booking fee",
+                left.get("homeServicesBookingFeeFlat"),
+                right.get("homeServicesBookingFeeFlat"));
         addMoneyChange(
                 parts,
                 "Home services COD surcharge",

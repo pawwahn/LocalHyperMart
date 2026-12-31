@@ -60,6 +60,7 @@ type TownContextValue = {
   homeServicesCodEnabled: boolean;
   homeServicesUpiEnabled: boolean;
   homeServicesPlatformFeeFlat: number;
+  homeServicesBookingFeeFlat: number;
   homeServicesCodSurchargeAmount: number;
   instaAssistBuyerCommissionPercent: number;
   instaAssistLabourCommissionPercent: number;
@@ -147,6 +148,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
   const [homeServicesCodEnabled, setHomeServicesCodEnabled] = useState(true);
   const [homeServicesUpiEnabled, setHomeServicesUpiEnabled] = useState(true);
   const [homeServicesPlatformFeeFlat, setHomeServicesPlatformFeeFlat] = useState(0);
+  const [homeServicesBookingFeeFlat, setHomeServicesBookingFeeFlat] = useState(0);
   const [homeServicesCodSurchargeAmount, setHomeServicesCodSurchargeAmount] = useState(0);
   const [instaAssistBuyerCommissionPercent, setInstaAssistBuyerCommissionPercent] = useState(0);
   const [instaAssistLabourCommissionPercent, setInstaAssistLabourCommissionPercent] = useState(15);
@@ -288,6 +290,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       homeServicesCodEnabled?: boolean;
       homeServicesUpiEnabled?: boolean;
       homeServicesPlatformFeeFlat?: number;
+      homeServicesBookingFeeFlat?: number;
       homeServicesCodSurchargeAmount?: number;
       instaAssistBuyerCommissionPercent?: number;
       instaAssistLabourCommissionPercent?: number;
@@ -361,6 +364,8 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setHomeServicesUpiEnabled(data?.homeServicesUpiEnabled !== false);
         const hsFee = Number(data?.homeServicesPlatformFeeFlat);
         setHomeServicesPlatformFeeFlat(Number.isFinite(hsFee) && hsFee >= 0 ? hsFee : 0);
+        const hsBooking = Number(data?.homeServicesBookingFeeFlat);
+        setHomeServicesBookingFeeFlat(Number.isFinite(hsBooking) && hsBooking >= 0 ? hsBooking : 0);
         const hsCod = Number(data?.homeServicesCodSurchargeAmount);
         setHomeServicesCodSurchargeAmount(Number.isFinite(hsCod) && hsCod >= 0 ? hsCod : 0);
         const instaBuyer = Number(data?.instaAssistBuyerCommissionPercent);
@@ -420,6 +425,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
         setHomeServicesCodEnabled(true);
         setHomeServicesUpiEnabled(true);
         setHomeServicesPlatformFeeFlat(0);
+        setHomeServicesBookingFeeFlat(0);
         setHomeServicesCodSurchargeAmount(0);
         setInstaAssistBuyerCommissionPercent(0);
         setFoodDeliveryEnabled(false);
@@ -534,6 +540,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       homeServicesCodEnabled,
       homeServicesUpiEnabled,
       homeServicesPlatformFeeFlat,
+      homeServicesBookingFeeFlat,
       homeServicesCodSurchargeAmount,
       instaAssistBuyerCommissionPercent,
       instaAssistLabourCommissionPercent,
@@ -603,6 +610,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       homeServicesCodEnabled,
       homeServicesUpiEnabled,
       homeServicesPlatformFeeFlat,
+      homeServicesBookingFeeFlat,
       homeServicesCodSurchargeAmount,
       instaAssistBuyerCommissionPercent,
       instaAssistLabourCommissionPercent,

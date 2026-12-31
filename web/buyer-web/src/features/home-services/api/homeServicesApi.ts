@@ -54,6 +54,7 @@ export type HomeServiceOrder = {
   labourAmount?: number;
   partsAmount?: number;
   platformFeeAmount?: number;
+  bookingFeeAmount?: number;
   buyerCommissionPercent?: number;
   buyerCommissionAmount?: number;
   codFee?: number | null;

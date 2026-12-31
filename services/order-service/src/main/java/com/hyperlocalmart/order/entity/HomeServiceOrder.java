@@ -92,6 +92,11 @@ public class HomeServiceOrder extends BaseAuditEntity {
     @Builder.Default
     private BigDecimal platformFeeAmount = BigDecimal.ZERO;
 
+    /** Town fixed booking fee on repair categories (InstaAssist uses buyer commission % instead). */
+    @Column(name = "booking_fee_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal bookingFeeAmount = BigDecimal.ZERO;
+
     @Column(name = "cod_fee", nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal codFee = BigDecimal.ZERO;
@@ -209,6 +214,7 @@ public class HomeServiceOrder extends BaseAuditEntity {
                 .add(nz(labourAmount))
                 .add(nz(partsAmount))
                 .add(nz(platformFeeAmount))
+                .add(nz(bookingFeeAmount))
                 .add(nz(buyerCommissionAmount))
                 .add(nz(codFee));
     }

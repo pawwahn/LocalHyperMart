@@ -36,6 +36,10 @@ public class PlatformHomeServicesSettings {
     @Column(name = "services_platform_fee_flat", nullable = false, precision = 12, scale = 2)
     private BigDecimal servicesPlatformFeeFlat;
 
+    /** Fixed booking fee for repair categories (not InstaAssist booker %). */
+    @Column(name = "services_booking_fee_flat", nullable = false, precision = 12, scale = 2)
+    private BigDecimal servicesBookingFeeFlat = BigDecimal.ZERO;
+
     @Column(name = "services_cod_surcharge_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal servicesCodSurchargeAmount;
 
