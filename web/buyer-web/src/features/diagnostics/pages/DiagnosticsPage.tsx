@@ -7,7 +7,8 @@ import {
   isDiagnosticsSlotTemplateUuid,
 } from '@hlm-diagnostics';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { addressesNavTarget } from '@/features/shop/lib/addressReturn';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useTown } from '@/shared/town/TownContext';
@@ -1327,6 +1328,8 @@ function DiagTestTubeIcon() {
 
 export function DiagnosticsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const addressesReturnTo = `${location.pathname}${location.search}`;
   const { session } = useAuth();
   const token = session?.accessToken ?? '';
   const {
@@ -2266,7 +2269,7 @@ export function DiagnosticsPage() {
           </label>
           {addresses.length === 0 ? (
             <p style={styles.muted}>
-              <Link to="/addresses" style={styles.link}>
+              <Link to={addressesNavTarget(addressesReturnTo)} style={styles.link}>
                 Add an address
               </Link>{' '}
               in {townLabel} to book home collection.

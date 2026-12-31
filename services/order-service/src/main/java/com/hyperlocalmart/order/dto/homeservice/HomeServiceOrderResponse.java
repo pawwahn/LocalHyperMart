@@ -23,6 +23,7 @@ public class HomeServiceOrderResponse {
     private String skillCode;
     private Integer durationMinutes;
     private List<String> workItems;
+    private String buyerWorkNote;
     private String status;
     private String statusLabel;
     private String paymentMethod;

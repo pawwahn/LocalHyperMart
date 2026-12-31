@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { addressesNavTarget } from '../lib/addressReturn';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { Button } from '@/shared/ui';
 import { AddressForm, type AddressFormValues } from './AddressForm';
@@ -37,6 +38,8 @@ export function AddressPickerSheet({
   onCreate,
 }: Props) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const addressManageTarget = addressesNavTarget(`${location.pathname}${location.search}`);
   const { session } = useAuth();
   const [adding, setAdding] = useState(false);
 
@@ -153,7 +156,7 @@ export function AddressPickerSheet({
                 style={styles.manageLink}
                 onClick={() => {
                   onClose();
-                  navigate('/addresses');
+                  navigate(addressManageTarget);
                 }}
               >
                 Manage saved addresses

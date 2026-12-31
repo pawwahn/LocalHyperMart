@@ -2,6 +2,7 @@ package com.hyperlocalmart.order.dto.homeservice;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.Instant;
@@ -40,4 +41,8 @@ public class PlaceHomeServiceOrderRequest {
 
     /** Apply buyer KoyaKart wallet toward booking (online pay only). Default true when omitted. */
     private Boolean useWallet;
+
+    /** Short description when stock photos do not match the job. */
+    @Size(max = 400)
+    private String buyerWorkNote;
 }

@@ -1,6 +1,7 @@
 import { LoadingBlock } from '@/shared/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { addressesNavTarget } from '@/features/shop/lib/addressReturn';
 import { PortalShell } from '@/shared/layout/PortalShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { useTown } from '@/shared/town/TownContext';
@@ -222,6 +223,10 @@ export function HomeServicesPage() {
   const [params, setParams] = useSearchParams();
   const catParam = params.get('cat') ?? '';
   const jobParam = params.get('job') ?? '';
+  const addressesReturnTo = useMemo(() => {
+    const q = params.toString();
+    return q ? `/services?${q}` : '/services';
+  }, [params]);
   const {
     townId,
     townLabel,
@@ -238,6 +243,7 @@ export function HomeServicesPage() {
   const gateways = usePaymentGateways(token);
   const { balance: walletBalance } = useWallet();
   const [useWalletForBooking, setUseWalletForBooking] = useState(true);
+  const [buyerWorkNote, setBuyerWorkNote] = useState('');
 
   const [categories, setCategories] = useState<HomeServiceCategory[]>([]);
   const [addresses, setAddresses] = useState<AddressDto[]>([]);
@@ -437,6 +443,7 @@ export function HomeServicesPage() {
         useWallet: payMethod === 'UPI' ? useWalletForBooking : undefined,
         contactPhone: tenDigitIndianPhone(session?.phone) ?? undefined,
         optionCodes: codes,
+        buyerWorkNote: buyerWorkNote.trim() || undefined,
       });
       if (payMethod === 'COD') {
         navigate(`/services/orders/${order.id}`);
@@ -708,6 +715,20 @@ export function HomeServicesPage() {
             </section>
           ))}
 
+          <section className="hlm-hs-panel">
+            <label className="hlm-hs-work-note-label">
+              Describe the work (optional)
+              <textarea
+                className="hlm-hs-work-note"
+                value={buyerWorkNote}
+                maxLength={400}
+                rows={3}
+                placeholder="If the pictures above do not match your job, write a few words so your helper knows what you need."
+                onChange={(e) => setBuyerWorkNote(e.target.value)}
+              />
+            </label>
+          </section>
+
           {(selectedJob.rateCard ?? []).length > 0 ? (
             <section className="hlm-hs-panel">
               <button type="button" className="hlm-hs-rate" onClick={() => setShowRateCard((v) => !v)}>
@@ -808,11 +829,12 @@ export function HomeServicesPage() {
             </div>
             {addresses.length === 0 ? (
               <p className="hlm-hs-note">
-                Add a town address to book. <Link to="/addresses">Add address</Link>
+                Add a town address to book.{' '}
+                <Link to={addressesNavTarget(addressesReturnTo)}>Add address</Link>
               </p>
             ) : (
               <p className="hlm-hs-note">
-                Need another address? <Link to="/addresses">Manage addresses</Link>
+                Need another address? <Link to={addressesNavTarget(addressesReturnTo)}>Manage addresses</Link>
               </p>
             )}
             {payMethod === 'UPI' ? (
