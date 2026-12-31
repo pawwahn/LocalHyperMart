@@ -21,6 +21,8 @@ type IngredientDraft = {
   masterItemLabel: string;
   quantityLabel: string;
   itemQuery: string;
+  /** When true, picked catalog line shows search input prefilled with the product name. */
+  catalogEditing?: boolean;
 };
 
 function emptyForm(): {
@@ -61,6 +63,7 @@ function detailToForm(d: AdminRecipeDetail): RecipeFormState {
       masterItemLabel: i.masterItemName ?? '',
       quantityLabel: i.quantityLabel,
       itemQuery: i.masterItemName ?? '',
+      catalogEditing: false,
     })),
   };
 }
@@ -241,6 +244,7 @@ export function RecipesPage() {
               masterItemId: item.id,
               masterItemLabel: item.name,
               itemQuery: item.name,
+              catalogEditing: false,
             }
           : x,
       ),
@@ -248,13 +252,21 @@ export function RecipesPage() {
     setItemOptions((prev) => ({ ...prev, [rowKey]: [] }));
   }
 
-  function clearCatalogItem(rowKey: string) {
-    setForm((f) => ({
-      ...f,
-      ingredients: f.ingredients.map((x) =>
-        x.key === rowKey ? { ...x, masterItemId: '', masterItemLabel: '', itemQuery: '' } : x,
-      ),
-    }));
+  function beginEditCatalogItem(rowKey: string) {
+    let searchQ = '';
+    setForm((f) => {
+      const row = f.ingredients.find((x) => x.key === rowKey);
+      searchQ = (row?.masterItemLabel || row?.itemQuery || '').trim();
+      return {
+        ...f,
+        ingredients: f.ingredients.map((x) =>
+          x.key === rowKey ? { ...x, catalogEditing: true, itemQuery: searchQ || x.itemQuery } : x,
+        ),
+      };
+    });
+    if (searchQ.length >= 2) {
+      void searchItemsForRow(rowKey, searchQ);
+    }
   }
 
   return (
@@ -356,25 +368,38 @@ export function RecipesPage() {
                 {form.ingredients.map((row, idx) => {
                   const options = itemOptions[row.key] ?? [];
                   const picked = Boolean(row.masterItemId && row.masterItemLabel);
+                  const showPickedReadonly = picked && !row.catalogEditing;
                   return (
                     <div key={row.key} style={styles.ingRow} className="recipe-ing-row">
                       <span style={styles.rowNum}>{idx + 1}</span>
                       <div style={styles.catalogCell}>
-                        {picked ? (
+                        {showPickedReadonly ? (
                           <div style={styles.pickedBox}>
                             <span style={styles.pickedName}>{row.masterItemLabel}</span>
-                            <button type="button" style={styles.linkBtn} onClick={() => clearCatalogItem(row.key)}>
-                              Change
+                            <button type="button" style={styles.linkBtn} onClick={() => beginEditCatalogItem(row.key)}>
+                              Edit
                             </button>
                           </div>
                         ) : (
                           <>
-                            <input
-                              style={{ ...styles.compactInput, ...styles.blockInput }}
-                              value={row.itemQuery}
-                              placeholder="Type 2+ letters to search…"
-                              aria-label={`Search catalog product ${idx + 1}`}
-                              onChange={(e) => {
+                            <div
+                              style={
+                                picked && row.catalogEditing
+                                  ? { ...styles.pickedBox, ...styles.pickedBoxEditing }
+                                  : undefined
+                              }
+                            >
+                              <input
+                                style={{
+                                  ...styles.compactInput,
+                                  ...styles.blockInput,
+                                  ...(picked && row.catalogEditing ? styles.pickedInlineInput : null),
+                                }}
+                                value={row.itemQuery}
+                                placeholder="Type 2+ letters to search…"
+                                aria-label={`Search catalog product ${idx + 1}`}
+                                autoFocus={Boolean(row.catalogEditing)}
+                                onChange={(e) => {
                                 const v = e.target.value;
                                 setForm((f) => ({
                                   ...f,
@@ -384,7 +409,8 @@ export function RecipesPage() {
                                 }));
                                 void searchItemsForRow(row.key, v);
                               }}
-                            />
+                              />
+                            </div>
                             {options.length > 0 ? (
                               <ul style={styles.resultList}>
                                 {options.map((m) => (
@@ -454,6 +480,7 @@ export function RecipesPage() {
                         masterItemLabel: '',
                         quantityLabel: '',
                         itemQuery: '',
+                        catalogEditing: false,
                       },
                     ],
                   }))
@@ -611,6 +638,20 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: 'var(--radius-md)',
     border: '1px solid color-mix(in srgb, var(--accent) 35%, var(--border))',
     background: 'var(--accent-soft)',
+  },
+  pickedBoxEditing: {
+    padding: '0.28rem 0.45rem',
+    flex: 1,
+    width: '100%',
+  },
+  pickedInlineInput: {
+    border: 'none',
+    background: 'transparent',
+    padding: '0.15rem 0',
+    fontWeight: 800,
+    fontSize: '0.82rem',
+    width: '100%',
+    minWidth: 0,
   },
   pickedName: { fontSize: '0.82rem', fontWeight: 800, minWidth: 0 },
   linkBtn: {
