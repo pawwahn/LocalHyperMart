@@ -79,6 +79,7 @@ export function TechnicianActivityOrderSheet({ group, onClose }: Props) {
                 <p style={styles.eventWhen}>{formatIstDateTime(row.at)}</p>
                 <p className={kindClass(row.kind as TechActivityKind)} style={styles.eventWhat}>
                   {activityLabel(row.kind as TechActivityKind)}
+                  {row.detail ? ` · ${row.detail}` : ''}
                 </p>
                 {row.kind === 'EARNED' && row.amount != null ? (
                   <p style={styles.eventAmt}>{formatInr(row.amount)}</p>
