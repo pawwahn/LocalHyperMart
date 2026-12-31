@@ -51,6 +51,15 @@ function durationLabel(mins: number) {
   return `${mins} min`;
 }
 
+/** Dropdown shows saved label + line 1 only (not pincode mash) so choices stay distinct. */
+function addressLine1Option(a: AddressDto): string {
+  const line1 = a.line1?.trim();
+  const tag = a.label?.trim();
+  if (line1 && tag) return `${tag} · ${line1}`;
+  if (line1) return line1;
+  return tag || 'Address line 1';
+}
+
 function groupsOf(job: HomeServiceSubJob | null) {
   const groups: { group: string; label: string; multi: boolean; options: HomeServiceOption[] }[] = [];
   for (const option of job?.options ?? []) {
@@ -802,11 +811,11 @@ export function HomeServicesPage() {
           <section className="hlm-hs-panel">
             <div className="hlm-hs-row two">
               <label className="hlm-hs-label">
-                Address
-                <select value={addressId} onChange={(e) => setAddressId(e.target.value)}>
+                Address line 1 *
+                <select value={addressId} required onChange={(e) => setAddressId(e.target.value)}>
                   {addresses.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {[a.line1, a.line2, a.pincode].filter(Boolean).join(', ')}
+                      {addressLine1Option(a)}
                     </option>
                   ))}
                 </select>
