@@ -15,6 +15,7 @@ import {
   rejectVendorBillPayment,
   sendDriverHireTripFeeBill,
   payDriverDepositRefund,
+  payTechnicianDepositRefund,
   sendSubscriptionBill,
   sendVendorCollectionBill,
   type SettlementVm,
@@ -188,6 +189,7 @@ function partyTagLabel(party: DueParty): string {
   if (party === 'VENDOR') return 'Shop';
   if (party === 'HUB') return 'Hub';
   if (party === 'DRIVER') return 'Driver';
+  if (party === 'TECHNICIAN') return 'Technician';
   return party;
 }
 
@@ -196,6 +198,7 @@ function expectedSettlementPayeeType(party: DueParty): string | null {
   if (party === 'HUB') return 'HUB';
   if (party === 'AGENT') return 'AGENT';
   if (party === 'DRIVER') return 'HIRE_DRIVER';
+  if (party === 'TECHNICIAN') return 'SERVICE_TECHNICIAN';
   return null;
 }
 
@@ -278,6 +281,19 @@ function isDriverDepositRefundLine(line: TownDueLine): boolean {
     && (line.what ?? '').toLowerCase().includes('security deposit refund')
     && Boolean(line.reference)
   );
+}
+
+function isTechnicianDepositRefundLine(line: TownDueLine): boolean {
+  return (
+    line.party === 'TECHNICIAN'
+    && line.action === 'PAY'
+    && (line.what ?? '').toLowerCase().includes('security deposit refund')
+    && Boolean(line.reference)
+  );
+}
+
+function isWorkerDepositRefundLine(line: TownDueLine): boolean {
+  return isDriverDepositRefundLine(line) || isTechnicianDepositRefundLine(line);
 }
 
 function canRecordDriverTripFee(line: TownDueLine): boolean {
@@ -783,8 +799,9 @@ export function TownDuesPage() {
           await loadDues();
           return;
         }
-      } else if (isDriverDepositRefundLine(line)) {
-        saved = await payDriverDepositRefund(token, {
+      } else if (isWorkerDepositRefundLine(line)) {
+        const payRefund = line.party === 'TECHNICIAN' ? payTechnicianDepositRefund : payDriverDepositRefund;
+        saved = await payRefund(token, {
           refundRequestId: line.reference!.trim(),
           payoutMethod: payMethod,
           transactionReference: reference,
@@ -829,8 +846,9 @@ export function TownDuesPage() {
           transactionReference: reference,
           transactionNotes: notes,
         });
-      } else if (isDriverDepositRefundLine(line)) {
-        saved = await payDriverDepositRefund(token, {
+      } else if (isWorkerDepositRefundLine(line)) {
+        const payRefund = line.party === 'TECHNICIAN' ? payTechnicianDepositRefund : payDriverDepositRefund;
+        saved = await payRefund(token, {
           refundRequestId: line.reference!.trim(),
           payoutMethod: payMethod,
           transactionReference: reference,

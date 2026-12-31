@@ -17,6 +17,7 @@ import com.hyperlocalmart.user.dto.response.ServiceTechnicianRegisterOtpVerifyRe
 import com.hyperlocalmart.user.repository.RoleRepository;
 import com.hyperlocalmart.user.repository.ServiceTechnicianProfileRepository;
 import com.hyperlocalmart.user.repository.ServiceTechnicianRegisterChallengeRepository;
+import com.hyperlocalmart.user.repository.ServiceTechnicianSecurityDepositRefundRequestRepository;
 import com.hyperlocalmart.user.repository.UserRepository;
 import com.hyperlocalmart.user.repository.UserRoleRepository;
 import com.hyperlocalmart.user.security.HireDriverRegisterRateLimiter;
@@ -59,6 +60,7 @@ public class ServiceTechnicianService {
     private final PhoneOtpService phoneOtpService;
     private final ServiceTechnicianRegisterChallengeRepository registerChallengeRepository;
     private final HireDriverRegisterRateLimiter registerRateLimiter;
+    private final ServiceTechnicianSecurityDepositRefundRequestRepository securityDepositRefundRepository;
 
     @Transactional
     public void requestRegisterOtp(String phoneRaw) {
@@ -817,6 +819,11 @@ public class ServiceTechnicianService {
 
     private ServiceTechnicianProfileResponse toResponse(
             ServiceTechnicianProfile profile, String phone, boolean revealKyc) {
+        var refundPending = securityDepositRefundRepository.findFirstByUserIdAndStatus(
+                profile.getUserId(), ServiceTechnicianSecurityDepositRefundStatus.REQUESTED);
+        BigDecimal depositBalance = profile.getSecurityDepositBalance() == null
+                ? BigDecimal.ZERO
+                : profile.getSecurityDepositBalance();
         return ServiceTechnicianProfileResponse.builder()
                 .id(profile.getId())
                 .userId(profile.getUserId())
@@ -838,6 +845,13 @@ public class ServiceTechnicianService {
                 .onlineStatus(profile.isOnlineStatus())
                 .skills(profile.getSkills())
                 .updatedAt(profile.getUpdatedAt())
+                .securityDepositBalance(depositBalance)
+                .securityDepositRefundStatus(refundPending.map(r -> r.getStatus().name()).orElse(null))
+                .securityDepositRefundRequestedAt(refundPending.map(r -> r.getRequestedAt()).orElse(null))
+                .securityDepositRefundRequestedAmount(refundPending.map(r -> r.getRequestedAmount()).orElse(null))
+                .securityDepositRefundPenaltiesDeducted(
+                        refundPending.map(r -> r.getPenaltiesDeductedAmount()).orElse(null))
+                .securityDepositRefundPenaltyJobCount(refundPending.map(r -> r.getPenaltyTripCount()).orElse(null))
                 .build();
     }
 

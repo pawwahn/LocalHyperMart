@@ -360,6 +360,7 @@ public class TownDuesService {
                 case HUB -> "HUB";
                 case AGENT -> "AGENT";
                 case HIRE_DRIVER -> "DRIVER";
+                case SERVICE_TECHNICIAN -> "TECHNICIAN";
             };
             boolean collection = row.getDirection() == SettlementDirection.COLLECTION;
             BigDecimal shopCod = collection
@@ -381,6 +382,7 @@ public class TownDuesService {
                     case HUB -> hubAllowance ? "Hub fixed allowance payout" : "Hub commission payout";
                     case AGENT -> "Delivery agent payout";
                     case HIRE_DRIVER -> "Driver trip fee payout";
+                    case SERVICE_TECHNICIAN -> "Technician security deposit refund";
                 };
             } else if (row.getVendorPaidAt() != null) {
                 action = "CONFIRM";

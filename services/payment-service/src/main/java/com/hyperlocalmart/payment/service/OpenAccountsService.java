@@ -68,6 +68,7 @@ public class OpenAccountsService {
     private final HubCodCustodyService hubCodCustodyService;
     private final DriverHireTripFeeBillService driverHireTripFeeBillService;
     private final DriverHireSecurityDepositRefundService driverHireSecurityDepositRefundService;
+    private final ServiceTechnicianSecurityDepositRefundService serviceTechnicianSecurityDepositRefundService;
     private final VendorShopRiderPaymentRepository vendorShopRiderPaymentRepository;
     private final UserClient userClient;
     private final ExecutorService workers = Executors.newFixedThreadPool(
@@ -158,6 +159,7 @@ public class OpenAccountsService {
                         }
                     })
                     : java.util.concurrent.CompletableFuture.completedFuture(null);
+            List<Line> technicianDepositLines = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
             var driverDeposits = workScope != OpenWorkScope.RECEIVE_ONLY
                     ? java.util.concurrent.CompletableFuture.runAsync(() -> {
                         try {
@@ -168,12 +170,24 @@ public class OpenAccountsService {
                         }
                     })
                     : java.util.concurrent.CompletableFuture.completedFuture(null);
-            java.util.concurrent.CompletableFuture.allOf(vendor, hubs, cod, driverTrips, driverDeposits).join();
+            var technicianDeposits = workScope != OpenWorkScope.RECEIVE_ONLY
+                    ? java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        try {
+                            technicianDepositLines.addAll(
+                                    serviceTechnicianSecurityDepositRefundService.openAccountLines(scanTownId));
+                        } catch (RuntimeException ex) {
+                            log.warn("Skipped technician security deposit refund scan: {}", ex.toString());
+                        }
+                    })
+                    : java.util.concurrent.CompletableFuture.completedFuture(null);
+            java.util.concurrent.CompletableFuture.allOf(vendor, hubs, cod, driverTrips, driverDeposits, technicianDeposits)
+                    .join();
             out.addAll(vendorLines);
             out.addAll(hubLines);
             out.addAll(codLines);
             out.addAll(driverTripLines);
             out.addAll(driverDepositLines);
+            out.addAll(technicianDepositLines);
             log.info(
                     "Open accounts scan {} ms · scope={} · vendorLines={} hubLines={} codLines={}",
                     (System.nanoTime() - t0) / 1_000_000,
@@ -1540,6 +1554,30 @@ public class OpenAccountsService {
                 driverName,
                 "PAY",
                 "Driver security deposit refund",
+                detail,
+                day,
+                day,
+                amount,
+                1,
+                refundRequestId,
+                null);
+    }
+
+    public static Line technicianSecurityDepositRefundLine(
+            UUID townId,
+            UUID technicianUserId,
+            String technicianName,
+            LocalDate day,
+            BigDecimal amount,
+            String refundRequestId,
+            String detail) {
+        return line(
+                townId,
+                "TECHNICIAN",
+                technicianUserId,
+                technicianName,
+                "PAY",
+                "Technician security deposit refund",
                 detail,
                 day,
                 day,

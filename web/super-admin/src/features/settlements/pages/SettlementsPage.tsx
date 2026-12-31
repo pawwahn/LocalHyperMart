@@ -1702,7 +1702,7 @@ export function SettlementsPage() {
             ['VENDOR', 'Vendor'],
             ['HUB', 'Hub'],
             ['AGENT', 'Agent'],
-            ['DRIVERS', 'Drivers'],
+            ['DRIVERS', 'Drivers & techs'],
           ] as const
         ).map(([id, label]) => (
           <button

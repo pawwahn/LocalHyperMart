@@ -34,6 +34,34 @@ export type TechnicianProfile = {
   ifsc?: string | null;
   upiPhone?: string | null;
   upiApps?: string[] | null;
+  securityDepositBalance?: number;
+  securityDepositRefundStatus?: string | null;
+  securityDepositRefundRequestedAt?: string | null;
+  securityDepositRefundRequestedAmount?: number | null;
+  securityDepositRefundPenaltiesDeducted?: number | null;
+  securityDepositRefundPenaltyJobCount?: number | null;
+};
+
+export type TechnicianSecurityLedgerRow = {
+  id: string;
+  entryType: string;
+  amount: number;
+  balanceAfter: number;
+  orderId?: string | null;
+  note?: string | null;
+  createdAt: string;
+};
+
+export type TechnicianSecurityDepositRefund = {
+  id: string;
+  status: string;
+  requestedAmount: number;
+  grossCollectedAmount?: number | null;
+  penaltiesDeductedAmount?: number | null;
+  penaltyTripCount?: number | null;
+  currentDepositBalance?: number | null;
+  requestedAt?: string | null;
+  workerNote?: string | null;
 };
 
 export type HomeServiceJob = {
@@ -123,6 +151,34 @@ export async function setTechnicianOnline(token: string, online: boolean) {
     token,
     body: { online },
   });
+}
+
+function num(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export async function requestTechnicianSecurityDepositRefund(token: string, note?: string) {
+  return apiRequest<TechnicianSecurityDepositRefund>(
+    '/api/v1/service-technicians/me/security-deposit/refund-request',
+    {
+      method: 'POST',
+      token,
+      body: note?.trim() ? { note: note.trim() } : {},
+    },
+  );
+}
+
+export async function fetchTechnicianSecurityDepositLedger(token: string, limit = 30) {
+  const rows = await apiRequest<TechnicianSecurityLedgerRow[]>(
+    `/api/v1/service-technicians/me/security-deposit/ledger?limit=${limit}`,
+    { token },
+  );
+  return (rows ?? []).map((row) => ({
+    ...row,
+    amount: num(row.amount),
+    balanceAfter: num(row.balanceAfter),
+  }));
 }
 
 export async function fetchTechInvites(token: string) {

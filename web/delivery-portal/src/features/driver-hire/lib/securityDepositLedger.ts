@@ -7,7 +7,7 @@ export type SecurityDepositRefundSummary = {
   netRefundable: number;
 };
 
-const COLLECT_TYPES = new Set(['COLLECT_SUBSCRIPTION', 'COLLECT_ACCEPT_TOPUP']);
+const COLLECT_TYPES = new Set(['COLLECT_SUBSCRIPTION', 'COLLECT_ACCEPT_TOPUP', 'COLLECT_JOINING']);
 
 /** Net refund equals current held balance; penalties are already deducted in the ledger. */
 export function summarizeSecurityDepositLedger(

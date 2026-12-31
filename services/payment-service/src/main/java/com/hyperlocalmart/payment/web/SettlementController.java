@@ -37,6 +37,7 @@ import com.hyperlocalmart.payment.service.AgentPayService;
 import com.hyperlocalmart.payment.service.DeliverySettlementService;
 import com.hyperlocalmart.payment.dto.request.PayDriverSecurityDepositRefundRequest;
 import com.hyperlocalmart.payment.service.DriverHireSecurityDepositRefundService;
+import com.hyperlocalmart.payment.service.ServiceTechnicianSecurityDepositRefundService;
 import com.hyperlocalmart.payment.service.DriverHireTripFeeBillService;
 import com.hyperlocalmart.payment.service.SettlementService;
 import com.hyperlocalmart.payment.service.SettlementTxnReferenceService;
@@ -64,6 +65,7 @@ public class SettlementController {
     private final SettlementService settlementService;
     private final DriverHireTripFeeBillService driverHireTripFeeBillService;
     private final DriverHireSecurityDepositRefundService driverHireSecurityDepositRefundService;
+    private final ServiceTechnicianSecurityDepositRefundService serviceTechnicianSecurityDepositRefundService;
     private final DeliverySettlementService deliverySettlementService;
     private final VendorSettlementAdjustmentService vendorSettlementAdjustmentService;
     private final AgentPayService agentPayService;
@@ -158,6 +160,26 @@ public class SettlementController {
         PlatformAdminPrincipalAuth.requireMoveMoney(principal);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest,
                 driverHireSecurityDepositRefundService.pay(principal.getUserId(), request)));
+    }
+
+    @GetMapping("/technician-deposit-refunds")
+    public ResponseEntity<ApiResponse<Map<String, List<com.hyperlocalmart.payment.client.dto.ServiceTechnicianSecurityDepositRefundRow>>>> technicianDepositRefunds(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam(required = false) UUID townId,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireStaff(principal);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, Map.of(
+                "items", serviceTechnicianSecurityDepositRefundService.listPending(townId))));
+    }
+
+    @PostMapping("/technician-deposit-refunds/pay")
+    public ResponseEntity<ApiResponse<SettlementResponse>> payTechnicianDepositRefund(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody PayDriverSecurityDepositRefundRequest request,
+            HttpServletRequest httpRequest) {
+        PlatformAdminPrincipalAuth.requireMoveMoney(principal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(httpRequest,
+                serviceTechnicianSecurityDepositRefundService.pay(principal.getUserId(), request)));
     }
 
     @GetMapping("/delivery-candidates")

@@ -2,6 +2,7 @@ package com.hyperlocalmart.payment.service;
 
 import com.hyperlocalmart.common.util.DisplayNames;
 import com.hyperlocalmart.payment.client.DeliveryClient;
+import com.hyperlocalmart.payment.client.ServiceTechnicianClient;
 import com.hyperlocalmart.payment.client.VendorClient;
 import com.hyperlocalmart.payment.entity.Settlement;
 import com.hyperlocalmart.payment.entity.SettlementPayeeType;
@@ -20,6 +21,7 @@ public class PayeeDisplayNameService {
 
     private final DeliveryClient deliveryClient;
     private final VendorClient vendorClient;
+    private final ServiceTechnicianClient serviceTechnicianClient;
 
     public String forSettlement(Settlement settlement) {
         if (settlement == null) {
@@ -37,6 +39,7 @@ public class PayeeDisplayNameService {
             case VENDOR -> resolveVendor(payeeId);
             case AGENT -> resolveAgent(payeeId);
             case HIRE_DRIVER -> roleFallback(SettlementPayeeType.HIRE_DRIVER);
+            case SERVICE_TECHNICIAN -> serviceTechnicianClient.displayName(payeeId).orElse("Technician");
             case HUB -> resolveHub(payeeId);
         };
     }
@@ -117,6 +120,9 @@ public class PayeeDisplayNameService {
         }
         if (type == SettlementPayeeType.HIRE_DRIVER) {
             return "Hire driver";
+        }
+        if (type == SettlementPayeeType.SERVICE_TECHNICIAN) {
+            return "Technician";
         }
         return "Delivery hub";
     }

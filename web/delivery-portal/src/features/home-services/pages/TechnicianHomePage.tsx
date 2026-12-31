@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { TechnicianShell } from '../layout/TechnicianShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import { Banner, Button, Card } from '@/shared/ui';
@@ -13,12 +13,16 @@ import {
   fetchTechInvites,
   fetchTechJobs,
   fetchTechnicianMe,
+  fetchTechnicianSecurityDepositLedger,
   payIfAccept,
+  requestTechnicianSecurityDepositRefund,
   setTechnicianOnline,
   startTechJob,
   type HomeServiceJob,
   type TechnicianProfile,
 } from '../api/technicianApi';
+import { DriverSecurityDepositPanel } from '@/features/driver-hire/components/DriverSecurityDepositPanel';
+import type { DriverSecurityLedgerRow } from '@/features/driver-hire/api/driverHireDriverApi';
 
 export function TechnicianHomePage() {
   const { session } = useAuth();
@@ -31,6 +35,22 @@ export function TechnicianHomePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<'invites' | 'jobs'>('invites');
+  const [depositLedger, setDepositLedger] = useState<DriverSecurityLedgerRow[] | null>(null);
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
+  const depositLedgerWantedRef = useRef(false);
+
+  const loadDepositLedger = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!token) return;
+      try {
+        setDepositLedger(await fetchTechnicianSecurityDepositLedger(token));
+      } catch {
+        if (!opts?.silent) setRefundError('Could not load security deposit ledger');
+      }
+    },
+    [token],
+  );
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -44,10 +64,40 @@ export function TechnicianHomePage() {
       setInvites(inv);
       setJobs(work);
       setError(null);
+      const balance = profile.securityDepositBalance ?? 0;
+      const refundPending =
+        (profile.securityDepositRefundStatus ?? '').toUpperCase() === 'REQUESTED';
+      if (balance > 0 || refundPending) {
+        if (depositLedgerWantedRef.current) {
+          void loadDepositLedger({ silent: true });
+        }
+      } else {
+        setDepositLedger(null);
+        depositLedgerWantedRef.current = false;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load technician desk');
     }
-  }, [token]);
+  }, [token, loadDepositLedger]);
+
+  async function submitDepositRefund() {
+    if (!token) return;
+    setRefundBusy(true);
+    setRefundError(null);
+    try {
+      depositLedgerWantedRef.current = true;
+      const res = await requestTechnicianSecurityDepositRefund(token);
+      const net = res.requestedAmount ?? me?.securityDepositBalance ?? 0;
+      setNotice(
+        `Refund request sent for ${net.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })} (net after penalties). KoyaKart will pay after review.`,
+      );
+      await reload();
+    } catch (e) {
+      setRefundError(e instanceof Error ? e.message : 'Could not submit refund request');
+    } finally {
+      setRefundBusy(false);
+    }
+  }
 
   useEffect(() => {
     void reload();
@@ -60,6 +110,10 @@ export function TechnicianHomePage() {
   }, [token, reload]);
 
   const approved = me?.approvalStatus === 'APPROVED';
+  const securityDepositRefundPending =
+    (me?.securityDepositRefundStatus ?? '').toUpperCase() === 'REQUESTED';
+  const showSecurityDepositPanel =
+    securityDepositRefundPending || (me?.securityDepositBalance ?? 0) > 0;
 
   async function toggleOnline() {
     if (!token || !me || !approved) return;
@@ -126,6 +180,30 @@ export function TechnicianHomePage() {
 
       {approved && token ? (
         <TechnicianPerformancePanel token={token} refreshKey={inviteAlertVersion} />
+      ) : null}
+
+      {showSecurityDepositPanel && me ? (
+        <DriverSecurityDepositPanel
+          balance={me.securityDepositBalance ?? 0}
+          required={0}
+          penalty={0}
+          rows={depositLedger}
+          loading={depositLedgerWantedRef.current && depositLedger === null}
+          online={me.onlineStatus}
+          packMode
+          refundStatus={me.securityDepositRefundStatus}
+          refundRequestedAt={me.securityDepositRefundRequestedAt}
+          refundRequestedAmount={me.securityDepositRefundRequestedAmount}
+          refundPenaltiesDeducted={me.securityDepositRefundPenaltiesDeducted}
+          refundPenaltyTripCount={me.securityDepositRefundPenaltyJobCount}
+          refundBusy={refundBusy}
+          refundError={refundError}
+          onEnsureLedger={() => {
+            depositLedgerWantedRef.current = true;
+            void loadDepositLedger();
+          }}
+          onRequestRefund={() => void submitDepositRefund()}
+        />
       ) : null}
 
       <Card padding="sm" style={styles.statusRow}>

@@ -98,4 +98,8 @@ public class ServiceTechnicianProfile extends BaseAuditEntity {
     @Column(name = "rating_count", nullable = false)
     @Builder.Default
     private int ratingCount = 0;
+
+    @Column(name = "security_deposit_balance", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal securityDepositBalance = BigDecimal.ZERO;
 }
