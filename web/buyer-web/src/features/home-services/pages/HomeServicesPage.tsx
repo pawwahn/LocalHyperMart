@@ -887,7 +887,7 @@ export function HomeServicesPage() {
                 checked={instaAssistSafeTaskAck}
                 onChange={(e) => setInstaAssistSafeTaskAck(e.target.checked)}
               />
-              <span>I confirm this is everyday home help — no hazardous or unsafe work.</span>
+              <span>I confirm this is everyday work — no hazardous or unsafe work.</span>
             </label>
           ) : null}
           <button
