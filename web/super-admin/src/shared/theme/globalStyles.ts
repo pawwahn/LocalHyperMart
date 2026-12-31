@@ -42,6 +42,7 @@ export function injectGlobalStyles(): void {
       --motion-normal: ${tokens.motion.normal};
       --touch-min: 44px;
       --hlm-primary-btn-bg: var(--highlight);
+      --hlm-primary-btn-fg: var(--text-inverse);
     }
     *, *::before, *::after { box-sizing: border-box; }
     html, body, #root { min-height: 100%; }

@@ -45,6 +45,7 @@ export const SHADOW_LIFT_CSS = `
   }
 
   .hlm-shadow-lift--primary:hover:not(:disabled) {
+    background: var(--highlight-hover, var(--accent-hover, var(--accent)));
     box-shadow: var(--shadow-lift-primary-hover);
   }
 

@@ -108,7 +108,7 @@ const OFFERS_CSS = `
   }
 
   .hlm-offers-wow-main:focus-visible {
-    outline: 2px solid var(--highlight, #F7CE46);
+    outline: 2px solid var(--highlight, #E8C030);
     outline-offset: 3px;
     border-radius: 22px;
   }
@@ -239,7 +239,7 @@ const OFFERS_CSS = `
   }
 
   .hlm-offers-wow-plans:focus-visible {
-    outline: 2px solid var(--highlight, #F7CE46);
+    outline: 2px solid var(--highlight, #E8C030);
     outline-offset: -2px;
   }
 

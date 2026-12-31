@@ -21,7 +21,7 @@ const sizeStyles: Record<Size, CSSProperties> = {
 const variantStyles: Record<Variant, CSSProperties> = {
   primary: {
     background: 'var(--hlm-primary-btn-bg, var(--highlight, var(--accent)))',
-    color: 'var(--text-inverse)',
+    color: 'var(--hlm-primary-btn-fg, var(--text-inverse))',
     border: 'none',
   },
   secondary: {

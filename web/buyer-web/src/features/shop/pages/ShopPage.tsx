@@ -1354,7 +1354,7 @@ const styles: Record<string, CSSProperties> = {
   laundryBadge: {
     padding: '0.05rem 0.38rem',
     borderRadius: 999,
-    background: 'var(--highlight, #F7CE46)',
+    background: 'var(--highlight, #E8C030)',
     color: '#0a3d12',
     fontSize: '0.56rem',
     fontWeight: 900,
