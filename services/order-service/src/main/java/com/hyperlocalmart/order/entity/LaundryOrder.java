@@ -150,6 +150,11 @@ public class LaundryOrder extends BaseAuditEntity {
     @Builder.Default
     private BigDecimal walletCredited = BigDecimal.ZERO;
 
+    /** Wallet applied at online checkout (distinct from {@link #walletCredited} cancel refunds). */
+    @Column(name = "wallet_applied_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal walletAppliedAmount = BigDecimal.ZERO;
+
     @Column(name = "pickup_reschedule_count", nullable = false)
     private int pickupRescheduleCount;
 

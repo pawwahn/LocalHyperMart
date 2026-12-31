@@ -194,6 +194,7 @@ export async function placeDiagnosticsOrder(
     testIds: string[];
     packageIds?: string[];
     disclaimerAcknowledged: boolean;
+    useWallet?: boolean;
   },
 ): Promise<DiagnosticsOrder> {
   return apiRequest<DiagnosticsOrder>('/api/v1/orders/diagnostics', {

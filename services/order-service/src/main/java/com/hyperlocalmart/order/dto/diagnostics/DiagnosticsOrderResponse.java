@@ -36,6 +36,8 @@ public class DiagnosticsOrderResponse {
     private BigDecimal codFee;
     private BigDecimal totalAmount;
     private BigDecimal amountCollected;
+    private BigDecimal walletAppliedAmount;
+    private BigDecimal onlineAmountDue;
     private UUID addressId;
     private String addressText;
     private String contactName;

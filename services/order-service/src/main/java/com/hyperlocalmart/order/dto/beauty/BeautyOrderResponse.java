@@ -42,6 +42,8 @@ public class BeautyOrderResponse {
     private BigDecimal amountCollected;
     private BigDecimal amountDueTotal;
     private BigDecimal balanceDue;
+    private BigDecimal walletAppliedAmount;
+    private BigDecimal onlineAmountDue;
     private BigDecimal prepayAmount;
     private int durationMinutes;
     private String specialInstructions;

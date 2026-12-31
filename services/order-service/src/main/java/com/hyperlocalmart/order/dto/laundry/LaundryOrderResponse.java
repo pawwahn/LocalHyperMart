@@ -28,6 +28,8 @@ public class LaundryOrderResponse {
     private BigDecimal goodsAmount;
     private BigDecimal logisticsCharge;
     private BigDecimal amountCollected;
+    private BigDecimal walletAppliedAmount;
+    private BigDecimal onlineAmountDue;
     /** COLLECTED | NOT_COLLECTED — agent at customer pickup. */
     private String agentCashPickupReport;
     /** COLLECTED — agent at customer drop. */

@@ -109,6 +109,10 @@ public class BeautyOrder extends BaseAuditEntity {
     @Builder.Default
     private BigDecimal prepayAmount = BigDecimal.ZERO;
 
+    @Column(name = "wallet_applied_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal walletAppliedAmount = BigDecimal.ZERO;
+
     /** FULL or PARTIAL checkout at booking (glam scratch eligibility). */
     @Column(name = "prepay_mode", nullable = false, length = 10)
     @Builder.Default

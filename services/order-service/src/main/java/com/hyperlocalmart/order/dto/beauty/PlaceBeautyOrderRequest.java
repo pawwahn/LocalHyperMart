@@ -37,6 +37,9 @@ public class PlaceBeautyOrderRequest {
 
     private String paymentGateway;
 
+    /** Apply store wallet toward the online prepay (default true when omitted). */
+    private Boolean useWallet;
+
     /** Buyer mobile for UPI (studio bookings). Falls back to account phone when omitted. */
     @Size(max = 20)
     private String contactPhone;

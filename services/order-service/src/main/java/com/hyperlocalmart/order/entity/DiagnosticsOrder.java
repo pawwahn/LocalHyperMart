@@ -99,6 +99,10 @@ public class DiagnosticsOrder extends BaseAuditEntity {
     @Builder.Default
     private BigDecimal amountCollected = BigDecimal.ZERO;
 
+    @Column(name = "wallet_applied_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal walletAppliedAmount = BigDecimal.ZERO;
+
     @Column(name = "address_id", nullable = false)
     private UUID addressId;
 

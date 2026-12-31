@@ -16,6 +16,8 @@ import { listAddresses, type AddressDto } from '@/features/shop/api/shopApi';
 import { CheckoutDismissedError, openGatewayCheckout, preloadGatewayCheckout } from '@/features/shop/lib/gatewayCheckout';
 import { PaymentGatewayChoices, usePaymentGateways } from '@/features/shop/components/PaymentGatewayChoices';
 import { confirmOnlinePaymentResilient } from '@/features/shop/api/shopApi';
+import { useWallet } from '@/features/shop/hooks/useWallet';
+import { WalletUseCheckbox } from '@/shared/wallet/WalletUseCheckbox';
 import { resolveOnlineCheckout, tenDigitIndianPhone } from '@/features/shop/lib/loadOnlineCheckout';
 import {
   fetchDiagnosticsLabDetail,
@@ -1364,6 +1366,8 @@ export function DiagnosticsPage() {
   const [catalogSearch, setCatalogSearch] = useState('');
   const [bookingFocus, setBookingFocus] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI'>(upiEnabled ? 'UPI' : 'CASH');
+  const [useWalletForBooking, setUseWalletForBooking] = useState(true);
+  const { balance: walletBalance } = useWallet();
   const { options: paymentGateways, gateway: paymentGateway, setGateway: setPaymentGateway } = usePaymentGateways(token);
   const [disclaimerOk, setDisclaimerOk] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1582,6 +1586,11 @@ export function DiagnosticsPage() {
       ? Number(diagnosticsCodSurchargeAmount || 0)
       : 0;
   const checkoutTotal = testsSubtotal + homeFee + platformFee + codFee;
+  const walletCredit =
+    paymentMethod === 'UPI' && useWalletForBooking && walletBalance > 0
+      ? Math.min(walletBalance, checkoutTotal)
+      : 0;
+  const payOnline = Math.max(0, checkoutTotal - walletCredit);
   const testCount =
     Object.values(cart).reduce((a, b) => a + b, 0) + Object.values(packageCart).reduce((a, b) => a + b, 0);
 
@@ -1685,7 +1694,13 @@ export function DiagnosticsPage() {
         testIds,
         packageIds: packageIds.length ? packageIds : undefined,
         disclaimerAcknowledged: true,
+        useWallet: paymentMethod === 'UPI' ? useWalletForBooking : undefined,
       });
+      if (paymentMethod === 'UPI' && !order.payment?.checkout && !order.payment?.paymentId) {
+        window.dispatchEvent(new Event('hlm:wallet-invalidate'));
+        navigate(`/diagnostics/orders/${order.id}`);
+        return;
+      }
       if (paymentMethod === 'UPI') {
         setBusyLabel('Opening payment…');
         const poll = { intervalMs: 200, timeoutMs: 8_000 };
@@ -1709,6 +1724,7 @@ export function DiagnosticsPage() {
         });
         const paid = await openGatewayCheckout(checkout, { contact: session?.phone });
         await confirmOnlinePaymentResilient(token, paid);
+        window.dispatchEvent(new Event('hlm:wallet-invalidate'));
       }
       navigate(`/diagnostics/orders/${order.id}`);
     } catch (err) {
@@ -2322,7 +2338,17 @@ export function DiagnosticsPage() {
             ) : null}
           </div>
           {paymentMethod === 'UPI' ? (
-            <PaymentGatewayChoices options={paymentGateways} value={paymentGateway} onChange={setPaymentGateway} />
+            <>
+              <WalletUseCheckbox
+                balance={walletBalance}
+                checked={useWalletForBooking}
+                onChange={setUseWalletForBooking}
+                creditTowardDue={walletCredit}
+                money={money}
+                className="hlm-diag-wallet-use"
+              />
+              <PaymentGatewayChoices options={paymentGateways} value={paymentGateway} onChange={setPaymentGateway} />
+            </>
           ) : null}
         </section>
 
@@ -2342,7 +2368,13 @@ export function DiagnosticsPage() {
             disabled={busy || Boolean(bookBlock)}
             onClick={() => void confirmBooking()}
           >
-            {busy ? busyLabel : `Book home collection – ${money(checkoutTotal)}`}
+            {busy
+              ? busyLabel
+              : paymentMethod === 'UPI' && payOnline <= 0
+                ? `Book with wallet – ${money(checkoutTotal)}`
+                : paymentMethod === 'UPI'
+                  ? `Pay ${money(payOnline)} & book`
+                  : `Book home collection – ${money(checkoutTotal)}`}
           </button>
         </section>
           </div>

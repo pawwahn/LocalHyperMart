@@ -146,6 +146,7 @@ export async function placeLaundryOrder(
     logistics: string;
     paymentMethod: string;
     paymentGateway?: string;
+    useWallet?: boolean;
     contactPhone?: string;
     specialInstructions?: string;
     slaAcknowledged: boolean;

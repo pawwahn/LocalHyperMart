@@ -42,6 +42,7 @@ import com.hyperlocalmart.order.entity.BeautyOrderEvent;
 import com.hyperlocalmart.order.repository.BeautyDaySeqRepository;
 import com.hyperlocalmart.order.repository.BeautyOrderEventRepository;
 import com.hyperlocalmart.order.repository.BeautyOrderRepository;
+import com.hyperlocalmart.order.wallet.BookingWalletSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -76,6 +77,8 @@ public class BeautyOrderService {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyMMdd");
+    private static final String WALLET_DEBIT_REF = "BEAUTY_BOOKING";
+    private static final String WALLET_REFUND_REF = "BEAUTY_BOOKING_REFUND";
 
     private final BeautyOrderRepository orderRepository;
     private final BeautyOrderRatingRepository ratingRepository;
@@ -88,6 +91,7 @@ public class BeautyOrderService {
     private final MediaClient mediaClient;
     private final NotificationClient notificationClient;
     private final ScratchCardService scratchCardService;
+    private final BookingWalletSupport bookingWalletSupport;
 
     @Transactional(readOnly = true)
     public List<BeautyArtistCard> artists(UUID townId) {
@@ -355,6 +359,25 @@ public class BeautyOrderService {
         }
         event(order, buyerId, "PLACE", null, order.getStatus().name(), "Booking placed");
 
+        boolean useWallet = request.getUseWallet() == null || request.getUseWallet();
+        BigDecimal walletApplied = bookingWalletSupport.applyTowardDue(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                payNow,
+                order.getWalletAppliedAmount(),
+                useWallet,
+                WALLET_DEBIT_REF,
+                "Glam booking " + order.getOrderNumber());
+        order.setWalletAppliedAmount(walletApplied);
+        orderRepository.save(order);
+
+        BigDecimal dueOnline = BookingWalletSupport.onlineDueAfterWallet(payNow, walletApplied);
+        BeautyOrderResponse response = toResponse(order);
+        if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(order.getId(), buyerId, BigDecimal.ZERO);
+            return toResponse(orderRepository.findById(order.getId()).orElseThrow());
+        }
         PaymentInfoResponse payment = paymentClient.initiatePayment(
                 buyerId,
                 order.getId(),
@@ -363,11 +386,10 @@ public class BeautyOrderService {
                         ? "RAZORPAY" : request.getPaymentGateway(),
                 order.getId() + "-pay",
                 order.getContactPhone(),
-                payNow,
+                dueOnline,
                 order.getOrderNumber(),
                 "PAYMENT_PENDING",
                 "ONLINE");
-        BeautyOrderResponse response = toResponse(order);
         response.setPayment(payment);
         return response;
     }
@@ -393,16 +415,11 @@ public class BeautyOrderService {
     }
 
     private OrderInternalSnapshotResponse internalLookupSnapshot(BeautyOrder order) {
-        BigDecimal charge;
-        if (order.getStatus() == BeautyOrderStatus.AWAITING_PAYMENT && isPartialPrepayPlan(order)) {
-            BigDecimal prepay = moneyOrZero(order.getPrepayAmount());
-            charge = prepay.signum() > 0 ? prepay : balanceDue(order);
-        } else {
-            charge = balanceDue(order);
-        }
+        BigDecimal charge = onlinePaymentIntent(order);
         if (charge.signum() <= 0) {
             charge = orderTotal(order);
         }
+        charge = BookingWalletSupport.onlineDueAfterWallet(charge, order.getWalletAppliedAmount());
         OrderStatus status = order.getStatus() == BeautyOrderStatus.AWAITING_PAYMENT
                 ? OrderStatus.PAYMENT_PENDING
                 : OrderStatus.PLACED;
@@ -430,16 +447,11 @@ public class BeautyOrderService {
         return orderRepository.findById(orderId)
                 .filter(order -> order.getBuyerId().equals(buyerId))
                 .map(order -> {
-                    BigDecimal charge;
-                    if (order.getStatus() == BeautyOrderStatus.AWAITING_PAYMENT && isPartialPrepayPlan(order)) {
-                        BigDecimal prepay = moneyOrZero(order.getPrepayAmount());
-                        charge = prepay.signum() > 0 ? prepay : balanceDue(order);
-                    } else {
-                        charge = balanceDue(order);
-                    }
+                    BigDecimal charge = onlinePaymentIntent(order);
                     if (charge.signum() <= 0) {
                         charge = orderTotal(order);
                     }
+                    charge = BookingWalletSupport.onlineDueAfterWallet(charge, order.getWalletAppliedAmount());
                     OrderStatus status = order.getStatus() == BeautyOrderStatus.AWAITING_PAYMENT
                             ? OrderStatus.PAYMENT_PENDING
                             : OrderStatus.PLACED;
@@ -518,6 +530,12 @@ public class BeautyOrderService {
                 increment = prepayCap;
             }
         }
+        if (awaitingFirst) {
+            BigDecimal wallet = BookingWalletSupport.applied(order.getWalletAppliedAmount());
+            if (wallet.signum() > 0) {
+                increment = increment.add(wallet);
+            }
+        }
         BigDecimal total = orderTotal(order);
         BigDecimal collected = moneyOrZero(order.getAmountCollected()).add(increment).setScale(2, RoundingMode.HALF_UP);
         if (collected.compareTo(total) > 0) {
@@ -552,6 +570,7 @@ public class BeautyOrderService {
         if (order.getStatus() != BeautyOrderStatus.AWAITING_PAYMENT) {
             return;
         }
+        refundBeautyWallet(order, buyerId, "Online payment failed");
         order.setPaymentStatus(BeautyPaymentStatus.FAILED);
         order.setUpdatedBy(buyerId);
         orderRepository.save(order);
@@ -578,6 +597,16 @@ public class BeautyOrderService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "This booking is not waiting for online payment");
         }
         order.setPrepayAmount(remaining);
+        BigDecimal walletApplied = bookingWalletSupport.applyTowardDue(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                remaining,
+                order.getWalletAppliedAmount(),
+                true,
+                WALLET_DEBIT_REF,
+                "Glam booking " + order.getOrderNumber());
+        order.setWalletAppliedAmount(walletApplied);
         String payPhone = IndianMobilePhones.firstTenDigit(order.getContactPhone(), buyerPhone);
         if (payPhone == null) {
             throw new BusinessException(
@@ -589,6 +618,11 @@ public class BeautyOrderService {
         }
         order.setUpdatedBy(buyerId);
         orderRepository.save(order);
+        BigDecimal dueOnline = BookingWalletSupport.onlineDueAfterWallet(remaining, walletApplied);
+        if (dueOnline.compareTo(BigDecimal.ZERO) <= 0) {
+            markOnlinePaid(order.getId(), buyerId, BigDecimal.ZERO);
+            throw new BusinessException(ErrorCode.CONFLICT, "Booking is already covered by wallet");
+        }
         String key = idempotencyKey == null || idempotencyKey.isBlank() ? order.getId() + "-pay-" + System.currentTimeMillis() : idempotencyKey;
         return paymentClient.initiatePayment(
                 buyerId,
@@ -597,7 +631,7 @@ public class BeautyOrderService {
                 gateway == null || gateway.isBlank() ? "RAZORPAY" : gateway,
                 key,
                 payPhone,
-                remaining,
+                dueOnline,
                 order.getOrderNumber(),
                 "PAYMENT_PENDING",
                 "ONLINE");
@@ -873,6 +907,8 @@ public class BeautyOrderService {
                 .amountCollected(collected)
                 .amountDueTotal(total)
                 .balanceDue(balance)
+                .walletAppliedAmount(BookingWalletSupport.applied(order.getWalletAppliedAmount()))
+                .onlineAmountDue(BookingWalletSupport.onlineDueAfterWallet(onlinePaymentIntent(order), order.getWalletAppliedAmount()))
                 .prepayAmount(order.getPrepayAmount())
                 .durationMinutes(order.getDurationMinutes())
                 .specialInstructions(order.getSpecialInstructions())
@@ -1084,6 +1120,32 @@ public class BeautyOrderService {
     private static BigDecimal balanceDue(BeautyOrder order) {
         return orderTotal(order).subtract(moneyOrZero(order.getAmountCollected())).max(BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal onlinePaymentIntent(BeautyOrder order) {
+        if (order.getStatus() == BeautyOrderStatus.AWAITING_PAYMENT && isPartialPrepayPlan(order)) {
+            BigDecimal prepay = moneyOrZero(order.getPrepayAmount());
+            if (prepay.signum() > 0) {
+                return prepay;
+            }
+        }
+        if (order.getStatus() == BeautyOrderStatus.AWAITING_PAYMENT) {
+            return moneyOrZero(order.getPrepayAmount()).signum() > 0
+                    ? moneyOrZero(order.getPrepayAmount())
+                    : balanceDue(order);
+        }
+        return balanceDue(order);
+    }
+
+    private void refundBeautyWallet(BeautyOrder order, UUID buyerId, String reason) {
+        bookingWalletSupport.refundApplied(
+                buyerId,
+                order.getId(),
+                order.getOrderNumber(),
+                order.getWalletAppliedAmount(),
+                WALLET_REFUND_REF,
+                reason);
+        order.setWalletAppliedAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
     }
 
     /** Gateway SUCCESS rows are authoritative when payment-service is reachable. */
