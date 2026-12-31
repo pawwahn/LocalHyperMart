@@ -29,6 +29,8 @@ type KindFilter = 'ALL' | 'INSTA_ASSIST' | 'APPLIANCE';
 type DeskFilter = 'ALL' | 'ACCEPTING' | 'UNAVAILABLE';
 type AccountFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED';
 
+const ALL_TOWNS = 'ALL';
+
 const ROSTER_DATE_PRESET = 'days30' as const satisfies ReportDatePreset;
 
 const ROSTER_DATE_OPTIONS: { id: ReportDatePreset; label: string }[] = [
@@ -90,12 +92,19 @@ function deskTitle(row: ServiceTechnicianProfile) {
   return row.onlineStatus ? 'Accepting jobs on technician desk' : 'Unavailable today';
 }
 
+function workforceMetricKey(userId: string, profileTownId: string, allTowns: boolean) {
+  return allTowns ? `${userId}:${profileTownId}` : userId;
+}
+
 export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props) {
   const hubMode = Boolean(hubTownId);
   const [towns, setTowns] = useState<TownVm[]>([]);
   const [townId, setTownId] = useState(hubTownId ?? '');
+  const allTownsView = !hubMode && townId === ALL_TOWNS;
   const [rows, setRows] = useState<ServiceTechnicianProfile[]>([]);
-  const [metrics, setMetrics] = useState<HomeServiceWorkforceMetrics | null>(null);
+  const [metricsByKey, setMetricsByKey] = useState<
+    Map<string, HomeServiceWorkforceMetrics['rows'][number]>
+  >(() => new Map());
   const initialRange = rangeForReportPreset(ROSTER_DATE_PRESET);
   const [preset, setPreset] = useState<ReportDatePreset>(ROSTER_DATE_PRESET);
   const [fromYmd, setFromYmd] = useState(initialRange.from);
@@ -110,42 +119,62 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editRow, setEditRow] = useState<ServiceTechnicianProfile | null>(null);
 
-  const metricsByUser = useMemo(() => {
-    const map = new Map<string, HomeServiceWorkforceMetrics['rows'][number]>();
-    for (const row of metrics?.rows ?? []) {
-      map.set(row.technicianUserId, row);
-    }
-    return map;
-  }, [metrics]);
-
   const townName = useMemo(() => {
     const map = new Map(towns.map((t) => [t.id, shortTown(t.displayName)]));
     return (id: string) => map.get(id) ?? id;
   }, [towns]);
 
   const load = useCallback(async () => {
-    if (!token || !townId) return;
+    if (!token) return;
+    if (hubMode) {
+      if (!townId) return;
+    } else if (townId === ALL_TOWNS) {
+      if (towns.length === 0) return;
+    } else if (!townId) {
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const [techs, stats] = await Promise.all([
-        listServiceTechnicians(token, townId),
-        fetchHomeServiceWorkforceMetrics(token, {
-          townId,
-          from: fromYmd,
-          to: toYmd,
-        }),
-      ]);
-      setRows(techs);
-      setMetrics(stats);
+      if (!hubMode && townId === ALL_TOWNS) {
+        const metricResults = await Promise.all(
+          towns.map((t) =>
+            fetchHomeServiceWorkforceMetrics(token, {
+              townId: t.id,
+              from: fromYmd,
+              to: toYmd,
+            }),
+          ),
+        );
+        const techs = await listServiceTechnicians(token);
+        const map = new Map<string, HomeServiceWorkforceMetrics['rows'][number]>();
+        towns.forEach((t, index) => {
+          for (const row of metricResults[index]?.rows ?? []) {
+            map.set(`${row.technicianUserId}:${t.id}`, row);
+          }
+        });
+        setRows(techs);
+        setMetricsByKey(map);
+      } else {
+        const [techs, stats] = await Promise.all([
+          listServiceTechnicians(token, townId),
+          fetchHomeServiceWorkforceMetrics(token, {
+            townId,
+            from: fromYmd,
+            to: toYmd,
+          }),
+        ]);
+        setRows(techs);
+        setMetricsByKey(new Map(stats.rows.map((row) => [row.technicianUserId, row])));
+      }
     } catch (e) {
       setRows([]);
-      setMetrics(null);
+      setMetricsByKey(new Map());
       setError(e instanceof Error ? e.message : 'Could not load workforce roster');
     } finally {
       setLoading(false);
     }
-  }, [token, townId, fromYmd, toYmd]);
+  }, [token, townId, fromYmd, toYmd, towns, hubMode]);
 
   useEffect(() => {
     if (!token || hubMode) return;
@@ -172,7 +201,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((row) => {
-      if (townId && row.townId !== townId) return false;
+      if (!allTownsView && townId && row.townId !== townId) return false;
       if (!matchesKind(row, kind)) return false;
       if (account !== 'ALL' && row.approvalStatus !== account) return false;
       if (desk === 'ACCEPTING' && !(row.approvalStatus === 'APPROVED' && row.onlineStatus)) return false;
@@ -182,7 +211,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
       const hay = `${row.displayName} ${row.phone ?? ''} ${skillHay}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [rows, townId, kind, account, desk, query]);
+  }, [rows, townId, allTownsView, kind, account, desk, query]);
 
   return (
     <div className="hs-roster">
@@ -220,6 +249,7 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
           <label className="hs-tech-field">
             Town
             <select value={townId} onChange={(e) => setTownId(e.target.value)}>
+              <option value={ALL_TOWNS}>All</option>
               {towns.map((t) => (
                 <option key={t.id} value={t.id}>
                   {shortTown(t.displayName)}
@@ -296,7 +326,9 @@ export function TechnicianRosterPanel({ token, hubTownId, initialTownId }: Props
               </thead>
               <tbody>
                 {visible.map((row) => {
-                  const stats = metricsByUser.get(row.userId);
+                  const stats = metricsByKey.get(
+                    workforceMetricKey(row.userId, row.townId, allTownsView),
+                  );
                   const accountOk = row.approvalStatus === 'APPROVED';
                   const accepting = accountOk && row.onlineStatus;
                   return (
