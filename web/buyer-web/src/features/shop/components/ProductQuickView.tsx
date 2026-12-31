@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { createPortal, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { fetchCatalogPage, type CatalogItemView } from '../api/shopApi';
 import { productVisual } from '../lib/productVisual';
 import { QuantityStepper } from './QuantityStepper';
