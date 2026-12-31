@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { createPortal, useEffect, useRef, useState } from 'react';
 import { fetchCatalogPage, type CatalogItemView } from '../api/shopApi';
 import { productVisual } from '../lib/productVisual';
 import { QuantityStepper } from './QuantityStepper';
@@ -95,6 +95,14 @@ export function ProductQuickView({
   }, [product.listingId]);
 
   useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -130,7 +138,7 @@ export function ProductQuickView({
       : styles.offer;
   const showRating = (product.ratingCount ?? 0) > 0 && (product.avgRating ?? 0) > 0;
 
-  return (
+  return createPortal(
     <div style={styles.backdrop} role="presentation" onClick={onClose}>
       <div
         style={styles.sheet}
@@ -260,7 +268,8 @@ export function ProductQuickView({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
