@@ -22,6 +22,7 @@ import { AgentHomePage } from '@/features/agent/pages/AgentHomePage';
 import { DriverRegisterPage } from '@/features/driver-hire/pages/DriverRegisterPage';
 import { TechnicianRegisterPage } from '@/features/home-services/pages/TechnicianRegisterPage';
 import { TechnicianHomePage } from '@/features/home-services/pages/TechnicianHomePage';
+import { TechnicianPerformanceActivityPage } from '@/features/home-services/pages/TechnicianPerformanceActivityPage';
 import { HubHomeServicesPage } from '@/features/hub/pages/HubHomeServicesPage';
 import { TechnicianInviteAlertProvider } from '@/features/home-services/context/TechnicianInviteAlertContext';
 import { DriverHomePage } from '@/features/driver-hire/pages/DriverHomePage';
@@ -106,6 +107,7 @@ export function AppRouter() {
                 ) : null}
                 <Route element={<RequireAuth role="SERVICE_TECHNICIAN" />}>
                   <Route path="/tech" element={<TechnicianHomePage />} />
+                  <Route path="/tech/activity" element={<TechnicianPerformanceActivityPage />} />
                 </Route>
                 <Route element={<RequireAuth role="HIRE_DRIVER" />}>
                   <Route path="/hire-driver" element={<DriverHomePage />} />
