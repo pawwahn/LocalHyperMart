@@ -91,6 +91,9 @@ public class HomeServiceTechnicianStatsService {
             lifetime = lifetime.add(safeNet(order));
         }
 
+        long notAttended = orderRepository.countAcceptedNotAttendedForTechnician(
+                technicianUserId, fromInstant, toExclusive);
+
         List<HomeServiceTechnicianStatsResponse.ActivityLine> activity = buildActivity(
                 technicianUserId, fromInstant, toExclusive, completedInRange);
 
@@ -105,6 +108,7 @@ public class HomeServiceTechnicianStatsService {
                 .invitesPending(0)
                 .inviteAcceptRatePercent(acceptRatePercent(received, accepted))
                 .jobsCompleted(completedInRange.size())
+                .jobsNotAttended(notAttended)
                 .jobsActive(orderRepository.countByTechnicianUserIdAndStatusIn(technicianUserId, ACTIVE_JOB_STATUSES))
                 .earningsInRange(earningsInRange)
                 .earningsLifetime(lifetime)
@@ -169,6 +173,18 @@ public class HomeServiceTechnicianStatsService {
                     .amount(safeNet(order))
                     .build());
         }
+        for (HomeServiceOrder order : orderRepository.findAcceptedNotAttendedForTechnician(
+                technicianUserId, from, toExclusive)) {
+            Instant at = order.getCancelledAt() != null
+                    ? order.getCancelledAt()
+                    : (order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getAssignedAt());
+            lines.add(HomeServiceTechnicianStatsResponse.ActivityLine.builder()
+                    .at(at)
+                    .kind("NOT_ATTENDED")
+                    .orderNumber(order.getOrderNumber())
+                    .detail(notAttendedDetail(order))
+                    .build());
+        }
         lines.sort(Comparator.comparing(HomeServiceTechnicianStatsResponse.ActivityLine::getAt).reversed());
         if (lines.size() > MAX_ACTIVITY_LINES) {
             return lines.subList(0, MAX_ACTIVITY_LINES);
@@ -212,6 +228,14 @@ public class HomeServiceTechnicianStatsService {
             return order.getSubJobName();
         }
         return order.getCategoryCode();
+    }
+
+    private static String notAttendedDetail(HomeServiceOrder order) {
+        String job = jobLabel(order);
+        if (order.getStatus() == HomeServiceOrderStatus.NO_SHOW_TECH) {
+            return job + " · technician no-show";
+        }
+        return job + " · accepted but did not travel";
     }
 
     private static BigDecimal safeNet(HomeServiceOrder order) {

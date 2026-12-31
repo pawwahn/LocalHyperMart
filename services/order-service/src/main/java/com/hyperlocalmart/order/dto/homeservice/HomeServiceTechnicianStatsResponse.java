@@ -30,6 +30,9 @@ public class HomeServiceTechnicianStatsResponse {
 
     private long jobsCompleted;
 
+    /** Accepted assignment but did not travel / attend (terminal orders in date range). */
+    private long jobsNotAttended;
+
     /** Assigned or in-progress right now (not filtered by date range). */
     private long jobsActive;
 
@@ -43,7 +46,7 @@ public class HomeServiceTechnicianStatsResponse {
     @Builder
     public static class ActivityLine {
         private Instant at;
-        /** RECEIVED, ACCEPTED, DECLINED, IGNORED, MISSED, EARNED */
+        /** RECEIVED, ACCEPTED, DECLINED, IGNORED, MISSED, EARNED, NOT_ATTENDED */
         private String kind;
         private String orderNumber;
         private String detail;

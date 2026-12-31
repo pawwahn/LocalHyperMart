@@ -202,6 +202,7 @@ export async function fetchTechStats(
   const raw = await apiRequest<TechPerformanceStats>(`/api/v1/orders/home-services/tech/stats?${qs}`, { token });
   return {
     ...raw,
+    jobsNotAttended: Number((raw as { jobsNotAttended?: number }).jobsNotAttended ?? 0),
     activity: (raw.activity ?? []).map((row) => ({
       ...row,
       kind: row.kind as TechActivityKind,

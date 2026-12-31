@@ -155,6 +155,7 @@ export function TechnicianPerformancePanel({
           </div>
           <div className="tech-perf__grid" style={{ marginTop: 0 }}>
             <StatCell label="Jobs done" value={stats.jobsCompleted} />
+            <StatCell label="Not attended" value={stats.jobsNotAttended ?? 0} />
             <StatCell label="Active now" value={stats.jobsActive} />
           </div>
 

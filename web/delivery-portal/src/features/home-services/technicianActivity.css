@@ -86,7 +86,8 @@
 }
 
 .tech-act__outcome--missed,
-.tech-act__outcome--declined {
+.tech-act__outcome--declined,
+.tech-act__outcome--not_attended {
   background: color-mix(in srgb, #b45309 12%, var(--bg));
   color: #b45309;
 }

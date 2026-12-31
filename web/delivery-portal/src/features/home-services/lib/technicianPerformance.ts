@@ -4,7 +4,8 @@ export type TechActivityKind =
   | 'DECLINED'
   | 'IGNORED'
   | 'MISSED'
-  | 'EARNED';
+  | 'EARNED'
+  | 'NOT_ATTENDED';
 
 export type TechStatsActivity = {
   at: string;
@@ -25,6 +26,7 @@ export type TechPerformanceStats = {
   invitesPending: number;
   inviteAcceptRatePercent: number;
   jobsCompleted: number;
+  jobsNotAttended: number;
   jobsActive: number;
   earningsInRange: number | string;
   earningsLifetime: number | string;
@@ -77,12 +79,13 @@ export type TechActivityOrderGroup = {
   events: TechStatsActivity[];
   latestAt: string;
   earnedAmount: number | null;
-  outcome: 'earned' | 'active' | 'missed' | 'declined';
+  outcome: 'earned' | 'active' | 'missed' | 'declined' | 'not_attended';
 };
 
 function outcomeFromEvents(events: TechStatsActivity[]): TechActivityOrderGroup['outcome'] {
   const kinds = new Set(events.map((e) => e.kind));
   if (kinds.has('EARNED')) return 'earned';
+  if (kinds.has('NOT_ATTENDED')) return 'not_attended';
   if (kinds.has('MISSED') || kinds.has('IGNORED')) return 'missed';
   if (kinds.has('DECLINED')) return 'declined';
   return 'active';
@@ -126,6 +129,8 @@ export function orderOutcomeLabel(outcome: TechActivityOrderGroup['outcome']): s
       return 'Completed';
     case 'missed':
       return 'Missed / expired';
+    case 'not_attended':
+      return 'Accepted · did not attend';
     case 'declined':
       return 'Declined';
     default:
@@ -147,6 +152,8 @@ export function activityLabel(kind: TechActivityKind): string {
       return 'Missed';
     case 'EARNED':
       return 'Job completed · earned';
+    case 'NOT_ATTENDED':
+      return 'Accepted · did not attend';
     default:
       return kind;
   }

@@ -32,6 +32,41 @@ public interface HomeServiceOrderRepository extends JpaRepository<HomeServiceOrd
 
     long countByTechnicianUserIdAndStatusIn(UUID technicianUserId, Collection<HomeServiceOrderStatus> statuses);
 
+    @Query("""
+            select count(o) from HomeServiceOrder o
+            where o.technicianUserId = :technicianUserId
+              and o.assignedAt is not null
+              and o.enRouteAt is null
+              and o.startedAt is null
+              and o.status in (
+                com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.NO_SHOW_TECH,
+                com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.CANCELLED)
+              and coalesce(o.cancelledAt, o.updatedAt, o.assignedAt) >= :from
+              and coalesce(o.cancelledAt, o.updatedAt, o.assignedAt) < :toExclusive
+            """)
+    long countAcceptedNotAttendedForTechnician(
+            @Param("technicianUserId") UUID technicianUserId,
+            @Param("from") Instant from,
+            @Param("toExclusive") Instant toExclusive);
+
+    @Query("""
+            select o from HomeServiceOrder o
+            where o.technicianUserId = :technicianUserId
+              and o.assignedAt is not null
+              and o.enRouteAt is null
+              and o.startedAt is null
+              and o.status in (
+                com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.NO_SHOW_TECH,
+                com.hyperlocalmart.order.homeservice.HomeServiceOrderStatus.CANCELLED)
+              and coalesce(o.cancelledAt, o.updatedAt, o.assignedAt) >= :from
+              and coalesce(o.cancelledAt, o.updatedAt, o.assignedAt) < :toExclusive
+            order by coalesce(o.cancelledAt, o.updatedAt, o.assignedAt) desc
+            """)
+    List<HomeServiceOrder> findAcceptedNotAttendedForTechnician(
+            @Param("technicianUserId") UUID technicianUserId,
+            @Param("from") Instant from,
+            @Param("toExclusive") Instant toExclusive);
+
     List<HomeServiceOrder> findByTechnicianUserIdAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThanOrderByCompletedAtDesc(
             UUID technicianUserId,
             HomeServiceOrderStatus status,
