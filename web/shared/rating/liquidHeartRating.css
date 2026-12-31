@@ -1,0 +1,71 @@
+.hlm-liquid-hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.hlm-liquid-hearts__btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0.35rem 0.1rem;
+  margin: 0;
+  cursor: pointer;
+  line-height: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.hlm-liquid-hearts__btn:disabled {
+  cursor: default;
+}
+
+.hlm-liquid-hearts__svg {
+  display: block;
+  overflow: visible;
+}
+
+.hlm-liquid-hearts__outline {
+  fill: #e8e2dc;
+  stroke: #d6cec6;
+  stroke-width: 0.35;
+}
+
+.hlm-liquid-hearts__fill {
+  opacity: 0;
+  transform-origin: center bottom;
+  transition:
+    opacity var(--motion-normal, 180ms ease),
+    transform var(--motion-normal, 180ms ease);
+}
+
+.hlm-liquid-hearts__item.is-filled .hlm-liquid-hearts__fill {
+  opacity: 1;
+  transform: scale(1);
+  animation: hlm-heart-liquid-wave 2.8s ease-in-out infinite;
+}
+
+.hlm-liquid-hearts__shine {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast, 120ms ease);
+}
+
+.hlm-liquid-hearts__item.is-filled .hlm-liquid-hearts__shine {
+  opacity: 0.85;
+}
+
+.hlm-liquid-hearts__btn:not(:disabled):hover .hlm-liquid-hearts__fill,
+.hlm-liquid-hearts__btn:not(:disabled):focus-visible .hlm-liquid-hearts__fill {
+  transform: scale(1.06);
+}
+
+@keyframes hlm-heart-liquid-wave {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.08);
+  }
+}

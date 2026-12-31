@@ -18,10 +18,10 @@ const sizeStyles: Record<Size, CSSProperties> = {
 
 const variantStyles: Record<Variant, CSSProperties> = {
   primary: {
-    background: 'var(--accent)',
+    background: 'var(--highlight)',
     color: 'var(--text-inverse)',
     border: 'none',
-    boxShadow: '0 4px 12px rgba(12, 131, 31, 0.25)',
+    boxShadow: '0 4px 14px color-mix(in srgb, var(--highlight) 42%, transparent)',
   },
   secondary: {
     background: 'var(--bg-elevated)',

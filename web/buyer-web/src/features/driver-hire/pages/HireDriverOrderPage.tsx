@@ -234,14 +234,14 @@ export function HireDriverOrderPage() {
           </p>
           {order.myRatingStars ? (
             <>
-              <StarRating value={order.myRatingStars} readOnly size="md" label={`You rated ${order.myRatingStars} stars`} />
+              <StarRating value={order.myRatingStars} readOnly size="md" label={`You gave ${order.myRatingStars} hearts`} />
               {order.myRatingComment ? (
                 <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)' }}>&ldquo;{order.myRatingComment}&rdquo;</p>
               ) : null}
             </>
           ) : (
             <>
-              <StarRating value={ratingStars} onChange={setRatingStars} size="md" label="Tap stars" />
+              <StarRating value={ratingStars} onChange={setRatingStars} size="md" label="Tap hearts" />
               <textarea
                 value={ratingComment}
                 onChange={(e) => setRatingComment(e.target.value)}

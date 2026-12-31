@@ -372,7 +372,7 @@ export function BeautyOrderPage() {
                 <h2 className="hlm-booking-card-title">{order.myRatingStars ? 'Your rating' : 'Rate your artist'}</h2>
                 {order.myRatingStars ? (
                   <>
-                    <StarRating value={order.myRatingStars} readOnly size="md" label={`You rated ${order.myRatingStars} stars`} />
+                    <StarRating value={order.myRatingStars} readOnly size="md" label={`You gave ${order.myRatingStars} hearts`} />
                     {order.myRatingComment ? (
                       <p className="hlm-booking-rate-comment">&ldquo;{order.myRatingComment}&rdquo;</p>
                     ) : null}

@@ -428,7 +428,7 @@ export function HomeServiceOrderPage() {
                       value={order.myRatingStars}
                       readOnly
                       size="md"
-                      label={`You rated ${order.myRatingStars} stars`}
+                      label={`You gave ${order.myRatingStars} hearts`}
                     />
                     {order.myRatingComment ? (
                       <p className="hlm-hs-muted hlm-hs-rating-comment">&ldquo;{order.myRatingComment}&rdquo;</p>

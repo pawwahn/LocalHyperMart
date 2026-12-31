@@ -468,7 +468,7 @@ export function OrderDetailPage() {
                     value={order.deliveryAgentRating.stars}
                     readOnly
                     size="md"
-                    label={`You rated delivery ${order.deliveryAgentRating.stars} stars`}
+                    label={`You gave delivery ${order.deliveryAgentRating.stars} hearts`}
                   />
                   {order.deliveryAgentRating.comment ? (
                     <p style={styles.agentComment}>“{order.deliveryAgentRating.comment}”</p>
@@ -568,7 +568,7 @@ export function OrderDetailPage() {
                               value={item.myRating}
                               readOnly
                               size="sm"
-                              label={`You rated ${item.name} ${item.myRating} stars`}
+                              label={`You gave ${item.name} ${item.myRating} hearts`}
                             />
                           ) : null}
                           {item.canRate && item.orderItemId && !item.myRating ? (
@@ -580,7 +580,7 @@ export function OrderDetailPage() {
                                   .then(() =>
                                     setResultDialog({
                                       title: 'Thanks for rating',
-                                      description: `You rated ${item.name} ${stars}★.`,
+                                      description: `You gave ${item.name} ${stars} hearts.`,
                                     }),
                                   )
                                   .catch((err) =>
