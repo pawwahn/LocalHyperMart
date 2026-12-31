@@ -215,9 +215,9 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
   return (
     <>
       <style>{`${payoutTxnFieldsCss}${settlementPayStripCss}
-.dp-layout { display: grid; gap: 0.55rem; align-items: start; }
+.dp-layout { display: grid; gap: 0.55rem; align-items: start; width: 100%; max-width: 100%; }
 .dp-main { display: grid; gap: 0.55rem; min-width: 0; }
-.dp-side { min-width: 0; }
+.dp-side { min-width: 0; max-width: 100%; }
 .dp-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem 0.45rem; }
 @media (min-width: 1040px) {
   .dp-layout { grid-template-columns: minmax(0, 1fr) minmax(240px, 270px); }
@@ -333,12 +333,14 @@ export function DriverDepositRefundPanel({ token, refreshTick, changeLog }: Prop
               transactionNotes={transactionNotes}
               onTransactionNotesChange={setTransactionNotes}
             />
-            <Button size="sm" disabled={!selected || payAmount <= 0 || saving} onClick={() => setConfirmPay(true)}>
-              {saving ? 'Paying…' : `Mark paid · ${formatMoney(payAmount)}`}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void reload()} disabled={loading}>
-              Refresh
-            </Button>
+            <div style={styles.sideActions}>
+              <Button size="sm" disabled={!selected || payAmount <= 0 || saving} onClick={() => setConfirmPay(true)}>
+                {saving ? 'Paying…' : `Mark paid · ${formatMoney(payAmount)}`}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void reload()} disabled={loading}>
+                Refresh
+              </Button>
+            </div>
           </Card>
         </aside>
       </div>
@@ -405,7 +407,8 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 800,
     fontSize: '0.65rem',
   },
-  summaryCard: { display: 'grid', gap: '0.5rem' },
+  summaryCard: { display: 'grid', gap: '0.5rem', minWidth: 0, maxWidth: '100%' },
+  sideActions: { display: 'grid', gap: '0.35rem', width: '100%' },
   netHero: {
     display: 'grid',
     gap: '0.05rem',

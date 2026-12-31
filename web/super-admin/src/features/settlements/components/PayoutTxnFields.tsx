@@ -112,6 +112,29 @@ export const payoutTxnFieldsCss = `
     grid-column: 1 / -1;
   }
 }
+/* ~240–270px payout side columns (vendor/driver/agent summaries) */
+.dp-side .ptf-grid,
+.sp-side .ptf-grid {
+  grid-template-columns: minmax(4.75rem, 0.38fr) minmax(0, 1fr);
+  grid-template-areas:
+    "ptf-mode ptf-notes"
+    "ptf-ref ptf-ref";
+  gap: 0.4rem 0.45rem;
+  align-items: end;
+}
+.dp-side .ptf-mode,
+.sp-side .ptf-mode {
+  grid-area: ptf-mode;
+}
+.dp-side .ptf-ref,
+.sp-side .ptf-ref {
+  grid-area: ptf-ref;
+}
+.dp-side .ptf-notes,
+.sp-side .ptf-notes {
+  grid-area: ptf-notes;
+  grid-column: auto;
+}
 `;
 
 const styles: Record<string, CSSProperties> = {

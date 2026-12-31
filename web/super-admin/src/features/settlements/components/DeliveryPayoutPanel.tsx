@@ -1222,9 +1222,9 @@ export function DeliveryPayoutPanel({
       )}
 
       <style>{`${payoutTxnFieldsCss}${settlementPayStripCss}
-.dp-layout { display: grid; gap: 0.55rem; align-items: start; }
+.dp-layout { display: grid; gap: 0.55rem; align-items: start; width: 100%; max-width: 100%; }
 .dp-main { display: grid; gap: 0.55rem; min-width: 0; }
-.dp-side { min-width: 0; }
+.dp-side { min-width: 0; max-width: 100%; }
 .dp-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem 0.45rem; }
 .dp-notes { grid-column: span 2; }
 @media (max-width: 900px) {

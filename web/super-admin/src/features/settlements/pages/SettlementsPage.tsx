@@ -2716,6 +2716,8 @@ const layoutCss = `
   display: grid;
   gap: 0.55rem;
   align-items: start;
+  width: 100%;
+  max-width: 100%;
 }
 .sp-main {
   display: grid;
