@@ -264,7 +264,7 @@ export function RecipesPage() {
       {notice ? <Banner tone="success">{notice}</Banner> : null}
 
       <div style={styles.layout} className="recipe-layout">
-        <Card style={styles.listCard}>
+        <Card style={styles.listCard} className="recipe-list-panel">
           <div style={styles.listHead}>
             <TextField
               label="Search"
@@ -281,7 +281,7 @@ export function RecipesPage() {
             </p>
           ) : null}
           {listLoading ? <LoadingBlock variant="panel" /> : null}
-          <ul style={styles.list}>
+          <ul style={styles.list} className="recipe-list-scroll">
             {list.map((r) => (
               <li key={r.id}>
                 <button
@@ -503,12 +503,27 @@ const FORM_CSS = `
     gap: 0.45rem;
     align-items: start;
   }
+  .recipe-list-panel {
+    display: flex !important;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100dvh - 9rem);
+    overflow: hidden;
+  }
+  .recipe-list-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
   @media (max-width: 720px) {
     .recipe-layout { grid-template-columns: 1fr !important; }
     .recipe-meta-grid { grid-template-columns: 1fr; }
     .recipe-ing-row {
       grid-template-columns: 1fr;
     }
+    .recipe-list-panel { max-height: min(52vh, 420px); }
   }
 `;
 
@@ -519,10 +534,10 @@ const styles: Record<string, CSSProperties> = {
     gap: '0.65rem',
     alignItems: 'start',
   },
-  listCard: { padding: '0.55rem', display: 'grid', gap: '0.45rem', maxHeight: 'calc(100dvh - 9rem)', overflow: 'hidden' },
+  listCard: { padding: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' },
   listCount: { margin: 0, fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' },
   listHead: { display: 'grid', gap: '0.35rem' },
-  list: { listStyle: 'none', margin: 0, padding: 0, overflowY: 'auto', display: 'grid', gap: '0.25rem' },
+  list: { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.25rem', flex: '1 1 auto', minHeight: 0 },
   listBtn: {
     width: '100%',
     textAlign: 'left',
