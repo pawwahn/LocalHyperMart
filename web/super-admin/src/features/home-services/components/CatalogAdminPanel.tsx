@@ -4,8 +4,7 @@ import {
   getTownConfig,
   listTowns,
   listTownsByIds,
-  saveTownHomeServicesBookingFee,
-  saveTownInstaAssistCommissions,
+  saveTownCatalogFeesAndCommissions,
   type TownVm,
 } from '@/features/towns/api/townsApi';
 import {
@@ -95,6 +94,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
   const [appInstaBuyerPct, setAppInstaBuyerPct] = useState('0');
   const [appInstaHelperPct, setAppInstaHelperPct] = useState('15');
   const [appLabourPct, setAppLabourPct] = useState('15');
+  const [townLabourPct, setTownLabourPct] = useState('15');
   const [feesBusy, setFeesBusy] = useState(false);
 
   function applyCatalog(data: HomeServiceCatalogResponse) {
@@ -195,6 +195,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
       .then((cfg) => {
         if (cancelled) return;
         setTownBookingFee(String(cfg.homeServicesBookingFeeFlat ?? appBookingFee));
+        setTownLabourPct(String(cfg.homeServicesLabourCommissionPercent ?? appLabourPct));
         setInstaBuyerPct(String(cfg.instaAssistBuyerCommissionPercent ?? appInstaBuyerPct));
         setInstaHelperPct(String(cfg.instaAssistLabourCommissionPercent ?? appInstaHelperPct));
       })
@@ -202,7 +203,7 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [token, townId, appBookingFee, appInstaBuyerPct, appInstaHelperPct]);
+  }, [token, townId, appBookingFee, appLabourPct, appInstaBuyerPct, appInstaHelperPct]);
 
   const dirty = snapshot(draft) !== savedSnap;
 
@@ -316,10 +317,15 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
   async function saveTownFees() {
     if (!token || !townId) return;
     const fee = Number(townBookingFee);
+    const labour = Number(townLabourPct);
     const booker = Number(instaBuyerPct);
     const helper = Number(instaHelperPct);
     if (!Number.isFinite(fee) || fee < 0) {
       setError('Booking fee must be ₹0 or more');
+      return;
+    }
+    if (!Number.isFinite(labour) || labour < 0 || labour > 100) {
+      setError('Labour commission % must be 0 to 100');
       return;
     }
     if (
@@ -337,8 +343,12 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
     setError(null);
     setNotice(null);
     try {
-      await saveTownHomeServicesBookingFee(token, townId, fee);
-      await saveTownInstaAssistCommissions(token, townId, { booker, helper });
+      await saveTownCatalogFeesAndCommissions(token, townId, {
+        bookingFeeFlat: fee,
+        labourCommissionPercent: labour,
+        instaBookerPercent: booker,
+        instaHelperPercent: helper,
+      });
       setNotice('Town fees and commission saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save fees');
@@ -660,10 +670,10 @@ export function CatalogAdminPanel({ token, townId, onTownIdChange }: Props) {
                   Labour commission %
                   <input
                     inputMode="decimal"
-                    value={appLabourPct}
-                    readOnly
-                    title="App default — change under Home Services → Settings"
-                    aria-label="Labour commission app default"
+                    value={townLabourPct}
+                    onChange={(e) => setTownLabourPct(e.target.value)}
+                    title={`App default ${appLabourPct}% (Home Services → Settings)`}
+                    aria-label="Town labour commission percent for technician repair"
                   />
                 </label>
               </div>

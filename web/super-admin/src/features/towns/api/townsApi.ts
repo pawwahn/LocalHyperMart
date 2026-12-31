@@ -329,6 +329,7 @@ export type TownConfigVm = {
   homeServicesUpiEnabled?: boolean | null;
   homeServicesPlatformFeeFlat?: number | null;
   homeServicesBookingFeeFlat?: number | null;
+  homeServicesLabourCommissionPercent?: number | null;
   homeServicesCodSurchargeAmount?: number | null;
   servicesFreeCancelBeforeTravel?: boolean | null;
   homeServicesHubWalkInEnabled?: boolean | null;
@@ -380,6 +381,7 @@ export type UpdateTownConfigInput = {
   homeServicesUpiEnabled?: boolean | null;
   homeServicesPlatformFeeFlat?: number | null;
   homeServicesBookingFeeFlat?: number | null;
+  homeServicesLabourCommissionPercent?: number | null;
   homeServicesCodSurchargeAmount?: number | null;
   servicesFreeCancelBeforeTravel?: boolean | null;
   homeServicesHubWalkInEnabled?: boolean | null;
@@ -510,6 +512,7 @@ export function parseTownConfigVm(data: Record<string, unknown>): TownConfigVm {
     homeServicesUpiEnabled: parseNullableBool(data?.homeServicesUpiEnabled),
     homeServicesPlatformFeeFlat: parseNullableMoney(data?.homeServicesPlatformFeeFlat),
     homeServicesBookingFeeFlat: parseNullableMoney(data?.homeServicesBookingFeeFlat),
+    homeServicesLabourCommissionPercent: parseNullablePercent(data?.homeServicesLabourCommissionPercent),
     homeServicesCodSurchargeAmount: parseNullableMoney(data?.homeServicesCodSurchargeAmount),
     servicesFreeCancelBeforeTravel: parseNullableBool(data?.servicesFreeCancelBeforeTravel),
     homeServicesHubWalkInEnabled: parseNullableBool(data?.homeServicesHubWalkInEnabled),
@@ -530,6 +533,12 @@ function parseNullableMoney(v: unknown): number | null | undefined {
   if (v === undefined) return undefined;
   if (v === null) return null;
   return Math.max(0, asNum(v, 0));
+}
+
+function parseNullablePercent(v: unknown): number | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  return Math.max(0, Math.min(100, asNum(v, 0)));
 }
 
 export async function getTownConfig(token: string, townId: string): Promise<TownConfigVm> {
@@ -607,6 +616,7 @@ export function townConfigToUpdateInput(cfg: TownConfigVm): UpdateTownConfigInpu
     homeServicesUpiEnabled: cfg.homeServicesUpiEnabled ?? null,
     homeServicesPlatformFeeFlat: cfg.homeServicesPlatformFeeFlat ?? null,
     homeServicesBookingFeeFlat: cfg.homeServicesBookingFeeFlat ?? null,
+    homeServicesLabourCommissionPercent: cfg.homeServicesLabourCommissionPercent ?? null,
     homeServicesCodSurchargeAmount: cfg.homeServicesCodSurchargeAmount ?? null,
     servicesFreeCancelBeforeTravel: cfg.servicesFreeCancelBeforeTravel ?? null,
     homeServicesHubWalkInEnabled: cfg.homeServicesHubWalkInEnabled ?? null,
@@ -815,6 +825,26 @@ export async function saveTownInstaAssistCommissions(
     ...townConfigToUpdateInput(current),
     instaAssistBuyerCommissionPercent: Math.max(0, Math.min(100, percents.booker)),
     instaAssistLabourCommissionPercent: Math.max(0, Math.min(100, percents.helper)),
+  });
+}
+
+export async function saveTownCatalogFeesAndCommissions(
+  token: string,
+  townId: string,
+  fees: {
+    bookingFeeFlat: number;
+    labourCommissionPercent: number;
+    instaBookerPercent: number;
+    instaHelperPercent: number;
+  },
+): Promise<TownConfigVm> {
+  const current = await getTownConfig(token, townId);
+  return updateTownConfig(token, townId, {
+    ...townConfigToUpdateInput(current),
+    homeServicesBookingFeeFlat: Math.max(0, fees.bookingFeeFlat),
+    homeServicesLabourCommissionPercent: Math.max(0, Math.min(100, fees.labourCommissionPercent)),
+    instaAssistBuyerCommissionPercent: Math.max(0, Math.min(100, fees.instaBookerPercent)),
+    instaAssistLabourCommissionPercent: Math.max(0, Math.min(100, fees.instaHelperPercent)),
   });
 }
 

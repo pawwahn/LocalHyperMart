@@ -756,6 +756,7 @@ public class TownConfigService {
                 .homeServicesUpiEnabled(readNullableBoolean(value, "homeServicesUpiEnabled"))
                 .homeServicesPlatformFeeFlat(readNullablePlatformFee(value, "homeServicesPlatformFeeFlat"))
                 .homeServicesBookingFeeFlat(readNullablePlatformFee(value, "homeServicesBookingFeeFlat"))
+                .homeServicesLabourCommissionPercent(readNullablePercent(value, "homeServicesLabourCommissionPercent"))
                 .homeServicesCodSurchargeAmount(readNullableCodCharge(value, "homeServicesCodSurchargeAmount"))
                 .servicesFreeCancelBeforeTravel(readNullableBoolean(value, "servicesFreeCancelBeforeTravel"))
                 .homeServicesHubWalkInEnabled(readNullableBoolean(value, "homeServicesHubWalkInEnabled"))
@@ -1367,9 +1368,11 @@ public class TownConfigService {
         boolean femaleHelper = cfg.getHomeServicesFemaleHelperEnabled() != null
                 ? cfg.getHomeServicesFemaleHelperEnabled()
                 : platform == null || platform.isFemaleHelperEnabled();
-        BigDecimal labourCommission = platform != null && platform.getLabourCommissionPercent() != null
-                ? platform.getLabourCommissionPercent()
-                : new BigDecimal("15.00");
+        BigDecimal labourCommission = cfg.getHomeServicesLabourCommissionPercent() != null
+                ? cfg.getHomeServicesLabourCommissionPercent()
+                : platform != null && platform.getLabourCommissionPercent() != null
+                        ? platform.getLabourCommissionPercent()
+                        : new BigDecimal("15.00");
         BigDecimal instaBuyer = cfg.getInstaAssistBuyerCommissionPercent() != null
                 ? cfg.getInstaAssistBuyerCommissionPercent()
                 : platform != null && platform.getInstaAssistBuyerCommissionPercent() != null
@@ -1454,6 +1457,11 @@ public class TownConfigService {
             value.put(
                     "homeServicesBookingFeeFlat",
                     normalizePlatformFee(request.getHomeServicesBookingFeeFlat()));
+        }
+        if (request.getHomeServicesLabourCommissionPercent() != null) {
+            value.put(
+                    "homeServicesLabourCommissionPercent",
+                    PlatformHomeServicesSettingsService.percent(request.getHomeServicesLabourCommissionPercent()));
         }
         if (request.getHomeServicesCodSurchargeAmount() != null) {
             value.put(
@@ -1884,6 +1892,11 @@ public class TownConfigService {
                 "Home services booking fee",
                 left.get("homeServicesBookingFeeFlat"),
                 right.get("homeServicesBookingFeeFlat"));
+        addPlainChange(
+                parts,
+                "Home services labour commission %",
+                left.get("homeServicesLabourCommissionPercent"),
+                right.get("homeServicesLabourCommissionPercent"));
         addMoneyChange(
                 parts,
                 "Home services COD surcharge",

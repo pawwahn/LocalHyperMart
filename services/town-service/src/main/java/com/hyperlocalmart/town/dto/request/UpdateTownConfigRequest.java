@@ -120,6 +120,10 @@ public class UpdateTownConfigRequest {
     @DecimalMin("0.0")
     private BigDecimal homeServicesBookingFeeFlat;
 
+    /** Technician labour commission % for this town (null = inherit app). */
+    @DecimalMin("0.0")
+    private BigDecimal homeServicesLabourCommissionPercent;
+
     @DecimalMin("0.0")
     private BigDecimal homeServicesCodSurchargeAmount;
 

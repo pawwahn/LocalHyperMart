@@ -157,6 +157,9 @@ public class TownOperationalConfigResponse {
     /** Town override. Null = inherit app default fixed booking fee (non-InstaAssist). */
     private BigDecimal homeServicesBookingFeeFlat;
 
+    /** Town override. Null = inherit app labour commission %. */
+    private BigDecimal homeServicesLabourCommissionPercent;
+
     private BigDecimal homeServicesCodSurchargeAmount;
 
     private Boolean servicesFreeCancelBeforeTravel;
