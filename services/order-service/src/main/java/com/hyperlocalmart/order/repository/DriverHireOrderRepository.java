@@ -26,6 +26,19 @@ public interface DriverHireOrderRepository extends JpaRepository<DriverHireOrder
     List<DriverHireOrder> findByAssignedDriverUserIdAndStatusOrderByCompletedAtDesc(
             UUID driverUserId, DriverHireOrderStatus status);
 
+    @Query("""
+            select o from DriverHireOrder o
+            where o.assignedDriverUserId = :driverUserId
+              and o.status = com.hyperlocalmart.order.driverhire.DriverHireOrderStatus.COMPLETED
+              and coalesce(o.completedAt, o.placedAt) >= :fromInclusive
+              and coalesce(o.completedAt, o.placedAt) < :toExclusive
+            order by coalesce(o.completedAt, o.placedAt) desc
+            """)
+    List<DriverHireOrder> findCompletedForDriverInInstantRange(
+            @Param("driverUserId") UUID driverUserId,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive);
+
     long countByAssignedDriverUserIdAndStatus(UUID assignedDriverUserId, DriverHireOrderStatus status);
 
     long countByAssignedDriverUserIdAndStatusIn(

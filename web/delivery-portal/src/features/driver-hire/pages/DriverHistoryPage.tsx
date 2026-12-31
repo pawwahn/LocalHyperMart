@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  DEFAULT_REPORT_DATE_PRESET,
+  applyReportDatePreset,
+  rangeForReportPreset,
+  type ReportDatePreset,
+} from '@hlm-dates/istReportPresets';
+import { DateRangePresetBar } from '@hlm-dates/DateRangePresetBar';
 import { DriverShell } from '../layout/DriverShell';
 import { useAuth } from '@/shared/auth/AuthContext';
 import {
   fetchDriverSubscriptionHistory,
+  fetchDriverTripEarningsSummary,
   fetchDriverTripFeeBillHistory,
   fetchDriverTripFeeBills,
   fetchDriverTripPlatformFees,
@@ -11,6 +19,7 @@ import {
   payDriverTripFeeBill,
   type DriverHireTrip,
   type DriverSubscriptionPaymentRow,
+  type DriverTripEarningsSummary,
   type DriverTripFeeBill,
   type DriverTripPlatformFeeRow,
 } from '../api/driverHireDriverApi';
@@ -24,7 +33,7 @@ type BillsSubTab = 'open' | 'fees' | 'paid';
 
 const TAB_HINT: Record<HistoryTab, string> = {
   bills: 'Open trip fee bills and past payments to Koyakart',
-  trips: 'Finished rides and fare breakdown',
+  trips: 'Earnings for a date range and finished rides',
   plan: 'Monthly / yearly driver plan payments',
 };
 
@@ -77,24 +86,52 @@ export function DriverHistoryPage() {
   const [paidShown, setPaidShown] = useState(LIST_PAGE);
   const [tripsShown, setTripsShown] = useState(LIST_PAGE);
   const [planShown, setPlanShown] = useState(LIST_PAGE);
+  const initialRange = rangeForReportPreset(DEFAULT_REPORT_DATE_PRESET);
+  const [datePreset, setDatePreset] = useState<ReportDatePreset>(DEFAULT_REPORT_DATE_PRESET);
+  const [fromYmd, setFromYmd] = useState(initialRange.from);
+  const [toYmd, setToYmd] = useState(initialRange.to);
+  const [earnings, setEarnings] = useState<DriverTripEarningsSummary | null>(null);
+  const [tripsLoadError, setTripsLoadError] = useState<string | null>(null);
+  const [earningsLoadError, setEarningsLoadError] = useState<string | null>(null);
 
   const billsBadge = tripFeeBills.length;
 
-  const reload = useCallback(async () => {
+  const reloadTrips = useCallback(async () => {
+    if (!token || !fromYmd || !toYmd) return;
+    setTripsLoadError(null);
+    setEarningsLoadError(null);
+    try {
+      const hist = await fetchTripHistory(token, { from: fromYmd, to: toYmd, limit: 100 });
+      setHistory(hist);
+      setTripsShown(LIST_PAGE);
+    } catch (e) {
+      setTripsLoadError(e instanceof Error ? e.message : 'Could not load trips');
+      setHistory([]);
+    }
+    try {
+      const summary = await fetchDriverTripEarningsSummary(token, fromYmd, toYmd);
+      setEarnings(summary);
+    } catch (e) {
+      setEarningsLoadError(e instanceof Error ? e.message : 'Could not load earnings summary');
+      setEarnings(null);
+    }
+  }, [token, fromYmd, toYmd]);
+
+  const reloadBills = useCallback(async () => {
     if (!token) return;
     setError(null);
     setBillHistoryUnavailable(false);
     try {
-      const [hist, subs, bills, fees, paidResult] = await Promise.all([
-        fetchTripHistory(token).catch(() => [] as DriverHireTrip[]),
-        fetchDriverSubscriptionHistory(token).catch(() => [] as DriverSubscriptionPaymentRow[]),
-        fetchDriverTripFeeBills(token).catch(() => [] as DriverTripFeeBill[]),
-        fetchDriverTripPlatformFees(token).catch(() => [] as DriverTripPlatformFeeRow[]),
+      const [subs, bills, fees, paidResult] = await Promise.all([
+        fetchDriverSubscriptionHistory(token).catch((e) => {
+          throw e;
+        }),
+        fetchDriverTripFeeBills(token),
+        fetchDriverTripPlatformFees(token),
         fetchDriverTripFeeBillHistory(token)
           .then((rows) => ({ rows, failed: false as const }))
           .catch(() => ({ rows: [] as DriverTripFeeBill[], failed: true as const })),
       ]);
-      setHistory(hist);
       setSubPayments(subs);
       setTripFeeBills(bills);
       setTripFees(fees);
@@ -102,25 +139,22 @@ export function DriverHistoryPage() {
       setBillHistoryUnavailable(paidResult.failed);
       setFeesShown(LIST_PAGE);
       setPaidShown(LIST_PAGE);
-      setTripsShown(LIST_PAGE);
       setPlanShown(LIST_PAGE);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load history');
+      setError(e instanceof Error ? e.message : 'Could not load bills');
     }
   }, [token]);
+
+  const reload = useCallback(async () => {
+    await Promise.all([reloadBills(), reloadTrips()]);
+  }, [reloadBills, reloadTrips]);
 
   const paymentLedger = buildPaymentLedger(subPayments, paidBills);
 
   useEffect(() => {
     if (tabPinned.current) return;
-    const hasBillsTab =
-      tripFeeBills.length > 0 ||
-      paidBills.length > 0 ||
-      paymentLedger.length > 0 ||
-      tripFees.length > 0 ||
-      subPayments.some((p) => subscriptionPaymentRecorded(p));
-    setTab(hasBillsTab ? 'bills' : 'trips');
-  }, [tripFeeBills.length, paidBills.length, paymentLedger.length, tripFees.length, subPayments]);
+    if (tripFeeBills.length > 0) setTab('bills');
+  }, [tripFeeBills.length]);
 
   useEffect(() => {
     if (billsSubPinned.current || tab !== 'bills') return;
@@ -149,8 +183,12 @@ export function DriverHistoryPage() {
   }
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void reloadBills();
+  }, [reloadBills]);
+
+  useEffect(() => {
+    void reloadTrips();
+  }, [reloadTrips]);
 
   function pickTab(next: HistoryTab) {
     tabPinned.current = true;
@@ -437,6 +475,45 @@ export function DriverHistoryPage() {
 
           {tab === 'trips' ? (
             <section id="dh-history-panel-trips" role="tabpanel" aria-labelledby="dh-history-tab-trips" style={styles.panelBody}>
+            <div style={styles.earningsBlock}>
+              <p style={styles.earningsLead}>
+                Pick a range (India calendar). Totals use completed trips — customer fare is an estimate; you collect
+                from the customer on the ride.
+              </p>
+              <DateRangePresetBar
+                preset={datePreset}
+                from={fromYmd}
+                to={toYmd}
+                onPresetChange={(next) => applyReportDatePreset(next, setDatePreset, setFromYmd, setToYmd)}
+                onFromChange={setFromYmd}
+                onToChange={setToYmd}
+                ariaLabel="Trip earnings date range"
+                dense
+                twoRows
+              />
+              {earningsLoadError ? <p style={styles.warn}>{earningsLoadError}</p> : null}
+              {tripsLoadError ? <p style={styles.err}>{tripsLoadError}</p> : null}
+              {earnings && !earningsLoadError ? (
+                <div style={styles.earningsGrid} aria-label="Earnings summary">
+                  <div style={styles.earnCell}>
+                    <span style={styles.earnLabel}>Completed trips</span>
+                    <span style={styles.earnValue}>{earnings.tripCount}</span>
+                  </div>
+                  <div style={styles.earnCellOn}>
+                    <span style={styles.earnLabel}>Est. customer fare</span>
+                    <span style={styles.earnValue}>{formatRupee(earnings.totalEstimatedFare)}</span>
+                  </div>
+                  <div style={styles.earnCell}>
+                    <span style={styles.earnLabel}>Koyakart trip fees</span>
+                    <span style={styles.earnValue}>{formatRupee(earnings.totalKoyakartTripFees)}</span>
+                  </div>
+                  <div style={styles.earnCellOn}>
+                    <span style={styles.earnLabel}>Est. net (fare − fees)</span>
+                    <span style={styles.earnValue}>{formatRupee(earnings.netEstimatedEarnings)}</span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
             {history.some((t) => t.driverPerRidePlatformFeeBilled) ? (
               <p style={styles.tripPayHint}>
                 Koyakart trip fees and bills →{' '}
@@ -445,9 +522,14 @@ export function DriverHistoryPage() {
                 </button>
               </p>
             ) : null}
-            {history.length === 0 ? (
-              <p style={styles.empty}>No completed trips yet. Finish a ride to see it here.</p>
-            ) : (
+            {history.length === 0 && !tripsLoadError ? (
+              <p style={styles.empty}>
+                {earnings && earnings.tripCount === 0
+                  ? 'No completed trips in this date range. Try a wider range or finish a ride first.'
+                  : 'No completed trips yet. Finish a ride to see it here.'}
+              </p>
+            ) : null}
+            {history.length > 0 ? (
               <>
                 <div style={styles.listScroll}>
                   <div style={styles.listStack}>
@@ -490,7 +572,7 @@ export function DriverHistoryPage() {
                   onMore={() => setTripsShown((n) => n + LIST_PAGE)}
                 />
               </>
-            )}
+            ) : null}
             </section>
           ) : null}
         </div>
@@ -754,6 +836,52 @@ const styles: Record<string, CSSProperties> = {
     gap: '0.35rem',
   },
   panelBody: { display: 'grid', gap: '0.4rem', minWidth: 0 },
+  earningsBlock: {
+    display: 'grid',
+    gap: '0.45rem',
+    padding: '0.45rem 0.5rem',
+    borderRadius: 12,
+    border: '1px solid color-mix(in srgb, var(--accent) 22%, var(--border))',
+    background: 'color-mix(in srgb, var(--accent) 5%, var(--bg-muted))',
+  },
+  earningsLead: {
+    margin: 0,
+    fontSize: '0.68rem',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+    lineHeight: 1.4,
+  },
+  earningsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: '0.35rem',
+  },
+  earnCell: {
+    display: 'grid',
+    gap: '0.08rem',
+    padding: '0.38rem 0.42rem',
+    borderRadius: 9,
+    background: 'var(--bg-elevated)',
+    border: '1px solid var(--border)',
+    minWidth: 0,
+  },
+  earnCellOn: {
+    display: 'grid',
+    gap: '0.08rem',
+    padding: '0.38rem 0.42rem',
+    borderRadius: 9,
+    background: 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
+    border: '1px solid color-mix(in srgb, var(--accent) 28%, var(--border))',
+    minWidth: 0,
+  },
+  earnLabel: {
+    fontSize: '0.58rem',
+    fontWeight: 800,
+    letterSpacing: '0.04em',
+    textTransform: 'uppercase',
+    color: 'var(--text-muted)',
+  },
+  earnValue: { fontSize: '0.92rem', fontWeight: 900, color: 'var(--text)', lineHeight: 1.15 },
   tabBar: {
     display: 'grid',
     gridTemplateColumns: '1fr 1fr 1fr',

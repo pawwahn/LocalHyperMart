@@ -327,9 +327,45 @@ export async function fetchTrips(token: string) {
   return apiRequest<DriverHireTrip[]>('/api/v1/orders/driver-hire/driver/trips', { token });
 }
 
-export async function fetchTripHistory(token: string, limit = 30) {
-  const q = new URLSearchParams({ limit: String(limit) });
+export type DriverTripEarningsSummary = {
+  tripCount: number;
+  totalEstimatedFare: number;
+  totalKoyakartTripFees: number;
+  netEstimatedEarnings: number;
+  fromDate: string;
+  toDate: string;
+  truncated: boolean;
+};
+
+export async function fetchTripHistory(
+  token: string,
+  opts?: { limit?: number; from?: string; to?: string },
+) {
+  const q = new URLSearchParams({ limit: String(opts?.limit ?? 50) });
+  if (opts?.from) q.set('from', opts.from);
+  if (opts?.to) q.set('to', opts.to);
   return apiRequest<DriverHireTrip[]>(`/api/v1/orders/driver-hire/driver/trips/history?${q}`, { token });
+}
+
+export async function fetchDriverTripEarningsSummary(
+  token: string,
+  from: string,
+  to: string,
+): Promise<DriverTripEarningsSummary> {
+  const q = new URLSearchParams({ from, to });
+  const data = await apiRequest<Record<string, unknown>>(
+    `/api/v1/orders/driver-hire/driver/trips/earnings-summary?${q}`,
+    { token },
+  );
+  return {
+    tripCount: num(data.tripCount ?? data.trip_count),
+    totalEstimatedFare: num(data.totalEstimatedFare ?? data.total_estimated_fare),
+    totalKoyakartTripFees: num(data.totalKoyakartTripFees ?? data.total_koyakart_trip_fees),
+    netEstimatedEarnings: num(data.netEstimatedEarnings ?? data.net_estimated_earnings),
+    fromDate: String(data.fromDate ?? data.from_date ?? from),
+    toDate: String(data.toDate ?? data.to_date ?? to),
+    truncated: Boolean(data.truncated),
+  };
 }
 
 export async function fetchDriverTripPlatformFees(token: string, limit = 50) {
