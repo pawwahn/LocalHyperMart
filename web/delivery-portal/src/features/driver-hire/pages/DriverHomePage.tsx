@@ -214,11 +214,11 @@ export function DriverHomePage() {
   const hasAcceptCredits = acceptCredits > 0;
   const depositSatisfied = depositTopUpDue <= 0;
   const packBillingReady = hasAcceptCredits && depositSatisfied;
+  const subscriptionActive = subscriptionModeOn ? sub.inEffect : packBillingReady;
   const canAcceptTrips =
     (packMode ? hasAcceptCredits : subscriptionActive) &&
     depositSatisfied &&
     (penaltyAmount <= 0 || (me?.securityDepositBalance ?? 0) >= penaltyAmount);
-  const subscriptionActive = subscriptionModeOn ? sub.inEffect : packBillingReady;
   const canPay = kycComplete && approved;
   const canGoOnline = kycComplete && approved && (packMode ? true : subscriptionActive);
   /** Hide onboarding rail once ID, approval, and first billing step are done. */
