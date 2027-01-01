@@ -1,5 +1,7 @@
 # Google Play — four KoyaKart Android apps
 
+**New to Play / prod?** Start with **`docs/PLAY_STORE_AND_PROD_BEGINNER.md`** (step-by-step). Prod server: **`docs/PROD_HOSTING_RUNBOOK.md`**.
+
 Play listings: **Buyer**, **Vendor**, **Hub**, **Agent & Driver** (`com.koyakart.*`). Super-admin is web-only.
 
 ## In-app / policy (already in repo)
@@ -36,7 +38,13 @@ Open each `android` / `android-hub` / `android-agent` project → **Build → Ge
 
 **Play internal testing:** upload **AAB** signed with your **upload** key (not debug).
 
-Prod store builds: use `android:sync:prod` / `build:*:native:prod` (API `https://www.koyakart.com`).
+Prod store builds (API `https://www.koyakart.com`):
+
+```powershell
+.\tools\build-android-prod.ps1
+```
+
+Or per portal: `npm run android:sync:prod`, `android:sync:hub:prod`, `android:sync:agent:prod`.
 
 ## Play Console checklist (per listing)
 

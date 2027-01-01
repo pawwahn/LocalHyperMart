@@ -83,7 +83,7 @@ After deploy, uploads from super-admin **Catalog** survive `qa-deploy.sh --build
 
 - [ ] `docs/QA_SECURITY_CHECKLIST.md` (QA sections)
 - [ ] Two testers in different cities: COD + sandbox online pay
-- [ ] Product owner says **QA signed off** → only then plan prod (`www.koyakart.com`, KVM 8)
+- [ ] Product owner says **QA signed off** → only then plan prod (`www.koyakart.com`, KVM 8) — **`docs/PROD_HOSTING_RUNBOOK.md`** + **`docs/PLAY_STORE_AND_PROD_BEGINNER.md`**
 
 ---
 
