@@ -3,10 +3,9 @@ import { themeForAisle } from '../lib/aisles';
 
 type Props = {
   title: string;
-  count: number;
 };
 
-export function CategoriesAisleHeading({ title, count }: Props) {
+export function CategoriesAisleHeading({ title }: Props) {
   const theme = themeForAisle(title);
   const style = {
     '--aisle-accent': theme.accent,
@@ -22,7 +21,6 @@ export function CategoriesAisleHeading({ title, count }: Props) {
         <h2 className="hlm-cat-aisle-head-title">{title}</h2>
         <p className="hlm-cat-aisle-head-tag">{theme.tagline}</p>
       </div>
-      <span className="hlm-cat-aisle-head-count">{count}</span>
     </div>
   );
 }

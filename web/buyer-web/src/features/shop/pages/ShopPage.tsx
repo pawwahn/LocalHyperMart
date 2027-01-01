@@ -1000,11 +1000,7 @@ export function ShopPage({ browseOnly = false }: Props) {
                         {aisle.title}
                       </h2>
                     ) : (
-                      <CategoriesAisleHeading
-                        key={`${aisle.title}-heading`}
-                        title={aisle.title}
-                        count={aisle.categories.length}
-                      />
+                      <CategoriesAisleHeading key={`${aisle.title}-heading`} title={aisle.title} />
                     );
                     const aisleSurface = searching
                       ? 'hlm-shop-home-aisle-full'

@@ -1,3 +1,5 @@
+import { legalApiUrl } from './legalApiBase';
+
 export type LegalUserProfile = {
   termsVersion?: number | null;
   termsAcceptedAt?: string | null;
@@ -67,7 +69,7 @@ export async function fetchLegalUserProfile(token: string): Promise<LegalUserPro
   }
   let response: Response;
   try {
-    response = await fetch('/api/v1/users/me', {
+    response = await fetch(legalApiUrl('/api/v1/users/me'), {
       headers: authHeaders(token),
       cache: 'no-store',
     });
@@ -97,7 +99,7 @@ export async function fetchLegalUserProfile(token: string): Promise<LegalUserPro
 }
 
 export async function postAcceptLegal(token: string, legalVersion: number): Promise<void> {
-  const response = await fetch('/api/v1/users/me/accept-legal', {
+  const response = await fetch(legalApiUrl('/api/v1/users/me/accept-legal'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ legalVersion }),

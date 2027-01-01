@@ -1,3 +1,5 @@
+import { legalApiUrl } from './legalApiBase';
+
 export type LegalDocKey = 'terms' | 'privacy' | 'refund';
 
 export type PublicLegal = {
@@ -68,7 +70,7 @@ export function mapPublicLegal(data: Record<string, unknown> | null | undefined)
 export async function fetchPublicLegal(): Promise<PublicLegal> {
   let response: Response;
   try {
-    response = await fetch('/api/v1/platform/settings/public', {
+    response = await fetch(legalApiUrl('/api/v1/platform/settings/public'), {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
