@@ -47,6 +47,14 @@ public class HireDriverSecurityService {
         creditDeposit(profile, amount, purchaseId, "COLLECT_ACCEPT_TOPUP", "Refundable security with accept top-up");
     }
 
+    @Transactional
+    public void creditDepositFromSecurityTopUp(HireDriverProfile profile, BigDecimal amount, UUID purchaseId) {
+        if (profile == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        creditDeposit(profile, amount, purchaseId, "COLLECT_DEPOSIT_TOPUP", "Refundable security deposit top-up");
+    }
+
     private void creditDeposit(
             HireDriverProfile profile, BigDecimal amount, UUID purchaseId, String entryType, String note) {
         BigDecimal base = profile.getSecurityDepositBalance() == null
@@ -103,9 +111,9 @@ public class HireDriverSecurityService {
             if (required.compareTo(BigDecimal.ZERO) > 0 && topUpDue.compareTo(BigDecimal.ZERO) > 0) {
                 return HireDriverAcceptDutyEligibilityResponse.builder()
                         .eligible(false)
-                        .message("Top up your refundable security deposit (₹"
+                        .message("Add ₹"
                                 + topUpDue.toPlainString()
-                                + " due) with an accept top-up plan before accepting trips")
+                                + " to your refundable security deposit before accepting trips")
                         .securityDepositBalance(balance)
                         .securityDepositRequired(required)
                         .topUpDue(topUpDue)

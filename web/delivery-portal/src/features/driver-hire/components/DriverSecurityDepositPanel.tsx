@@ -22,12 +22,14 @@ type Props = {
   refundError?: string | null;
   onEnsureLedger?: () => void;
   onRequestRefund?: () => void;
+  onAddSecurityDeposit?: () => void;
 };
 
 function labelForEntryType(entryType: string): string {
   switch (entryType) {
     case 'COLLECT_SUBSCRIPTION':
     case 'COLLECT_ACCEPT_TOPUP':
+    case 'COLLECT_DEPOSIT_TOPUP':
       return 'Security top-up';
     case 'DEDUCT_NO_SHOW':
       return 'Accepted but not attended';
@@ -102,6 +104,7 @@ export function DriverSecurityDepositPanel({
   refundError,
   onEnsureLedger,
   onRequestRefund,
+  onAddSecurityDeposit,
 }: Props) {
   const topUpDue = Math.max(0, required - balance);
   const [expanded, setExpanded] = useState(!defaultCollapsed);
@@ -192,10 +195,17 @@ export function DriverSecurityDepositPanel({
             ) : null}
           </div>
           {topUpDue > 0 ? (
-            <p style={styles.warn}>
-              Top up {rupee(topUpDue)} with your next{' '}
-              {packMode ? 'accept top-up payment' : 'subscription payment'} before accepting trips.
-            </p>
+            <div style={styles.warnBlock}>
+              <p style={styles.warn}>
+                Your hold is {rupee(balance)} but {rupee(required)} is required — add {rupee(topUpDue)} before accepting
+                trips.
+              </p>
+              {onAddSecurityDeposit ? (
+                <Button size="sm" onClick={onAddSecurityDeposit}>
+                  Add security deposit
+                </Button>
+              ) : null}
+            </div>
           ) : null}
           <DriverNoShowPenaltyNotice penalty={penalty} />
           {balance > 0 ? (
@@ -375,6 +385,7 @@ const styles: Record<string, CSSProperties> = {
   },
   amount: { fontSize: '1.15rem', fontWeight: 950, fontVariantNumeric: 'tabular-nums' },
   amountSm: { fontSize: '0.95rem', fontWeight: 850, fontVariantNumeric: 'tabular-nums' },
+  warnBlock: { display: 'grid', gap: '0.45rem' },
   warn: {
     margin: 0,
     fontSize: '0.72rem',

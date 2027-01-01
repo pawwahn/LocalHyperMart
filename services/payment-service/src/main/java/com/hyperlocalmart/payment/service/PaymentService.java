@@ -827,7 +827,18 @@ public class PaymentService {
     }
 
     private boolean completeHireDriverAcceptRechargeFromGateway(String gatewayOrderId, String gatewayPaymentId) {
-        if (!hireDriverClient.completeAcceptRechargeFromGateway(gatewayOrderId, gatewayPaymentId)) {
+        if (hireDriverClient.completeAcceptRechargeFromGateway(gatewayOrderId, gatewayPaymentId)) {
+            Payment payment = findPendingOrAny(gatewayOrderId);
+            if (payment != null) {
+                markSuccess(payment, gatewayPaymentId);
+            }
+            return true;
+        }
+        return completeHireDriverSecurityDepositTopUpFromGateway(gatewayOrderId, gatewayPaymentId);
+    }
+
+    private boolean completeHireDriverSecurityDepositTopUpFromGateway(String gatewayOrderId, String gatewayPaymentId) {
+        if (!hireDriverClient.completeSecurityDepositTopUpFromGateway(gatewayOrderId, gatewayPaymentId)) {
             return false;
         }
         Payment payment = findPendingOrAny(gatewayOrderId);

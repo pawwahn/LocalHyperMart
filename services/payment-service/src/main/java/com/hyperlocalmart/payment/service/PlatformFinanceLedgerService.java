@@ -98,6 +98,8 @@ public class PlatformFinanceLedgerService {
                 rows.add(fromDriverHireSubscriptionPayment(payment));
             } else if (isDriverHireAcceptTopUpPayment(payment)) {
                 rows.add(fromDriverHireAcceptTopUpPayment(payment));
+            } else if (isDriverHireSecurityDepositTopUpPayment(payment)) {
+                rows.add(fromDriverHireSecurityDepositTopUpPayment(payment));
             } else if (isDriverHireBookingPayment(payment)) {
                 rows.add(fromDriverHireBookingPayment(payment));
             } else if (isBuyerWalletLoadPayment(payment)) {
@@ -133,6 +135,21 @@ public class PlatformFinanceLedgerService {
             }
             rows.add(fromDriverHireAcceptTopUpPurchase(purchase));
             driverAcceptPurchaseIds.add(purchase.getPurchaseId());
+        }
+
+        Set<UUID> driverDepositTopUpPurchaseIds = rows.stream()
+                .filter(e -> "DRIVER_HIRE_SECURITY_DEPOSIT_TOPUP".equals(e.getSourceType()))
+                .map(PlatformFinanceLedgerResponse.LedgerEntry::getOrderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (com.hyperlocalmart.payment.client.dto.HireDriverSecurityDepositTopUpLedgerRow purchase :
+                hireDriverClient.listPaidSecurityDepositTopUpsForLedger(start, endExclusive, townIdFilter)) {
+            if (purchase.getPurchaseId() == null
+                    || driverDepositTopUpPurchaseIds.contains(purchase.getPurchaseId())) {
+                continue;
+            }
+            rows.add(fromDriverHireSecurityDepositTopUpPurchase(purchase));
+            driverDepositTopUpPurchaseIds.add(purchase.getPurchaseId());
         }
 
         for (BuyerMembershipPurchase purchase :
@@ -789,6 +806,18 @@ public class PlatformFinanceLedgerService {
         return idem != null && idem.contains("hire-driver-accept");
     }
 
+    private static boolean isDriverHireSecurityDepositTopUpPayment(Payment payment) {
+        if (payment == null) {
+            return false;
+        }
+        String orderNumber = payment.getOrderNumber();
+        if (orderNumber != null && orderNumber.startsWith("HD-DEPOSIT")) {
+            return true;
+        }
+        String idem = payment.getIdempotencyKey();
+        return idem != null && idem.contains("hire-driver-deposit");
+    }
+
     /** Chauffeur trip booking fee (not driver subscription, not grocery pass-through). */
     private static boolean isDriverHireBookingPayment(Payment payment) {
         if (payment == null) {
@@ -798,7 +827,69 @@ public class PlatformFinanceLedgerService {
         return orderNumber != null
                 && orderNumber.startsWith("HD")
                 && !orderNumber.startsWith("HD-SUB")
-                && !orderNumber.startsWith("HD-ACCEPT");
+                && !orderNumber.startsWith("HD-ACCEPT")
+                && !orderNumber.startsWith("HD-DEPOSIT");
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireSecurityDepositTopUpPayment(Payment payment) {
+        Instant at = payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt();
+        String ref = firstNonBlank(
+                payment.getOrderNumber(),
+                payment.getGatewayPaymentId(),
+                payment.getGatewayOrderId(),
+                payment.getId().toString());
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(payment.getId())
+                .sourceType("DRIVER_HIRE_SECURITY_DEPOSIT_TOPUP")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_SECURITY_DEPOSIT_TOPUP")
+                .categoryLabel("Driver security deposit top-up")
+                .cashNature("OPERATING")
+                .amount(money(payment.getAmount()))
+                .currency(payment.getCurrency())
+                .counterpartyRole("DRIVER")
+                .counterpartyName(hireDriverClient
+                        .displayName(payment.getBuyerId())
+                        .orElseGet(() -> maskPhone(payment.getBuyerPhone(), "Driver")))
+                .counterpartyId(payment.getBuyerId())
+                .townId(payment.getTownId())
+                .paymentRail(payment.getGateway().name() + " / " + payment.getMethod())
+                .transactionReference(ref)
+                .narrative("Driver refundable security deposit top-up — held on hub ledger for no-show penalties.")
+                .orderId(payment.getOrderId())
+                .build();
+    }
+
+    private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireSecurityDepositTopUpPurchase(
+            com.hyperlocalmart.payment.client.dto.HireDriverSecurityDepositTopUpLedgerRow purchase) {
+        Instant at = purchase.getPaidAt();
+        String ref = "HD-DEPOSIT-" + purchase.getPurchaseId().toString().substring(0, 8).toUpperCase();
+        UUID entryId = purchase.getPaymentId() != null ? purchase.getPaymentId() : purchase.getPurchaseId();
+        String counterparty = hireDriverClient
+                .displayName(purchase.getUserId())
+                .orElseGet(() -> maskPhone(purchase.getDriverPhone(), "Driver"));
+        return PlatformFinanceLedgerResponse.LedgerEntry.builder()
+                .entryId(entryId)
+                .sourceType("DRIVER_HIRE_SECURITY_DEPOSIT_TOPUP")
+                .bookDate(at.atZone(IST).toLocalDate())
+                .occurredAt(at)
+                .direction("IN")
+                .category("DRIVER_HIRE_SECURITY_DEPOSIT_TOPUP")
+                .categoryLabel("Driver security deposit top-up")
+                .cashNature("OPERATING")
+                .amount(money(purchase.getAmount()))
+                .currency("INR")
+                .counterpartyRole("DRIVER")
+                .counterpartyName(counterparty)
+                .counterpartyId(purchase.getUserId())
+                .townId(purchase.getTownId())
+                .paymentRail("GATEWAY")
+                .transactionReference(ref)
+                .narrative("Driver refundable security deposit top-up — held on hub ledger for no-show penalties.")
+                .orderId(purchase.getPurchaseId())
+                .build();
     }
 
     private PlatformFinanceLedgerResponse.LedgerEntry fromDriverHireBookingPayment(Payment payment) {

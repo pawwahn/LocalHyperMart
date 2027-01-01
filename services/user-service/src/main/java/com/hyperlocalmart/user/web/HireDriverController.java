@@ -14,7 +14,10 @@ import com.hyperlocalmart.user.dto.request.HireDriverPerRideFeeAckRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverAcceptRechargePurchaseRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPurchaseRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverAcceptRechargePurchaseResponse;
+import com.hyperlocalmart.user.dto.request.HireDriverSecurityDepositTopUpPurchaseRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverSecurityDepositTopUpPurchaseResponse;
 import com.hyperlocalmart.user.service.HireDriverAcceptRechargePurchaseService;
+import com.hyperlocalmart.user.service.HireDriverSecurityDepositTopUpPurchaseService;
 import com.hyperlocalmart.user.dto.response.HireDriverProfileResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionHistoryItem;
 import com.hyperlocalmart.user.dto.response.HireDriverSubscriptionPurchaseResponse;
@@ -47,6 +50,7 @@ public class HireDriverController {
     private final HireDriverService hireDriverService;
     private final HireDriverSubscriptionService subscriptionService;
     private final HireDriverAcceptRechargePurchaseService acceptRechargePurchaseService;
+    private final HireDriverSecurityDepositTopUpPurchaseService securityDepositTopUpPurchaseService;
     private final HireDriverTownRequestService townRequestService;
     private final HireDriverSecurityService securityService;
     private final HireDriverSecurityDepositRefundService securityDepositRefundService;
@@ -159,6 +163,33 @@ public class HireDriverController {
         HireDriverRoleAuth.requireHireDriver(principal);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(
                 httpRequest, acceptRechargePurchaseService.startPurchase(principal.getUserId(), request)));
+    }
+
+    @PostMapping("/api/v1/hire-drivers/me/security-deposit/top-up/purchase")
+    public ResponseEntity<ApiResponse<HireDriverSecurityDepositTopUpPurchaseResponse>> purchaseSecurityDepositTopUp(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody(required = false) HireDriverSecurityDepositTopUpPurchaseRequest request,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        HireDriverSecurityDepositTopUpPurchaseRequest body =
+                request == null ? new HireDriverSecurityDepositTopUpPurchaseRequest() : request;
+        if (body.getPaymentGateway() == null || body.getPaymentGateway().isBlank()) {
+            body.setPaymentGateway("RAZORPAY");
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponses.ok(
+                httpRequest,
+                securityDepositTopUpPurchaseService.startPurchase(principal.getUserId(), body)));
+    }
+
+    @GetMapping("/api/v1/hire-drivers/me/security-deposit/top-up/purchase/{purchaseId}")
+    public ResponseEntity<ApiResponse<HireDriverSecurityDepositTopUpPurchaseResponse>> securityDepositTopUpPurchase(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID purchaseId,
+            HttpServletRequest httpRequest) {
+        HireDriverRoleAuth.requireHireDriver(principal);
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest,
+                securityDepositTopUpPurchaseService.getPurchase(principal.getUserId(), purchaseId)));
     }
 
     @GetMapping("/api/v1/hire-drivers/me/accept-recharge/purchase/{purchaseId}")

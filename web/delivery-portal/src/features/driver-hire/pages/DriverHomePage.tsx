@@ -10,6 +10,7 @@ import {
   requestSecurityDepositRefund,
   fetchTownDriverHireRegisterSettings,
   purchaseAcceptRecharge,
+  purchaseSecurityDepositTopUp,
   waitForAcceptTopUp,
   type DriverHireAcceptRechargePlanVm,
   fetchDriverHireActivityStats,
@@ -41,6 +42,8 @@ import {
   DriverSecurityDepositPanel,
 } from '../components/DriverSecurityDepositPanel';
 import { DriverAcceptTopUpCheckoutDialog } from '../components/DriverAcceptTopUpCheckoutDialog';
+import { DriverSecurityDepositTopUpDialog } from '../components/DriverSecurityDepositTopUpDialog';
+import { SECURITY_DEPOSIT_TOPUP_ACK_PLAN } from '../lib/driverSecurityDepositAck';
 import { formatSubscriptionEnd, resolveDriverSubscription } from '../lib/driverSubscriptionState';
 import { CheckoutDismissedError } from '@/shared/lib/razorpayCheckout';
 import { driverTripEndIso, formatDriverTripWhen } from '../lib/driverTripSchedule';
@@ -86,6 +89,8 @@ export function DriverHomePage() {
   const [selectedAcceptPlanId, setSelectedAcceptPlanId] = useState<string | null>(null);
   const [showAcceptCheckout, setShowAcceptCheckout] = useState(false);
   const [topUpAgainOpen, setTopUpAgainOpen] = useState(false);
+  const [showDepositCheckout, setShowDepositCheckout] = useState(false);
+  const [depositTermsAcked, setDepositTermsAcked] = useState(false);
   const [perRideAcked, setPerRideAcked] = useState(false);
   const [showPerRideAlert, setShowPerRideAlert] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
@@ -203,28 +208,39 @@ export function DriverHomePage() {
   const sub = resolveDriverSubscription(me);
   const subscriptionModeOn = me?.subscriptionModeEnabled === true;
   const packMode = !subscriptionModeOn;
+  const penaltyAmount = me?.noShowPenaltyAmount ?? noShowPenalty;
   const depositTopUpDue = Math.max(0, (me?.securityDepositRequired ?? securityDepositRequired) - (me?.securityDepositBalance ?? 0));
-  const packBillingReady =
-    (me?.acceptCreditsBalance ?? 0) > 0 && depositTopUpDue <= 0;
+  const acceptCredits = me?.acceptCreditsBalance ?? 0;
+  const hasAcceptCredits = acceptCredits > 0;
+  const depositSatisfied = depositTopUpDue <= 0;
+  const packBillingReady = hasAcceptCredits && depositSatisfied;
+  const canAcceptTrips =
+    (packMode ? hasAcceptCredits : subscriptionActive) &&
+    depositSatisfied &&
+    (penaltyAmount <= 0 || (me?.securityDepositBalance ?? 0) >= penaltyAmount);
   const subscriptionActive = subscriptionModeOn ? sub.inEffect : packBillingReady;
   const canPay = kycComplete && approved;
   const canGoOnline = kycComplete && approved && (packMode ? true : subscriptionActive);
   /** Hide onboarding rail once ID, approval, and first billing step are done. */
   const driverSetupComplete =
-    kycComplete && approved && (packMode ? packBillingReady : subscriptionActive);
+    kycComplete && approved && (packMode ? hasAcceptCredits : subscriptionActive);
   const showSubscriptionPlanPicker = subscriptionModeOn && canPay && (sub.needsPayment || sub.renewalDue);
   const showAcceptPlanPicker =
-    packMode && canPay && (!packBillingReady || (me?.acceptCreditsBalance ?? 0) <= 1);
+    packMode && canPay && (!hasAcceptCredits || (acceptCredits <= 1 && depositSatisfied));
+  const showSecurityDepositTopUpUi =
+    depositTopUpDue > 0 &&
+    canPay &&
+    (packMode ? hasAcceptCredits : subscriptionModeOn && subscriptionActive);
   const showAcceptTopUpUi =
     showAcceptPlanPicker || (topUpAgainOpen && packMode && canPay);
   const selectedAcceptPlan = acceptPlans.find((p) => p.id === selectedAcceptPlanId) ?? null;
   /** Per-ride platform fee applies only when monthly/yearly subscription billing is on. */
   const effectivePerTripFee = subscriptionModeOn ? perTripFee : 0;
-  const penaltyAmount = me?.noShowPenaltyAmount ?? noShowPenalty;
   const driverDutyAttentionNeeded =
     !driverSetupComplete ||
     showSubscriptionPlanPicker ||
     showAcceptTopUpUi ||
+    (showSecurityDepositTopUpUi && showDepositCheckout) ||
     depositTopUpDue > 0 ||
     (subscriptionModeOn && (sub.renewalDue || (sub.expired && canPay)));
   const compactDutyCard = driverSetupComplete && !driverDutyAttentionNeeded;
@@ -267,6 +283,10 @@ export function DriverHomePage() {
 
   async function acknowledgePerRide() {
     if (!token) return;
+    if (showSecurityDepositTopUpUi && depositTopUpDue > 0 && !showAcceptTopUpUi) {
+      await acknowledgeDepositTopUpTerms();
+      return;
+    }
     const ackPlan = showAcceptTopUpUi ? selectedAcceptPlanId : selectedPlan;
     if (!ackPlan) return;
     setError(null);
@@ -389,7 +409,78 @@ export function DriverHomePage() {
     setAcceptTarget(trip);
   }
 
+  function beginSecurityDepositTopUp() {
+    if (!canPay || depositTopUpDue <= 0) return;
+    setDepositTermsAcked(false);
+    setShowPerRideAlert(true);
+  }
+
+  async function acknowledgeDepositTopUpTerms() {
+    if (!token) return;
+    setError(null);
+    try {
+      await acknowledgePerRideFee(token, SECURITY_DEPOSIT_TOPUP_ACK_PLAN);
+      setDepositTermsAcked(true);
+      setShowPerRideAlert(false);
+      setShowDepositCheckout(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not record deposit confirmation');
+    }
+  }
+
+  async function paySecurityDepositTopUp() {
+    if (!token || !canPay || depositTopUpDue <= 0 || !depositTermsAcked) return;
+    setError(null);
+    setPayBusy(true);
+    const beforeDeposit = me?.securityDepositBalance ?? 0;
+    try {
+      const res = await purchaseSecurityDepositTopUp(token);
+      const checkout = res.payment?.checkout;
+      if (checkout?.redirectUrl) {
+        window.location.href = checkout.redirectUrl;
+        return;
+      }
+      if (checkout?.gatewayOrderId && checkout.keyId) {
+        const paid = await openRazorpayCheckout(
+          {
+            keyId: checkout.keyId,
+            gatewayOrderId: checkout.gatewayOrderId,
+            amountPaise: checkout.amountPaise ?? Math.round(res.amount * 100),
+            currency: checkout.currency ?? 'INR',
+            name: checkout.name ?? 'KoyaKart',
+            description: checkout.description ?? 'Driver security deposit',
+          },
+          { contact: me?.phone ?? undefined, name: me?.displayName },
+        );
+        await confirmDriverSubscriptionPayment(token, paid);
+        const profile = await waitForAcceptTopUp(token, { credits: acceptCredits, deposit: beforeDeposit });
+        setMe(profile);
+        setDepositTermsAcked(false);
+        setShowDepositCheckout(false);
+        depositLedgerWantedRef.current = true;
+        setNotice('Security deposit updated — you can accept trips when the hold meets town requirements.');
+        await reload();
+      }
+    } catch (e) {
+      if (e instanceof CheckoutDismissedError) {
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : 'Security deposit payment failed');
+      }
+    } finally {
+      setPayBusy(false);
+    }
+  }
+
   function beginAccept(trip: DriverHireTrip) {
+    if (!canAcceptTrips) {
+      if (depositTopUpDue > 0) {
+        beginSecurityDepositTopUp();
+      } else {
+        setError('Top up security deposit or accept credits before accepting trips.');
+      }
+      return;
+    }
     if (trip.scheduleRiskWarning && trip.scheduleRiskMessage) {
       setScheduleRiskTarget(trip);
       return;
@@ -465,6 +556,21 @@ export function DriverHomePage() {
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {notice ? <Banner tone="success">{notice}</Banner> : null}
 
+      {showSecurityDepositTopUpUi ? (
+        <Banner tone="danger">
+          <strong>Security deposit below required hold</strong>
+          {' — '}
+          You need ₹{(me?.securityDepositRequired ?? securityDepositRequired).toLocaleString('en-IN')} held (you have ₹
+          {(me?.securityDepositBalance ?? 0).toLocaleString('en-IN')}). Trip accepts are blocked until you add ₹
+          {depositTopUpDue.toLocaleString('en-IN')}.
+          <div style={{ marginTop: 8 }}>
+            <Button size="sm" onClick={() => beginSecurityDepositTopUp()}>
+              Add security deposit
+            </Button>
+          </div>
+        </Banner>
+      ) : null}
+
       {me && approved && activityStats !== null ? (
         <DriverHireActivityMetrics
           stats={activityStats}
@@ -473,9 +579,11 @@ export function DriverHomePage() {
           subscriptionModeEnabled={me.subscriptionModeEnabled}
           displayRating={me.displayRating}
           lowCreditsFootnote={
-            packMode && (me.acceptCreditsBalance ?? 0) <= 1
+            packMode && (me.acceptCreditsBalance ?? 0) <= 1 && depositSatisfied
               ? 'Choose an accept top-up plan below — payment includes security deposit when due.'
-              : undefined
+              : depositTopUpDue > 0
+                ? `Security deposit is short by ₹${depositTopUpDue.toLocaleString('en-IN')} — add deposit before you can accept trips.`
+                : undefined
           }
         />
       ) : null}
@@ -600,8 +708,14 @@ export function DriverHomePage() {
             </div>
           ) : null}
 
-          {!compactDutyCard && packMode && canPay && packBillingReady && !showAcceptPlanPicker ? (
-            <section style={styles.topUpAgainCard} aria-label="Top up again">
+          {packMode && canPay && packBillingReady && !showAcceptPlanPicker ? (
+            <section
+              style={{
+                ...styles.topUpAgainCard,
+                ...(compactDutyCard && !topUpAgainOpen ? styles.topUpAgainCardCompact : null),
+              }}
+              aria-label="Top up again"
+            >
               <div style={styles.topUpAgainHead}>
                 <div>
                   <h3 style={styles.topUpAgainTitle}>Top up again</h3>
@@ -692,7 +806,22 @@ export function DriverHomePage() {
               securityDepositRequired - (me?.securityDepositBalance ?? 0),
             )}
             noShowPenalty={noShowPenalty}
+            securityDepositOnly={showSecurityDepositTopUpUi && depositTopUpDue > 0 && !showAcceptTopUpUi}
             onOk={acknowledgePerRide}
+          />
+
+          <DriverSecurityDepositTopUpDialog
+            open={showDepositCheckout && depositTermsAcked && depositTopUpDue > 0}
+            busy={payBusy}
+            topUpDue={depositTopUpDue}
+            balance={me?.securityDepositBalance ?? 0}
+            required={me?.securityDepositRequired ?? securityDepositRequired}
+            penalty={penaltyAmount}
+            onCancel={() => {
+              setShowDepositCheckout(false);
+              setDepositTermsAcked(false);
+            }}
+            onPay={() => void paySecurityDepositTopUp()}
           />
 
           <DriverScheduleRiskAlert
@@ -715,6 +844,12 @@ export function DriverHomePage() {
             securityDepositRequired={me?.securityDepositRequired ?? securityDepositRequired}
             onCancel={() => setAcceptTarget(null)}
             onAccept={confirmAccept}
+            onAddSecurityDeposit={
+              depositTopUpDue > 0 ? () => {
+                setAcceptTarget(null);
+                beginSecurityDepositTopUp();
+              } : undefined
+            }
           />
 
           {showSecurityDepositPanel ? (
@@ -736,6 +871,9 @@ export function DriverHomePage() {
               refundError={refundError}
               onEnsureLedger={ensureDepositLedger}
               onRequestRefund={() => void submitDepositRefund()}
+              onAddSecurityDeposit={
+                showSecurityDepositTopUpUi ? () => beginSecurityDepositTopUp() : undefined
+              }
             />
           ) : (
             <DriverNoShowPenaltyNotice penalty={penaltyAmount} />
@@ -851,7 +989,20 @@ export function DriverHomePage() {
             embedded
           >
             {invites.map((row) => (
-              <TripInviteCard key={row.id} row={row} onAccept={() => beginAccept(row)} onReject={() => void reject(row.id)} />
+              <TripInviteCard
+                key={row.id}
+                row={row}
+                acceptDisabled={!canAcceptTrips}
+                acceptDisabledHint={
+                  depositTopUpDue > 0
+                    ? `Add ₹${depositTopUpDue.toLocaleString('en-IN')} security deposit first`
+                    : !hasAcceptCredits
+                      ? 'Buy accept credits first'
+                      : undefined
+                }
+                onAccept={() => beginAccept(row)}
+                onReject={() => void reject(row.id)}
+              />
             ))}
           </QueueCard>
         ) : (
@@ -1121,10 +1272,14 @@ function TripInviteCard({
   row,
   onAccept,
   onReject,
+  acceptDisabled,
+  acceptDisabledHint,
 }: {
   row: DriverHireTrip;
   onAccept: () => void;
   onReject: () => void;
+  acceptDisabled?: boolean;
+  acceptDisabledHint?: string;
 }) {
   const type = normalizeTripType(row.tripType);
   const typeLabel = row.tripTypeLabel ?? tripTypeLabel(type);
@@ -1158,8 +1313,13 @@ function TripInviteCard({
         </div>
       ) : null}
       <DriverTripCardBody row={row} />
+      {acceptDisabled && acceptDisabledHint ? (
+        <p style={styles.inviteBlockedHint} role="status">
+          {acceptDisabledHint}
+        </p>
+      ) : null}
       <div style={styles.inviteActions}>
-        <Button size="sm" onClick={onAccept}>
+        <Button size="sm" disabled={acceptDisabled} onClick={onAccept}>
           Accept
         </Button>
         <Button size="sm" variant="ghost" onClick={onReject}>
@@ -1296,6 +1456,11 @@ const styles: Record<string, CSSProperties> = {
     background:
       'linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--bg-elevated)), var(--bg-elevated))',
     boxShadow: '0 10px 28px color-mix(in srgb, var(--text) 6%, transparent)',
+  },
+  topUpAgainCardCompact: {
+    padding: '0.55rem 0.65rem',
+    borderRadius: 12,
+    boxShadow: 'none',
   },
   topUpAgainHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   topUpAgainTitle: { margin: 0, fontSize: '0.9rem', fontWeight: 900, letterSpacing: '-0.01em' },
@@ -1469,6 +1634,13 @@ const styles: Record<string, CSSProperties> = {
   inviteCard: {
     background:
       'linear-gradient(145deg, color-mix(in srgb, var(--accent) 6%, var(--bg-elevated)), var(--bg-elevated) 55%)',
+  },
+  inviteBlockedHint: {
+    margin: '0.35rem 0 0',
+    fontSize: '0.72rem',
+    fontWeight: 800,
+    color: '#b91c1c',
+    lineHeight: 1.35,
   },
   inviteActions: { display: 'flex', gap: '0.4rem', marginTop: '0.1rem' },
   tripLink: {

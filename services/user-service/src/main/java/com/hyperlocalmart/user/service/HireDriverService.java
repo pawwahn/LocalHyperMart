@@ -844,6 +844,9 @@ public class HireDriverService {
             return "MONTHLY";
         }
         String trimmed = plan.trim();
+        if (HireDriverSecurityDepositTopUpPurchaseService.DEPOSIT_TERMS_ACK_PLAN.equalsIgnoreCase(trimmed)) {
+            return HireDriverSecurityDepositTopUpPurchaseService.DEPOSIT_TERMS_ACK_PLAN;
+        }
         if (trimmed.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
             return trimmed.toLowerCase();
         }

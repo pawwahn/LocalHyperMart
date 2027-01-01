@@ -40,6 +40,9 @@ public class PaymentOrderNotificationService {
             if (hireDriverClient.notifyAcceptRechargePaid(payment)) {
                 return;
             }
+            if (hireDriverClient.notifySecurityDepositTopUpPaid(payment)) {
+                return;
+            }
             throw ex;
         }
     }

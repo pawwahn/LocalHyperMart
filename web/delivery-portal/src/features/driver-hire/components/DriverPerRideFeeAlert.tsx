@@ -9,6 +9,7 @@ type Props = {
   securityDepositRequired: number;
   securityDepositTopUp: number;
   noShowPenalty: number;
+  securityDepositOnly?: boolean;
   onOk: () => void | Promise<void>;
 };
 
@@ -21,6 +22,7 @@ export function DriverPerRideFeeAlert({
   securityDepositRequired,
   securityDepositTopUp,
   noShowPenalty,
+  securityDepositOnly,
   onOk,
 }: Props) {
   useEffect(() => {
@@ -41,12 +43,23 @@ export function DriverPerRideFeeAlert({
     <div style={styles.overlay} role="presentation">
       <div role="alertdialog" aria-modal="true" aria-labelledby="per-ride-title" style={styles.dialog}>
         <p style={styles.eyebrow}>
-          Before you pay — {planLabel} {packMode ? 'top-up' : 'plan'}
+          {securityDepositOnly
+            ? 'Before you pay — security deposit'
+            : `Before you pay — ${planLabel} ${packMode ? 'top-up' : 'plan'}`}
         </p>
         <h2 id="per-ride-title" style={styles.title}>
-          {packMode && perTripFee <= 0 ? 'Top-up & security hold' : 'Per-ride charge in your town'}
+          {securityDepositOnly
+            ? 'Refundable security deposit'
+            : packMode && perTripFee <= 0
+              ? 'Top-up & security hold'
+              : 'Per-ride charge in your town'}
         </h2>
-        {packMode && perTripFee <= 0 ? (
+        {securityDepositOnly ? (
+          <p style={styles.lead}>
+            Pay the shortfall to restore your required hold. You must meet the refundable deposit before accepting new
+            trip invites.
+          </p>
+        ) : packMode && perTripFee <= 0 ? (
           <p style={styles.lead}>
             Your town uses <strong>accept top-up packs</strong> only — no monthly subscription and no per-ride platform
             fee. This payment covers your pack plus any security deposit top-up due.

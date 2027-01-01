@@ -28,6 +28,8 @@ const BY_CATEGORY: Record<string, string> = {
   AGENT_DELIVERY_PAYOUT: 'Delivery payouts',
   HUB_DELIVERY_PAYOUT: 'Delivery payouts',
   DRIVER_HIRE_SECURITY_DEPOSIT_REFUND: 'Hire a driver',
+  DRIVER_HIRE_SECURITY_DEPOSIT_TOPUP: 'Hire a driver',
+  DRIVER_HIRE_ACCEPT_TOPUP: 'Hire a driver',
   BUYER_REFUND: 'Refunds',
 };
 

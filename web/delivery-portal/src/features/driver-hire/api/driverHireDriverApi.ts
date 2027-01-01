@@ -557,6 +557,30 @@ export type DriverAcceptRechargePurchaseResult = {
   };
 };
 
+export type DriverSecurityDepositTopUpPurchaseResult = {
+  purchaseId: string;
+  amount: number;
+  topUpDue: number;
+  status: string;
+  payment?: DriverAcceptRechargePurchaseResult['payment'];
+};
+
+export async function purchaseSecurityDepositTopUp(token: string): Promise<DriverSecurityDepositTopUpPurchaseResult> {
+  const res = await apiRequest<Record<string, unknown>>('/api/v1/hire-drivers/me/security-deposit/top-up/purchase', {
+    method: 'POST',
+    token,
+    body: { paymentGateway: 'RAZORPAY' },
+  });
+  const payment = res.payment as DriverSecurityDepositTopUpPurchaseResult['payment'];
+  return {
+    purchaseId: String(res.purchaseId ?? ''),
+    amount: num(res.amount),
+    topUpDue: num(res.topUpDue),
+    status: String(res.status ?? ''),
+    payment,
+  };
+}
+
 export async function purchaseAcceptRecharge(token: string, planId: string): Promise<DriverAcceptRechargePurchaseResult> {
   const res = await apiRequest<Record<string, unknown>>('/api/v1/hire-drivers/me/accept-recharge/purchase', {
     method: 'POST',

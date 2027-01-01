@@ -6,7 +6,10 @@ import com.hyperlocalmart.user.dto.request.HireDriverNoShowPenaltyRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverAcceptRechargePaidRequest;
 import com.hyperlocalmart.user.dto.request.HireDriverSubscriptionPaidRequest;
 import com.hyperlocalmart.user.dto.response.HireDriverAcceptRechargeLedgerRow;
+import com.hyperlocalmart.user.dto.request.HireDriverSecurityDepositTopUpPaidRequest;
+import com.hyperlocalmart.user.dto.response.HireDriverSecurityDepositTopUpLedgerRow;
 import com.hyperlocalmart.user.service.HireDriverAcceptRechargePurchaseService;
+import com.hyperlocalmart.user.service.HireDriverSecurityDepositTopUpPurchaseService;
 import com.hyperlocalmart.user.dto.response.HireDriverAcceptDutyEligibilityResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverNoShowPenaltyResponse;
 import com.hyperlocalmart.user.dto.response.HireDriverBuyerAssignedCard;
@@ -39,6 +42,7 @@ public class HireDriverInternalController {
     private final HireDriverService hireDriverService;
     private final HireDriverSubscriptionService subscriptionService;
     private final HireDriverAcceptRechargePurchaseService acceptRechargePurchaseService;
+    private final HireDriverSecurityDepositTopUpPurchaseService securityDepositTopUpPurchaseService;
     private final HireDriverSecurityService securityService;
     private final HireDriverSecurityDepositRefundService securityDepositRefundService;
 
@@ -124,6 +128,34 @@ public class HireDriverInternalController {
             @RequestParam(required = false) String gatewayPaymentId,
             HttpServletRequest httpRequest) {
         boolean handled = acceptRechargePurchaseService.completeOnlineFromGateway(gatewayOrderId, gatewayPaymentId);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, handled));
+    }
+
+    @PostMapping("/security-deposit/top-up/payment-success")
+    public ResponseEntity<ApiResponse<Void>> securityDepositTopUpPaid(
+            @Valid @RequestBody HireDriverSecurityDepositTopUpPaidRequest request,
+            HttpServletRequest httpRequest) {
+        securityDepositTopUpPurchaseService.applyPaymentSuccess(request);
+        return ResponseEntity.ok(ApiResponses.ok(httpRequest, null));
+    }
+
+    @GetMapping("/security-deposit/top-up/ledger-paid")
+    public ResponseEntity<ApiResponse<List<HireDriverSecurityDepositTopUpLedgerRow>>> securityDepositTopUpLedgerPaid(
+            @RequestParam Instant from,
+            @RequestParam Instant to,
+            @RequestParam(required = false) UUID townId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(ApiResponses.ok(
+                httpRequest, securityDepositTopUpPurchaseService.paidPurchasesForLedger(from, to, townId)));
+    }
+
+    @PostMapping("/security-deposit/top-up/gateway-paid")
+    public ResponseEntity<ApiResponse<Boolean>> securityDepositTopUpGatewayPaid(
+            @RequestParam String gatewayOrderId,
+            @RequestParam(required = false) String gatewayPaymentId,
+            HttpServletRequest httpRequest) {
+        boolean handled =
+                securityDepositTopUpPurchaseService.completeOnlineFromGateway(gatewayOrderId, gatewayPaymentId);
         return ResponseEntity.ok(ApiResponses.ok(httpRequest, handled));
     }
 

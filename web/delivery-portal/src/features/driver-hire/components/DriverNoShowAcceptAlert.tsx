@@ -10,6 +10,7 @@ type Props = {
   securityDepositRequired: number;
   onCancel: () => void;
   onAccept: () => void | Promise<void>;
+  onAddSecurityDeposit?: () => void;
 };
 
 export function DriverNoShowAcceptAlert({
@@ -21,6 +22,7 @@ export function DriverNoShowAcceptAlert({
   securityDepositRequired,
   onCancel,
   onAccept,
+  onAddSecurityDeposit,
 }: Props) {
   useEffect(() => {
     if (!open) return;
@@ -69,7 +71,7 @@ export function DriverNoShowAcceptAlert({
         {!canAccept ? (
           <p style={styles.blocked}>
             {topUpDue > 0
-              ? `Top up ₹${topUpDue.toLocaleString('en-IN')} security with an accept top-up plan before accepting.`
+              ? `Add ₹${topUpDue.toLocaleString('en-IN')} to your security deposit before accepting.`
               : `Deposit balance must cover the ₹${penaltyAmount.toLocaleString('en-IN')} penalty.`}
           </p>
         ) : null}
@@ -77,9 +79,13 @@ export function DriverNoShowAcceptAlert({
           <Button variant="secondary" onClick={onCancel}>
             Not now
           </Button>
-          <Button disabled={!canAccept} onClick={() => void onAccept()}>
-            Accept trip
-          </Button>
+          {topUpDue > 0 && onAddSecurityDeposit ? (
+            <Button onClick={onAddSecurityDeposit}>Add security deposit</Button>
+          ) : (
+            <Button disabled={!canAccept} onClick={() => void onAccept()}>
+              Accept trip
+            </Button>
+          )}
         </div>
       </div>
     </div>
