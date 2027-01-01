@@ -40,7 +40,7 @@ Super-admin remains **web-only**.
 - [ ] `http.ts` — `resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL)`
 - [ ] `AppRouter` — `<NativeAppBridge tabRoots={[...]} />`
 - [ ] Scripts: `android:sync`, `android:open` (and hub/agent variants for delivery)
-- [ ] Physical device QA: set `VITE_API_BASE_URL=http://<LAN-IP>:8080` before `vite build`
+- [ ] Physical device QA: `npm run android:sync:qa` (API `https://qa.koyakart.com`) or LAN dev: `VITE_API_BASE_URL=http://<LAN-IP>:8080 vite build`
 
 ## Implementation order
 
@@ -68,6 +68,6 @@ Shared code under `web/shared/` is typechecked via each portal’s `tsconfig` (p
 - No horizontal overflow; tab bar clears safe area
 - Web build at same commit: `npm run dev` + browser regression on primary flows
 
-## Play Store (later)
+## Play Store
 
-One Play Developer account (~$25 once), four listings. Add **release** SHA-256 to Firebase per app before production push.
+One Play Developer account (~$25 once), four listings. See **`docs/GOOGLE_PLAY_ANDROID.md`** (build commands, Console checklist, QA vs prod API). Add **release** SHA-256 to Firebase per app before production push.

@@ -4,6 +4,8 @@ dist/
 *.local
 .env
 .env.*
+!.env.native-qa
+!.env.native-prod
 android/app/build/
 android/.gradle/
 android/local.properties

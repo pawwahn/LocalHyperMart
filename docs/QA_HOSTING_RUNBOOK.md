@@ -15,7 +15,7 @@
 | Hub | https://qa.koyakart.com/hub/ |
 | Super-admin | https://qa.koyakart.com/admin/ |
 
-Mobile apps: **after QA sign-off** (optional 1–2 APK smoke later).
+Mobile apps: build with **`tools/build-android-qa.ps1`** or `npm run android:sync:qa` per portal (`docs/GOOGLE_PLAY_ANDROID.md`). Web testers can keep using URLs below; APKs optional before sign-off.
 
 ---
 

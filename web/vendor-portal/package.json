@@ -6,9 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:native:qa": "tsc -b && vite build --mode native-qa",
+    "build:native:prod": "tsc -b && vite build --mode native-prod",
     "preview": "vite preview",
     "test": "vitest run",
     "android:sync": "vite build && npx cap sync android",
+    "android:sync:qa": "npm run build:native:qa && npx cap sync android",
+    "android:sync:prod": "npm run build:native:prod && npx cap sync android",
     "android:open": "npx cap open android"
   },
   "dependencies": {

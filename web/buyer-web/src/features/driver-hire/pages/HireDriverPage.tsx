@@ -2075,7 +2075,7 @@ export function HireDriverPage() {
         setLocating(false);
       },
       () => setLocating(false),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 120_000 },
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 120_000 },
     );
   }, [hasTown, pickupPinned, townId]);
 

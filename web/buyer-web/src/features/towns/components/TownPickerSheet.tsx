@@ -72,7 +72,7 @@ export function TownPickerSheet() {
         setLocating(false);
         setLocNote('Location was blocked. Pick a town below.');
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 },
     );
   }
 
