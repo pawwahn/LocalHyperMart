@@ -154,7 +154,7 @@ Full checklist: `docs/PROD_HOSTING_RUNBOOK.md`, `docs/12_HOSTINGER_VPS_HOSTING.m
 
 | Question | Answer |
 |----------|--------|
-| Same code for QA and prod? | **Yes** — `git pull` same branch |
+| Same code for QA and prod? | **Same repo** — QA uses `main`; prod uses a **release tag** (or `prod_main`) when main has unreleased work — **`docs/BRANCHING_AND_RELEASES.md`** |
 | New Play apps for prod? | **No** — same four listings |
 | QA APK on prod API? | **No** — rebuild with `build-android-prod.ps1` |
 | Where is API URL set? | At build time: `.env.native-qa` / `.env.native-prod` (and hub/agent variants) |

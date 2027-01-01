@@ -3,7 +3,7 @@
 **Start here only after QA sign-off** (`docs/QA_HOSTING_RUNBOOK.md` § F).
 
 **URL target:** `https://www.koyakart.com`  
-**Code:** same Git repo and `main` branch as QA — only **`.env.prod`** and DNS differ.
+**Code:** same Git repo as QA; prod should run a **tagged release** (e.g. `prod-v1.0.0`), not always tip of `main` once you ship features only to QA first. See **`docs/BRANCHING_AND_RELEASES.md`**. Only **`.env.prod`** and DNS differ from QA.
 
 ---
 
@@ -36,14 +36,20 @@ Payment webhooks (live keys):
 
 ---
 
-## Ship updates (same as QA)
+## Ship updates
+
+**Normal release** (after QA tested `main`):
 
 ```bash
 cd /opt/LocalHyperMart
-git pull
-bash scripts/prod-backup.sh   # if you add backups; optional: copy QA’s qa-backup pattern
+git fetch --tags
+git checkout tags/prod-vX.Y.Z    # tag you created on main (see BRANCHING_AND_RELEASES.md)
 bash scripts/prod-deploy.sh --build
 ```
+
+**Hotfix:** branch from the prod tag on your PC, merge to `main`, tag `prod-vX.Y.(Z+1)`, then checkout that tag on VPS as above.
+
+Optional: track releases on branch `prod_main` instead of tags — same doc.
 
 ---
 
