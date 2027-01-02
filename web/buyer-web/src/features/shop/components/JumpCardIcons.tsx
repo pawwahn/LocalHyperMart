@@ -97,6 +97,40 @@ export function ServiceGroceryIcon({ style }: { style?: CSSProperties }) {
   );
 }
 
+export function ServiceHomeIcon({ style }: { style?: CSSProperties }) {
+  return (
+    <svg viewBox="0 0 24 24" style={{ ...svg, ...style }} fill="none" aria-hidden>
+      <path
+        d="M5 19V9.2l7-5.4 7 5.4V19H5Z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path d="M9.5 19v-5h5v5" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+      <path
+        d="M8 12.5h3v2.5H8V12.5ZM13 12.5h3v2.5h-3V12.5Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function ServiceFoodIcon({ style }: { style?: CSSProperties }) {
+  return (
+    <svg viewBox="0 0 24 24" style={{ ...svg, ...style }} fill="none" aria-hidden>
+      <path
+        d="M6 4v8c0 1.1.9 2 2 2h1v8M6 4h3M9 4v8M18 4v20M15 4v5c0 1.7 1.3 3 3 3"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function ServiceDriverHireIcon({ style }: { style?: CSSProperties }) {
   return (
     <svg viewBox="0 0 24 24" style={{ ...svg, ...style }} fill="none" aria-hidden>

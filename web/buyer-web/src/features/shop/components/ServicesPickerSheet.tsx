@@ -1,11 +1,14 @@
 import { useEffect, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ShopServiceBanner } from '../config/shopServiceBanners';
+import { visualForService } from '../config/servicePickerVisuals';
 import {
   ServiceDiagnosticsIcon,
   ServiceDriverHireIcon,
+  ServiceFoodIcon,
   ServiceGlamIcon,
   ServiceGroceryIcon,
+  ServiceHomeIcon,
   ServiceLaundryIcon,
 } from './JumpCardIcons';
 
@@ -15,31 +18,68 @@ type Props = {
   onClose: () => void;
 };
 
-function ServiceIcon({ id, accent }: { id: ShopServiceBanner['id']; accent: string }) {
-  const wrap: CSSProperties = {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+function ServicePickerArt({ id, accent, size }: { id: ShopServiceBanner['id']; accent: string; size: number }) {
+  const iconStyle: CSSProperties = { width: size * 0.52, height: size * 0.52, display: 'block' };
+  const shell: CSSProperties = {
+    width: size,
+    height: size,
+    borderRadius: 16,
     display: 'grid',
     placeItems: 'center',
-    background: `color-mix(in srgb, ${accent} 11%, var(--bg-muted))`,
+    background: 'color-mix(in srgb, #fff 72%, transparent)',
+    boxShadow: '0 8px 20px color-mix(in srgb, var(--picker-accent) 18%, rgba(15, 23, 42, 0.12))',
     color: accent,
     flexShrink: 0,
   };
+  const icon =
+    id === 'grocery' ? (
+      <ServiceGroceryIcon style={iconStyle} />
+    ) : id === 'food' ? (
+      <ServiceFoodIcon style={iconStyle} />
+    ) : id === 'glam' ? (
+      <ServiceGlamIcon style={iconStyle} />
+    ) : id === 'diagnostics' ? (
+      <ServiceDiagnosticsIcon style={iconStyle} />
+    ) : id === 'driver-hire' ? (
+      <ServiceDriverHireIcon style={iconStyle} />
+    ) : id === 'home-services' ? (
+      <ServiceHomeIcon style={iconStyle} />
+    ) : (
+      <ServiceLaundryIcon style={iconStyle} />
+    );
   return (
-    <span style={wrap} aria-hidden>
-      {id === 'grocery' || id === 'food' ? (
-        <ServiceGroceryIcon />
-      ) : id === 'glam' ? (
-        <ServiceGlamIcon />
-      ) : id === 'diagnostics' ? (
-        <ServiceDiagnosticsIcon />
-      ) : id === 'driver-hire' ? (
-        <ServiceDriverHireIcon />
-      ) : (
-        <ServiceLaundryIcon />
-      )}
+    <span style={{ ...shell, ['--picker-accent' as string]: accent }} aria-hidden>
+      {icon}
     </span>
+  );
+}
+
+function ServicePickerCard({
+  banner,
+  onPick,
+}: {
+  banner: ShopServiceBanner;
+  onPick: () => void;
+}) {
+  const visual = visualForService(banner.id);
+  return (
+    <li style={styles.gridItem}>
+      <article style={{ ...styles.card, background: visual.cardBg }}>
+        <div style={styles.artRow}>
+          <ServicePickerArt id={banner.id} accent={banner.accent} size={visual.iconSize} />
+        </div>
+        <h3 style={styles.cardTitle}>{banner.title}</h3>
+        <p style={styles.cardHint}>{banner.hint}</p>
+        <button
+          type="button"
+          style={{ ...styles.cardCta, background: visual.buttonBg }}
+          aria-label={banner.ariaLabel}
+          onClick={onPick}
+        >
+          {banner.cta}
+        </button>
+      </article>
+    </li>
   );
 }
 
@@ -48,14 +88,13 @@ export function ServicesPickerSheet({ open, services, onClose }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    document.body.classList.add('hlm-scroll-lock');
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prev;
+      document.body.classList.remove('hlm-scroll-lock');
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
@@ -70,39 +109,31 @@ export function ServicesPickerSheet({ open, services, onClose }: Props) {
   return (
     <div style={styles.backdrop} role="presentation" onClick={onClose}>
       <div
-        style={styles.sheet}
+        style={styles.modal}
         role="dialog"
         aria-modal="true"
         aria-labelledby="services-picker-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <div style={styles.handle} aria-hidden />
         <div style={styles.header}>
-          <h2 id="services-picker-title" style={styles.title}>
-            Services in your town
-          </h2>
+          <div style={styles.headerCopy}>
+            <h2 id="services-picker-title" style={styles.title}>
+              Services in your town
+            </h2>
+            <p style={styles.sub}>Grocery delivery, glam, laundry, lab tests, and more.</p>
+          </div>
           <button type="button" style={styles.closeBtn} onClick={onClose} aria-label="Close services">
             ×
           </button>
         </div>
-        <p style={styles.sub}>Grocery delivery, glam, laundry, lab tests, and more.</p>
-        <ul style={styles.list}>
+        <ul
+          style={{
+            ...styles.grid,
+            gridTemplateColumns: services.length === 1 ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+          }}
+        >
           {services.map((banner) => (
-            <li key={banner.id} style={styles.listItem}>
-              <button
-                type="button"
-                style={styles.row}
-                aria-label={banner.ariaLabel}
-                onClick={() => pickService(banner)}
-              >
-                <ServiceIcon id={banner.id} accent={banner.accent} />
-                <span style={styles.copy}>
-                  <strong style={styles.rowTitle}>{banner.title}</strong>
-                  <span style={styles.hint}>{banner.hint}</span>
-                </span>
-                <span style={{ ...styles.cta, color: banner.accent }}>{banner.cta}</span>
-              </button>
-            </li>
+            <ServicePickerCard key={banner.id} banner={banner} onPick={() => pickService(banner)} />
           ))}
         </ul>
       </div>
@@ -115,107 +146,112 @@ const styles: Record<string, CSSProperties> = {
     position: 'fixed',
     inset: 0,
     zIndex: 90,
-    background: 'rgba(0, 0, 0, 0.55)',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'flex-end',
+    background: 'rgba(15, 23, 42, 0.48)',
   },
-  sheet: {
-    width: '100%',
-    maxWidth: 'var(--shell-max)',
-    margin: '0 auto',
-    background: 'var(--bg-elevated)',
-    borderRadius: '18px 18px 0 0',
-    padding: '0.35rem var(--shell-pad) calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 0.65rem)',
-    boxShadow: '0 -8px 32px rgba(16, 24, 40, 0.12)',
-    animation: 'hlm-slide-up 220ms ease both',
-    maxHeight: 'min(72dvh, 520px)',
+  modal: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    transform: 'translate(-50%, -50%)',
+    width: 'min(calc(100% - 1.25rem), 32rem)',
+    maxHeight: 'min(92dvh, 44rem)',
     overflowY: 'auto',
     boxSizing: 'border-box',
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 999,
-    background: 'color-mix(in srgb, var(--border) 90%, transparent)',
-    margin: '0.15rem auto 0.55rem',
+    margin: 0,
+    background: 'var(--bg-elevated)',
+    borderRadius: 18,
+    padding: '1rem 0.95rem 1.05rem',
+    boxShadow: '0 24px 64px rgba(15, 23, 42, 0.22)',
+    WebkitOverflowScrolling: 'touch',
   },
   header: {
     display: 'flex',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: '0.5rem',
+    gap: '0.45rem',
+    marginBottom: '0.75rem',
   },
+  headerCopy: { flex: '1 1 auto', minWidth: 0 },
   title: {
     margin: 0,
     fontFamily: 'var(--font-display)',
-    fontSize: '1.05rem',
+    fontSize: '1.12rem',
     fontWeight: 800,
     letterSpacing: '-0.03em',
+    lineHeight: 1.2,
   },
   closeBtn: {
     border: 'none',
     background: 'var(--bg-muted)',
     color: 'var(--text-muted)',
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    fontSize: '1.25rem',
+    fontSize: '1.35rem',
     lineHeight: 1,
     cursor: 'pointer',
     flexShrink: 0,
   },
   sub: {
-    margin: '0.25rem 0 0.65rem',
-    fontSize: '0.78rem',
+    margin: '0.28rem 0 0',
+    fontSize: '0.76rem',
     color: 'var(--text-muted)',
     lineHeight: 1.35,
   },
-  list: {
+  grid: {
     listStyle: 'none',
     margin: 0,
     padding: 0,
     display: 'grid',
-    gap: '0.45rem',
-  },
-  listItem: { margin: 0, padding: 0 },
-  row: {
-    display: 'flex',
-    alignItems: 'center',
     gap: '0.55rem',
-    width: '100%',
-    border: '1px solid color-mix(in srgb, var(--border) 85%, transparent)',
-    borderRadius: 14,
-    background: 'var(--bg)',
-    padding: '0.55rem 0.6rem',
-    textAlign: 'left',
-    cursor: 'pointer',
-    color: 'inherit',
-    minHeight: 'var(--touch-min)',
-    boxSizing: 'border-box',
-  },
-  copy: {
-    display: 'grid',
-    gap: '0.12rem',
-    flex: '1 1 auto',
     minWidth: 0,
   },
-  rowTitle: {
+  gridItem: { margin: 0, padding: 0, minWidth: 0 },
+  card: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    borderRadius: 14,
+    padding: '0.65rem 0.55rem 0.55rem',
+    minHeight: '100%',
+    boxSizing: 'border-box',
+    border: '1px solid color-mix(in srgb, var(--border) 55%, transparent)',
+  },
+  artRow: {
+    display: 'flex',
+    justifyContent: 'center',
+    marginBottom: '0.35rem',
+  },
+  cardTitle: {
+    margin: 0,
     fontFamily: 'var(--font-display)',
-    fontSize: '0.92rem',
+    fontSize: '0.9rem',
     fontWeight: 800,
     letterSpacing: '-0.02em',
+    lineHeight: 1.2,
+    textAlign: 'left',
   },
-  hint: {
-    fontSize: '0.72rem',
+  cardHint: {
+    margin: '0.28rem 0 0.5rem',
+    fontSize: '0.68rem',
+    fontWeight: 500,
     color: 'var(--text-muted)',
     lineHeight: 1.35,
+    flex: '1 1 auto',
+    textAlign: 'left',
   },
-  cta: {
-    flexShrink: 0,
-    fontSize: '0.72rem',
+  cardCta: {
+    width: '100%',
+    minHeight: 40,
+    marginTop: 'auto',
+    border: 'none',
+    borderRadius: 10,
+    color: '#fff',
+    fontSize: '0.78rem',
     fontWeight: 800,
-    letterSpacing: '0.02em',
+    letterSpacing: '0.04em',
     textTransform: 'uppercase',
+    cursor: 'pointer',
+    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)',
   },
 };
